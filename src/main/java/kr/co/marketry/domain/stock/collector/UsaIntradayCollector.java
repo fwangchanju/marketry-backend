@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -51,6 +52,8 @@ public class UsaIntradayCollector {
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final LocalTime CLOSE_TIME = LocalTime.of(16, 0);
+    // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
+    private static final int CLOSE_LOOKBACK_DAYS = 10;
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
@@ -128,6 +131,7 @@ public class UsaIntradayCollector {
         for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(MARKET, lastSnapshotTime)) {
             lastByCode.put(quote.getId().getStockCode(), quote);
         }
+        Map<String, OverseasStockQuote> closeByCode = previousCloseRows(snapshotTime.toLocalDate());
         List<OverseasStockQuote> rows = new ArrayList<>();
         for (String symbol : symbols) {
             OverseasStockQuote last = lastByCode.get(symbol);
@@ -136,7 +140,7 @@ public class UsaIntradayCollector {
             if (last == null || quote == null) {
                 continue;
             }
-            rows.add(toQuote(symbol, quote, last, snapshotTime));
+            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime));
         }
         repository.saveAll(rows);
         saveIndexQuote(snapshotTime);
@@ -205,9 +209,31 @@ public class UsaIntradayCollector {
         return found;
     }
 
+    /**
+     * 이 날짜 앞의 가장 최근 16:00 종가 줄. 등락률의 기준(전일 종가)으로 쓴다. 프리마켓 동안 야후의 전일 종가는 하루 전 값(그저께 종가)으로
+     * 와서 등락률이 틀렸다(2026-12-03 NVDA 프리마켓 -6.34%, 실제 어제 종가 대비 약 -3.4%). 저장된 종가는 저녁 종가 확인이 야후 확정 종가로
+     * 맞춰 둔다. 애프터마켓도 그날 16:00이 아니라 그 앞 종가를 기준으로 삼아 지금처럼 합산 등락률이 된다.
+     */
+    private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
+        Map<String, OverseasStockQuote> rows = new HashMap<>();
+        for (int back = 1; back <= CLOSE_LOOKBACK_DAYS && rows.isEmpty(); back++) {
+            for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(
+                    MARKET, date.minusDays(back).atTime(CLOSE_TIME))) {
+                rows.put(quote.getId().getStockCode(), quote);
+            }
+        }
+        return rows;
+    }
+
+    // 저장된 전일 종가가 있으면 그 값을, 없으면(새로 편입·그날 종가가 빠진 종목) 야후의 전일 종가를 쓴다.
     private static OverseasStockQuote toQuote(
-            String symbol, ExtendedQuote quote, OverseasStockQuote last, LocalDateTime snapshotTime) {
-        BigDecimal previousClose = quote.previousClose().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+            String symbol,
+            ExtendedQuote quote,
+            OverseasStockQuote last,
+            OverseasStockQuote close,
+            LocalDateTime snapshotTime) {
+        BigDecimal previousClose = close == null ? quote.previousClose() : close.getCurrentPrice();
+        previousClose = previousClose.setScale(PRICE_SCALE, RoundingMode.HALF_UP);
         PricePoint point = lastPrice(quote);
         BigDecimal price = previousClose;
         if (point != null) {

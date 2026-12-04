@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +45,9 @@ public class JapanQuoteCollector {
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 225종목은 그 뒤 5회차(약 25분) 안에 다 받는다.
     static final int OPEN_FETCHES_PER_RUN = 45;
+    private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
+    // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
+    private static final int CLOSE_LOOKBACK_DAYS = 10;
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
@@ -124,8 +128,7 @@ public class JapanQuoteCollector {
                     lastQuotes.size());
         }
 
-        List<OverseasStockQuote> quotes =
-                fetched.stream().map(item -> toQuote(item, snapshotTime)).toList();
+        List<OverseasStockQuote> quotes = toQuotes(fetched, previousCloseRows(collectionDate), snapshotTime);
         repository.saveAll(quotes);
         saveTodayCandles(fetched, collectionDate, firstOfDay);
         String indexFailure = saveIndexQuote(snapshotTime);
@@ -315,7 +318,32 @@ public class JapanQuoteCollector {
                 .withMinute(time.getMinute() / SNAPSHOT_GRID_MINUTES * SNAPSHOT_GRID_MINUTES);
     }
 
-    private static OverseasStockQuote toQuote(Fetched item, LocalDateTime snapshotTime) {
+    private static List<OverseasStockQuote> toQuotes(
+            List<Fetched> fetched, Map<String, OverseasStockQuote> closeByCode, LocalDateTime snapshotTime) {
+        List<OverseasStockQuote> quotes = new ArrayList<>();
+        for (Fetched item : fetched) {
+            quotes.add(toQuote(item, closeByCode.get(item.last().getId().getStockCode()), snapshotTime));
+        }
+        return quotes;
+    }
+
+    /**
+     * 이 날짜 앞의 가장 최근 15:30 종가 줄. 등락률의 기준(전일 종가)으로 쓴다. 개장 직후 야후의 전일 종가가 하루 전 값(그저께 종가)으로 와서
+     * 첫 저장의 등락률이 틀렸다(2026-11-30 09:05: 225종목 중 224종목). 저장된 종가는 저녁 종가 확인이 야후 확정 종가로 맞춰 둔다.
+     */
+    private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
+        Map<String, OverseasStockQuote> rows = new HashMap<>();
+        for (int back = 1; back <= CLOSE_LOOKBACK_DAYS && rows.isEmpty(); back++) {
+            for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(
+                    MARKET, date.minusDays(back).atTime(CLOSE_TIME))) {
+                rows.put(quote.getId().getStockCode(), quote);
+            }
+        }
+        return rows;
+    }
+
+    // 저장된 전일 종가가 있으면 그 값을, 없으면 야후의 전일 종가를 쓴다.
+    private static OverseasStockQuote toQuote(Fetched item, OverseasStockQuote close, LocalDateTime snapshotTime) {
         OverseasStockQuote last = item.last();
         OverseasStockQuoteId id = new OverseasStockQuoteId(MARKET, last.getId().getStockCode(), snapshotTime);
         if (item.quote() == null) {
@@ -323,7 +351,8 @@ public class JapanQuoteCollector {
                     id, last.getCurrentPrice(), last.getLastPrice(), last.getChangeRate(), last.getTotalMarketValue());
         }
         BigDecimal price = item.quote().currentPrice().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
-        BigDecimal previousClose = item.quote().previousClose().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+        BigDecimal previousClose = close == null ? item.quote().previousClose() : close.getCurrentPrice();
+        previousClose = previousClose.setScale(PRICE_SCALE, RoundingMode.HALF_UP);
         return OverseasStockQuote.create(
                 id,
                 price,
