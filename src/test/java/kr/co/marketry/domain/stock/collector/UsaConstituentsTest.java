@@ -12,12 +12,18 @@ class UsaConstituentsTest {
     private final List<Constituent> constituents = new UsaConstituents().all();
 
     @Test
-    void 회사당_티커_하나로_500종목이고_티커가_겹치지_않는다() {
+    void 회사당_티커_하나로_499종목이고_티커가_겹치지_않는다() {
         Set<String> symbols = new HashSet<>();
         constituents.forEach(constituent -> symbols.add(constituent.symbol()));
 
-        assertThat(constituents).hasSize(500);
-        assertThat(symbols).hasSize(500);
+        assertThat(constituents).hasSize(499);
+        assertThat(symbols).hasSize(499);
+    }
+
+    @Test
+    void 인수되어_상장_폐지된_AES는_목록에_없다() {
+        // 2026-12-02 인수 완료로 S&P 500에서 빠지고 상장 폐지됐다. 남겨 두면 종가 확인이 매일 실패를 알린다.
+        assertThat(constituents).noneMatch(constituent -> constituent.symbol().equals("AES"));
     }
 
     @Test
