@@ -54,6 +54,8 @@ public class UsaIntradayCollector {
     private static final LocalTime CLOSE_TIME = LocalTime.of(16, 0);
     // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
     private static final int CLOSE_LOOKBACK_DAYS = 10;
+    // 건너뛴 칸을 채우는 최대 개수(1시간). 그보다 길게 비면(서버가 오래 멈춘 경우) 채우지 않는다.
+    private static final int MAX_FILL_SLOTS = 12;
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
@@ -132,6 +134,9 @@ public class UsaIntradayCollector {
             lastByCode.put(quote.getId().getStockCode(), quote);
         }
         Map<String, OverseasStockQuote> closeByCode = previousCloseRows(snapshotTime.toLocalDate());
+        // 야후가 새 5분 봉을 늦게 주면 그 회차는 "새 시세가 없습니다"로 넘어가고 다음 회차가 한 칸을 건너뛴다(12/01 12:10·12/02 13:10 뉴욕).
+        // 배포로 서버가 재시작할 때도 칸이 빈다. 응답에 5분마다의 가격이 다 들어 있으니 건너뛴 칸도 그 가격으로 함께 저장한다(2026-12-04).
+        List<LocalDateTime> skipped = skippedSlots(lastSnapshotTime, snapshotTime);
         List<OverseasStockQuote> rows = new ArrayList<>();
         for (String symbol : symbols) {
             ExtendedQuote quote = fetched.quotes().get(symbol);
@@ -151,7 +156,16 @@ public class UsaIntradayCollector {
             if (last == null) {
                 continue;
             }
-            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime));
+            for (LocalDateTime slot : skipped) {
+                PricePoint point = priceAt(quote, slot);
+                if (point != null) {
+                    rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), slot, point));
+                }
+            }
+            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime, lastPrice(quote)));
+        }
+        if (skipped.isEmpty() == false) {
+            log.info("[미국장중] 건너뛴 칸 채움: {} | context : {}", skipped, snapshotTime);
         }
         repository.saveAll(rows);
         saveIndexQuote(snapshotTime);
@@ -207,6 +221,41 @@ public class UsaIntradayCollector {
         return new Fetched(quotes, false);
     }
 
+    /**
+     * 직전에 저장한 칸과 이번 칸 사이에 빈 5분 칸들. 같은 날이고 1시간 이내일 때만 돌려준다(다른 날이면 밤사이라 빈 칸이 아니다).
+     * 16:00 칸은 종가 수집이 저장하므로 넣지 않는다.
+     */
+    static List<LocalDateTime> skippedSlots(LocalDateTime lastSnapshotTime, LocalDateTime snapshotTime) {
+        List<LocalDateTime> slots = new ArrayList<>();
+        if (lastSnapshotTime.toLocalDate().equals(snapshotTime.toLocalDate()) == false) {
+            return slots;
+        }
+        for (LocalDateTime slot = lastSnapshotTime.plusMinutes(SNAPSHOT_GRID_MINUTES);
+                slot.isBefore(snapshotTime);
+                slot = slot.plusMinutes(SNAPSHOT_GRID_MINUTES)) {
+            if (CLOSE_TIME.equals(slot.toLocalTime()) == false) {
+                slots.add(slot);
+            }
+        }
+        return slots.size() > MAX_FILL_SLOTS ? List.of() : slots;
+    }
+
+    /** 그 칸(뉴욕 시각, 5분 칸의 시작)이 끝나기 전 장 시간에 거래된 마지막 가격. 없으면 null이다. */
+    static PricePoint priceAt(ExtendedQuote quote, LocalDateTime slot) {
+        Instant slotEnd = slot.plusMinutes(SNAPSHOT_GRID_MINUTES)
+                .atZone(UsaMarketSession.NEW_YORK)
+                .toInstant();
+        PricePoint found = null;
+        for (PricePoint point : quote.prices()) {
+            boolean inSession = point.time().isBefore(quote.sessions().preStart()) == false
+                    && point.time().isAfter(quote.sessions().postEnd()) == false;
+            if (inSession && point.time().isBefore(slotEnd)) {
+                found = point;
+            }
+        }
+        return found;
+    }
+
     /** 오늘 장 시간(프리마켓 시작 ~ 애프터마켓 종료)에 거래된 마지막 가격. 없으면 null이다. */
     static PricePoint lastPrice(ExtendedQuote quote) {
         PricePoint found = null;
@@ -242,10 +291,10 @@ public class UsaIntradayCollector {
             ExtendedQuote quote,
             OverseasStockQuote last,
             OverseasStockQuote close,
-            LocalDateTime snapshotTime) {
+            LocalDateTime snapshotTime,
+            PricePoint point) {
         BigDecimal previousClose = close == null ? quote.previousClose() : close.getCurrentPrice();
         previousClose = previousClose.setScale(PRICE_SCALE, RoundingMode.HALF_UP);
-        PricePoint point = lastPrice(quote);
         BigDecimal price = previousClose;
         if (point != null) {
             price = point.price().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
