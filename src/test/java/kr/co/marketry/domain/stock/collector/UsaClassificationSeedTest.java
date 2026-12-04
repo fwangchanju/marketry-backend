@@ -58,7 +58,8 @@ class UsaClassificationSeedTest {
         Set<String> constituents = new HashSet<>();
         new UsaConstituents().all().forEach(constituent -> constituents.add(constituent.symbol()));
 
-        assertThat(stocks.keySet()).isEqualTo(constituents);
+        // 시드는 적용된 뒤 고치지 않으므로, 나중에 목록에서 빠진 종목(2026-12-02 AES)은 시드에 남아 있다.
+        assertThat(stocks.keySet()).containsAll(constituents);
         assertThat(stocks.values()).allSatisfy(row -> assertThat(industryKeys).contains(row[0] + "/" + row[1]));
     }
 
