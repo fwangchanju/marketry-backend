@@ -45,11 +45,14 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
     public List<AdminBotDayCountResponse> countBotVisitsByDate(LocalDate from, LocalDate to) {
         return jdbcTemplate.query(
                 """
-                SELECT visit_date, SUM(visit_count) FROM bot_visit_daily
+                SELECT visit_date, SUM(visit_count),
+                  COALESCE(SUM(visit_count) FILTER (WHERE bot_name = 'headless'), 0)
+                FROM bot_visit_daily
                 WHERE visit_date BETWEEN ? AND ?
                 GROUP BY visit_date ORDER BY visit_date
                 """,
-                (rs, row) -> new AdminBotDayCountResponse(rs.getObject(1, LocalDate.class), rs.getLong(2)),
+                (rs, row) ->
+                        new AdminBotDayCountResponse(rs.getObject(1, LocalDate.class), rs.getLong(2), rs.getLong(3)),
                 from,
                 to);
     }

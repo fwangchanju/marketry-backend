@@ -267,12 +267,10 @@ public class AdminMemberService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다.");
         }
         LocalDate from = today.minusDays(days - 1L);
-        Map<LocalDate, Long> visitsByDate = new HashMap<>();
-        visitorDailyRepository
-                .countBotVisitsByDate(from, today)
-                .forEach(row -> visitsByDate.put(row.date(), row.visits()));
+        Map<LocalDate, AdminBotDayCountResponse> visitsByDate = new HashMap<>();
+        visitorDailyRepository.countBotVisitsByDate(from, today).forEach(row -> visitsByDate.put(row.date(), row));
         List<AdminBotDayCountResponse> byDay = from.datesUntil(today.plusDays(1))
-                .map(date -> new AdminBotDayCountResponse(date, visitsByDate.getOrDefault(date, 0L)))
+                .map(date -> visitsByDate.getOrDefault(date, new AdminBotDayCountResponse(date, 0L, 0L)))
                 .toList();
         return new AdminBotVisitResponse(visitorDailyRepository.countBotVisitsByName(from, today), byDay);
     }
