@@ -47,8 +47,12 @@ public class AdminHistoryBackfillController {
     @PostMapping("/usa")
     public UsaHistoryBackfillService.Status startUsa(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return usaService.start(from, to);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String symbol) {
+        if (symbol == null) {
+            return usaService.start(from, to);
+        }
+        return usaService.startSymbol(from, to, symbol);
     }
 
     @PostMapping("/{job}")

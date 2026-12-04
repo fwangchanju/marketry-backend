@@ -97,6 +97,23 @@ public class UsaHistoryBackfillService {
     }
 
     public Status start(LocalDate from, LocalDate to) {
+        return start(from, to, allItems());
+    }
+
+    /**
+     * 한 종목만 받는다. 지수에 새로 들어온 종목(2026-12-02 SN)의 과거 자료를 채울 때 쓴다. 전체를 다시 받으면 이미 확인된 다른 종목의
+     * 종가 줄까지 덮어쓰므로 그 종목만 받는다.
+     */
+    public Status startSymbol(LocalDate from, LocalDate to, String symbol) {
+        boolean listed = constituents.all().stream()
+                .anyMatch(constituent -> constituent.symbol().equals(symbol));
+        if (listed == false) {
+            throw new BadRequestException(ErrorCode.INVALID_INPUT, "미국 종목 목록에 없는 종목입니다");
+        }
+        return start(from, to, List.of(symbol));
+    }
+
+    private Status start(LocalDate from, LocalDate to, List<String> items) {
         if (from.isAfter(to)) {
             throw new BadRequestException(ErrorCode.INVALID_INPUT, "시작일이 종료일보다 늦습니다");
         }
@@ -109,7 +126,7 @@ public class UsaHistoryBackfillService {
         if (previous.running()) {
             return previous;
         }
-        Thread worker = new Thread(() -> run(from, effectiveTo), "usa-history-backfill");
+        Thread worker = new Thread(() -> run(from, effectiveTo, items), "usa-history-backfill");
         worker.setDaemon(true);
         worker.start();
         return starting;
@@ -127,11 +144,19 @@ public class UsaHistoryBackfillService {
     }
 
     void run(LocalDate from, LocalDate to) {
+        run(from, to, allItems());
+    }
+
+    private List<String> allItems() {
         List<String> items = new ArrayList<>();
         items.add(INDEX_MARKET);
         for (Constituent constituent : constituents.all()) {
             items.add(constituent.symbol());
         }
+        return items;
+    }
+
+    void run(LocalDate from, LocalDate to, List<String> items) {
         String key = JOB + ":" + from;
         int done = 0;
         int skipped = 0;

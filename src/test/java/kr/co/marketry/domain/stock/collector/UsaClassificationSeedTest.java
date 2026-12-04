@@ -18,6 +18,8 @@ import org.springframework.core.io.ClassPathResource;
 // V45 분류 시드가 지도가 기대하는 모양인지 SQL 파일을 읽어 확인한다. 지도는 분류를 이름으로 찾으므로 이름이 겹치면 안 된다.
 class UsaClassificationSeedTest {
     private static final String MARKET = "USA";
+    // V45 시드를 만든 날. 이 날 이후 목록에 들어온 종목은 시드에 없다.
+    private static final String SEED_DATE = "2026-11-14";
     private static final Pattern PAIR =
             Pattern.compile("^\\s+\\('((?:[^']|'')+)', '((?:[^']|'')+)'\\),?$", Pattern.MULTILINE);
     private static final Pattern STOCK = Pattern.compile(
@@ -56,9 +58,13 @@ class UsaClassificationSeedTest {
         Set<String> industryKeys = new HashSet<>();
         industries.forEach(pair -> industryKeys.add(pair[0] + "/" + pair[1]));
         Set<String> constituents = new HashSet<>();
-        new UsaConstituents().all().forEach(constituent -> constituents.add(constituent.symbol()));
+        // 시드는 적용된 뒤 고치지 않는다. 시드 뒤에 들어온 종목(2026-12-02 SN)은 관리자가 화면에서 분류하므로 대조에서 빼고,
+        // 나중에 목록에서 빠진 종목(2026-12-02 AES)은 시드에 남아 있다.
+        new UsaConstituents()
+                .all().stream()
+                        .filter(constituent -> constituent.dateAdded().compareTo(SEED_DATE) < 0)
+                        .forEach(constituent -> constituents.add(constituent.symbol()));
 
-        // 시드는 적용된 뒤 고치지 않으므로, 나중에 목록에서 빠진 종목(2026-12-02 AES)은 시드에 남아 있다.
         assertThat(stocks.keySet()).containsAll(constituents);
         assertThat(stocks.values()).allSatisfy(row -> assertThat(industryKeys).contains(row[0] + "/" + row[1]));
     }
