@@ -52,15 +52,34 @@ public class MarketSnapshotCollector {
     private final SectorPriceCacheService sectorPriceCacheService;
     private final TransactionTemplate transactionTemplate;
 
-    // 마켓별로 독립된 트랜잭션. 하나 실패하면 그대로 예외를 던져서(catch 안 함) 이후 마켓은 시도하지 않고,
+    // 마켓별로 독립된 트랜잭션. 종목 가격(ka20002)이 실패하면 그대로 예외를 던져서(catch 안 함) 이후 마켓은 시도하지 않고,
     // 호출부(CollectionScheduler.run())가 한 곳에서만 escalate한다.
+    // 지수 현재가(ka20001)는 실패해도 종목 가격은 먼저 저장하고, 모든 마켓을 돈 뒤 그 실패를 던져 재시도·알림이 되게 한다.
+    // 키움이 ka20001에만 내부 오류(return_code 7, [1631])를 반복해 지도 칸까지 비던 일 때문이다(2026-12-01 15:00·15:10·15:20).
+    // 재시도 때는 이미 저장한 종목 가격을 건너뛰고 지수만 다시 받는다.
     @Retryable(retryFor = Exception.class, maxAttempts = 5, backoff = @Backoff(delay = 10000))
     public void collect(LocalDateTime snapshotTime) {
         Map<String, StockInfo> stockInfoCache = stockInfoCacheService.getCache();
 
+        RuntimeException overviewFailure = null;
         for (Market market : Market.values()) {
-            transactionTemplate.executeWithoutResult(status -> collectForMarket(market, stockInfoCache, snapshotTime));
+            String mrktTp = MrktTp.from(market);
+            String indsCd = IndsCd.from(market);
+            try {
+                transactionTemplate.executeWithoutResult(
+                        status -> collectMarketOverview(market, mrktTp, indsCd, snapshotTime)); // ka20001
+            } catch (RuntimeException e) {
+                log.warn("지수 현재가 수집 실패, 종목 가격은 계속 수집: market={}, snapshotTime={}", market, snapshotTime);
+                if (overviewFailure == null) {
+                    overviewFailure = e;
+                }
+            }
+            transactionTemplate.executeWithoutResult(
+                    status -> collectSectorPrice(market, mrktTp, indsCd, snapshotTime, stockInfoCache)); // ka20002
             warmSectorPriceCache(market, snapshotTime);
+        }
+        if (overviewFailure != null) {
+            throw overviewFailure;
         }
     }
 
@@ -75,14 +94,6 @@ public class MarketSnapshotCollector {
         } catch (Exception e) {
             log.warn("섹터 가격 캐시 적재 실패: market={}, snapshotTime={}", market, snapshotTime, e);
         }
-    }
-
-    private void collectForMarket(Market market, Map<String, StockInfo> stockInfoCache, LocalDateTime snapshotTime) {
-        String mrktTp = MrktTp.from(market);
-        String indsCd = IndsCd.from(market);
-
-        collectMarketOverview(market, mrktTp, indsCd, snapshotTime); // ka20001
-        collectSectorPrice(market, mrktTp, indsCd, snapshotTime, stockInfoCache); // ka20002
     }
 
     private void collectMarketOverview(Market market, String mrktTp, String indsCd, LocalDateTime snapshotTime) {

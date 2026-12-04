@@ -81,7 +81,8 @@ class MarketSnapshotCollectorTest {
             context.getBean(MarketSnapshotCollector.class).collect(LocalDateTime.of(2026, 10, 30, 10, 0));
         }
         verify(stockInfoCacheService, Mockito.times(2)).getCache();
-        verify(transactionTemplate, Mockito.times(2)).executeWithoutResult(any());
+        // 두 번째 시도에서 마켓마다 지수(ka20001)와 종목 가격(ka20002)을 따로 커밋한다(2026-12-04).
+        verify(transactionTemplate, Mockito.times(2 * Market.values().length)).executeWithoutResult(any());
     }
 
     @Test
@@ -172,6 +173,48 @@ class MarketSnapshotCollectorTest {
         verify(marketOverviewSnapshotRepository, Mockito.times(2)).save(any());
         verify(kiwoomApiClient, Mockito.times(3))
                 .postForSnapshot(any(SectorCurrentPriceRequest.class), eq(SectorCurrentPriceResponse.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 지수_현재가가_실패해도_종목_가격은_저장하고_실패를_전달한다() {
+        // 2026-12-01 키움이 ka20001에만 내부 오류([1631])를 반복해 지도 칸까지 비었다.
+        doAnswer(invocation -> {
+                    Consumer<TransactionStatus> action = invocation.getArgument(0);
+                    action.accept(null);
+                    return null;
+                })
+                .when(transactionTemplate)
+                .executeWithoutResult(any());
+        StockInfo kospiStock = StockInfo.create(
+                "005930", "삼성전자", Market.KOSPI, "0", 1L, 6_000_000_000L, BigDecimal.valueOf(70_000), false);
+        StockInfo kosdaqStock = StockInfo.create(
+                "035720", "카카오", Market.KOSDAQ, "0", 1L, 400_000_000L, BigDecimal.valueOf(50_000), false);
+        when(stockInfoCacheService.getCache()).thenReturn(Map.of("005930", kospiStock, "035720", kosdaqStock));
+        when(kiwoomApiClient.postForSnapshot(
+                        any(SectorCurrentPriceRequest.class), eq(SectorCurrentPriceResponse.class)))
+                .thenThrow(new BadRequestException(ErrorCode.KIWOOM_ERROR_RESPONSE, "ka20001"));
+        when(kiwoomApiClient.postForSnapshot(any(SectorPriceListRequest.class), eq(SectorPriceListResponse.class)))
+                .thenReturn(new SectorPriceListResponse(
+                        "0",
+                        "정상",
+                        List.of(new SectorPriceListResponse.StockItem(
+                                "005930_AL", "삼성전자", "70100", "2", "100", "0.14"))))
+                .thenReturn(new SectorPriceListResponse(
+                        "0",
+                        "정상",
+                        List.of(new SectorPriceListResponse.StockItem(
+                                "035720_AL", "카카오", "50000", "2", "100", "0.20"))));
+
+        assertThatThrownBy(() -> collector.collect(LocalDateTime.of(2026, 12, 1, 15, 10)))
+                .isInstanceOf(BadRequestException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.KIWOOM_ERROR_RESPONSE);
+
+        verify(kiwoomApiClient, Mockito.times(Market.values().length))
+                .postForSnapshot(any(SectorPriceListRequest.class), eq(SectorPriceListResponse.class));
+        verify(sectorPriceSnapshotRepository, Mockito.times(Market.values().length))
+                .saveAll(any());
     }
 
     @Test
