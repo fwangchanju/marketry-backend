@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.time.LocalDateTime;
 import kr.co.marketry.common.event.EscalationEvent;
+import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,21 @@ class EscalationPublisherTest {
         assertThat(captured.getAllValues().get(2).channelMessage())
                 .isEqualTo("⚠️ 스크린샷 캡처 실패. 오늘 3회 발생.\n발생 시각: 08:10, 08:20, 08:35");
         assertThat(captured.getAllValues().get(3).channelMessage()).isNull();
+    }
+
+    @Test
+    void 키움_오류_응답이면_키움이_준_문구를_상세로_붙인다() {
+        var kiwoom =
+                new BadRequestException(ErrorCode.KIWOOM_ERROR_RESPONSE, "ka20001", "서비스를 처리하는 중에 오류가 발생했습니다[1631]");
+        var failure = EscalateException.wrap(ErrorCode.COLLECTOR_EXECUTION_FAILED, kiwoom, "시장스냅샷");
+
+        publisher.report(failure, FIRST);
+
+        var captured = ArgumentCaptor.forClass(EscalationEvent.class);
+        verify(events).publishEvent(captured.capture());
+        assertThat(captured.getValue().message())
+                .endsWith(
+                        "cause: BadRequestException\n키움 API가 오류 응답을 반환했습니다.\n상세: ka20001 | 서비스를 처리하는 중에 오류가 발생했습니다[1631]");
     }
 
     @Test
