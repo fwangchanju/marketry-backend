@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
 import lombok.Getter;
 
@@ -23,6 +24,10 @@ public class VisitorDaily {
     /** 들어온 곳. 출처를 기록하기 전의 행은 비어 있다. */
     @Enumerated(EnumType.STRING)
     private VisitorSource source;
+
+    /** 본 화면 종류(PC·MOBILE). 기록을 시작하기 전(2026-12-04)의 행과 알 수 없는 요청은 비어 있다. */
+    @Enumerated(EnumType.STRING)
+    private VisitorDevice device;
 
     protected VisitorDaily() {}
 }

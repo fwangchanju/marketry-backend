@@ -23,11 +23,13 @@ import kr.co.marketry.domain.auth.dto.AdminMemberSpecialResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberSummaryResponse;
 import kr.co.marketry.domain.auth.dto.AdminSignupDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDailyResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
 import kr.co.marketry.domain.auth.entity.UserAccount;
 import kr.co.marketry.domain.auth.entity.UserProfile;
 import kr.co.marketry.domain.auth.enums.MemberGrade;
 import kr.co.marketry.domain.auth.enums.Role;
+import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
 import kr.co.marketry.domain.auth.repository.UserAccessDailyRepository;
 import kr.co.marketry.domain.auth.repository.UserAccountRepository;
@@ -291,6 +293,25 @@ public class AdminMemberService {
                         .filter(row -> row.source() == source)
                         .findFirst()
                         .orElse(new AdminVisitorSourceResponse(source, 0L)))
+                .toList();
+    }
+
+    /**
+     * 최근 N일(오늘 포함)의 비회원 방문을 화면 종류(PC·MOBILE)별로 센다. 두 종류가 모두 나오고 방문이 없는 종류는 0이다.
+     * 기기를 기록하기 시작한 날(2026-12-04)부터만 세어진다.
+     */
+    @Transactional(readOnly = true)
+    public List<AdminVisitorDeviceResponse> getVisitorDevices(LocalDate today, int days) {
+        if (days < 1 || days > MAX_SIGNUP_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다.");
+        }
+        List<AdminVisitorDeviceResponse> counted =
+                visitorDailyRepository.countVisitorsByDevice(today.minusDays(days - 1L), today);
+        return Arrays.stream(VisitorDevice.values())
+                .map(device -> counted.stream()
+                        .filter(row -> row.device() == device)
+                        .findFirst()
+                        .orElse(new AdminVisitorDeviceResponse(device, 0L)))
                 .toList();
     }
 

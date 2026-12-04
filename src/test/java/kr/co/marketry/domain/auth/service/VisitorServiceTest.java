@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.LocalDate;
+import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
 import kr.co.marketry.domain.auth.properties.AuthProperties;
 import kr.co.marketry.domain.auth.repository.VisitorDailyRepository;
@@ -74,8 +76,25 @@ class VisitorServiceTest {
         service.record(person);
         service.record(headless);
 
-        verify(repository, never()).recordVisit(any(), anyString(), any());
+        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
         verify(repository, never()).recordBotVisit(any(), anyString());
+    }
+
+    @Test
+    void 화면_종류_표시로_PC와_MOBILE을_나눠_기록한다() {
+        MockHttpServletRequest mobile = request("1.2.3.4", BROWSER);
+        mobile.addHeader("X-Visit-Device", "mobile");
+        MockHttpServletRequest pc = request("5.6.7.8", BROWSER);
+        pc.addHeader("X-Visit-Device", "pc");
+        MockHttpServletRequest unknown = request("9.9.9.9", BROWSER);
+
+        service.record(mobile);
+        service.record(pc);
+        service.record(unknown);
+
+        verify(repository).recordVisit(any(), anyString(), any(), eq(VisitorDevice.MOBILE));
+        verify(repository).recordVisit(any(), anyString(), any(), eq(VisitorDevice.PC));
+        verify(repository).recordVisit(any(), anyString(), any(), isNull());
     }
 
     @Test
@@ -83,7 +102,7 @@ class VisitorServiceTest {
         service.record(request("1.2.3.4", BROWSER));
         service.record(request("1.2.3.4", BROWSER));
 
-        verify(repository, times(1)).recordVisit(any(), anyString(), any());
+        verify(repository, times(1)).recordVisit(any(), anyString(), any(), any());
     }
 
     @Test
@@ -98,9 +117,9 @@ class VisitorServiceTest {
         service.record(tagged);
         service.record(direct);
 
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.NAVER));
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.GOOGLE));
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.DIRECT));
+        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.NAVER), any());
+        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.GOOGLE), any());
+        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.DIRECT), any());
     }
 
     @Test
@@ -109,7 +128,7 @@ class VisitorServiceTest {
         service.record(request("5.6.7.8", BROWSER));
         service.record(request("1.2.3.4", BROWSER + " Edg/1"));
 
-        verify(repository, times(3)).recordVisit(any(), anyString(), any());
+        verify(repository, times(3)).recordVisit(any(), anyString(), any(), any());
     }
 
     @Test
@@ -118,7 +137,7 @@ class VisitorServiceTest {
         service.record(request("1.2.3.4", "curl/8.0"));
         service.record(request("1.2.3.4", null));
 
-        verify(repository, never()).recordVisit(any(), anyString(), any());
+        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
     }
 
     @Test
@@ -127,7 +146,7 @@ class VisitorServiceTest {
         service.record(request("5.6.7.8", "Mozilla/5.0 (compatible; Yeti/1.1; +http://naver.me/spd)"));
         service.record(request("1.2.3.4", "daumoa/3.0"));
 
-        verify(repository, never()).recordVisit(any(), anyString(), any());
+        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
         verify(repository, times(2)).recordBotVisit(any(), eq("yeti"));
         verify(repository).recordBotVisit(any(), eq("daumoa"));
     }
@@ -136,11 +155,11 @@ class VisitorServiceTest {
     void 네이버와_다음_검색_로봇은_세지_않지만_네이버_앱_브라우저는_센다() {
         service.record(request("1.2.3.4", "Mozilla/5.0 (compatible; Yeti/1.1; +http://naver.me/spd)"));
         service.record(request("1.2.3.4", "daumoa/3.0"));
-        verify(repository, never()).recordVisit(any(), anyString(), any());
+        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
 
         service.record(request(
                 "1.2.3.4", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 NAVER(inapp; search; 2000; 14.0.0)"));
-        verify(repository).recordVisit(any(), anyString(), any());
+        verify(repository).recordVisit(any(), anyString(), any(), any());
     }
 
     @Test
@@ -156,11 +175,11 @@ class VisitorServiceTest {
         doThrow(new IllegalStateException("db down"))
                 .doNothing()
                 .when(repository)
-                .recordVisit(any(), anyString(), any());
+                .recordVisit(any(), anyString(), any(), any());
 
         service.record(request("1.2.3.4", BROWSER));
         service.record(request("1.2.3.4", BROWSER));
 
-        verify(repository, times(2)).recordVisit(any(), anyString(), any());
+        verify(repository, times(2)).recordVisit(any(), anyString(), any(), any());
     }
 }
