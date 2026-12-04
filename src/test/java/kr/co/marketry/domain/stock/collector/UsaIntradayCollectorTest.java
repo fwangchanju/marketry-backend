@@ -292,6 +292,35 @@ class UsaIntradayCollectorTest {
         assertThat(saved.getChangeRate()).isEqualByComparingTo("10.53");
     }
 
+    @Test
+    void 직전_칸에_없는_새_종목은_그_종목의_가장_최근_줄을_시가총액_기준으로_삼아_저장한다() {
+        // 직전 칸(08:05)에는 AAPL만 있다. 새로 편입된 NEW는 종가 수집이 넣은 11/11 16:00 줄만 있다(2026-12-04 SN·RKT).
+        givenLast(LocalDateTime.of(2026, 11, 12, 8, 5), row("AAPL", "100.00", "1000000"));
+        OverseasStockQuote newClose = OverseasStockQuote.create(
+                new OverseasStockQuoteId("USA", "NEW", LAST_CLOSE),
+                new BigDecimal("50.00"),
+                new BigDecimal("48.00"),
+                new BigDecimal("4.17"),
+                new BigDecimal("500000"));
+        when(repository.findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
+                        eq("USA"), eq("NEW"), any()))
+                .thenReturn(Optional.of(newClose));
+        givenQuotes(
+                quote("AAPL", "100", point("2026-11-12T13:10:00Z", "105")),
+                quote("NEW", "50", point("2026-11-12T13:10:00Z", "55")));
+
+        UsaIntradayCollector.Result result =
+                collector(IN_PRE_MARKET, "AAPL", "NEW").collect();
+
+        assertThat(result.saved()).isTrue();
+        OverseasStockQuote saved = savedRows().stream()
+                .filter(row -> row.getId().getStockCode().equals("NEW"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(saved.getCurrentPrice()).isEqualByComparingTo("55.00");
+        assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("550000");
+    }
+
     private UsaIntradayCollector collector(Instant now, String... symbols) {
         StringBuilder csv = new StringBuilder("symbol,name,date_added\n");
         for (String symbol : symbols) {

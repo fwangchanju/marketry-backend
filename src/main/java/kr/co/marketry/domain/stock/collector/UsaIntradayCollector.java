@@ -134,10 +134,21 @@ public class UsaIntradayCollector {
         Map<String, OverseasStockQuote> closeByCode = previousCloseRows(snapshotTime.toLocalDate());
         List<OverseasStockQuote> rows = new ArrayList<>();
         for (String symbol : symbols) {
-            OverseasStockQuote last = lastByCode.get(symbol);
             ExtendedQuote quote = fetched.quotes().get(symbol);
-            // 직전 시세가 없는 종목(새로 편입)은 시가총액 기준이 없어 넣지 않는다. 종가 수집이 처음 넣는다.
-            if (last == null || quote == null) {
+            if (quote == null) {
+                continue;
+            }
+            // 직전 칸에 없는 종목(새로 편입)은 그 종목의 가장 최근 줄(보통 종가 수집이 처음 넣은 16:00 줄)을 시가총액 기준으로 삼는다.
+            // 예전에는 직전 칸에 없으면 건너뛰어, 새 종목이 5분 칸에 영영 들어오지 못했다(SN·RKT, 2026-12-04).
+            OverseasStockQuote last = lastByCode.get(symbol);
+            if (last == null) {
+                last = repository
+                        .findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
+                                MARKET, symbol, snapshotTime)
+                        .orElse(null);
+            }
+            // 이 종목의 저장된 시세가 하나도 없으면 시가총액 기준이 없어 넣지 않는다. 종가 수집이 처음 넣는다.
+            if (last == null) {
                 continue;
             }
             rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime));
