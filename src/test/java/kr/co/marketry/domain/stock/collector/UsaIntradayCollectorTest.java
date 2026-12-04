@@ -321,6 +321,42 @@ class UsaIntradayCollectorTest {
         assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("550000");
     }
 
+    @Test
+    void 건너뛴_칸은_그_칸의_가격으로_함께_저장한다() {
+        // 08:05 칸까지 저장됐는데 야후가 08:10 봉을 늦게 줘서 그 회차를 넘겼다. 다음 회차는 08:15 봉까지 받는다(2026-12-01 12:10 뉴욕 같은 경우).
+        givenLast(LocalDateTime.of(2026, 11, 12, 8, 5), row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote(
+                "AAPL",
+                "100",
+                point("2026-11-12T13:05:00Z", "101"),
+                point("2026-11-12T13:10:00Z", "102"),
+                point("2026-11-12T13:15:00Z", "103")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-12T13:17:00Z"), "AAPL").collect();
+
+        assertThat(result.snapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 8, 15));
+        assertThat(savedRows())
+                .extracting(row -> row.getId().getSnapshotTime().toLocalTime().toString(), row -> row.getCurrentPrice()
+                        .toPlainString())
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("08:10", "102.00"),
+                        org.assertj.core.groups.Tuple.tuple("08:15", "103.00"));
+    }
+
+    @Test
+    void 다른_날이거나_한_시간보다_길게_빈_칸은_채우지_않는다() {
+        assertThat(UsaIntradayCollector.skippedSlots(
+                        LocalDateTime.of(2026, 11, 11, 19, 55), LocalDateTime.of(2026, 11, 12, 4, 0)))
+                .isEmpty();
+        assertThat(UsaIntradayCollector.skippedSlots(
+                        LocalDateTime.of(2026, 11, 12, 8, 0), LocalDateTime.of(2026, 11, 12, 9, 30)))
+                .isEmpty();
+        assertThat(UsaIntradayCollector.skippedSlots(
+                        LocalDateTime.of(2026, 11, 12, 15, 50), LocalDateTime.of(2026, 11, 12, 16, 10)))
+                .containsExactly(LocalDateTime.of(2026, 11, 12, 15, 55), LocalDateTime.of(2026, 11, 12, 16, 5));
+    }
+
     private UsaIntradayCollector collector(Instant now, String... symbols) {
         StringBuilder csv = new StringBuilder("symbol,name,date_added\n");
         for (String symbol : symbols) {
