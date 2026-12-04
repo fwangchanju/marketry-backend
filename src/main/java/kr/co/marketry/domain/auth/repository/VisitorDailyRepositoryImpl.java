@@ -9,7 +9,9 @@ import java.util.List;
 import kr.co.marketry.domain.auth.dto.AdminBotDayCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
+import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,12 +55,23 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
     }
 
     @Override
-    public void recordVisit(LocalDate visitDate, String visitorKey, VisitorSource source) {
+    public void recordVisit(LocalDate visitDate, String visitorKey, VisitorSource source, VisitorDevice device) {
         jdbcTemplate.update("""
-                INSERT INTO visitor_daily (visit_date, visitor_key, source)
-                VALUES (?, ?, ?)
+                INSERT INTO visitor_daily (visit_date, visitor_key, source, device)
+                VALUES (?, ?, ?, ?)
                 ON CONFLICT (visit_date, visitor_key) DO NOTHING
-                """, visitDate, visitorKey, source.name());
+                """, visitDate, visitorKey, source.name(), device == null ? null : device.name());
+    }
+
+    @Override
+    public List<AdminVisitorDeviceResponse> countVisitorsByDevice(LocalDate from, LocalDate to) {
+        return queryFactory
+                .select(Projections.constructor(
+                        AdminVisitorDeviceResponse.class, visitorDaily.device, visitorDaily.id.visitorKey.count()))
+                .from(visitorDaily)
+                .where(visitorDaily.id.visitDate.between(from, to), visitorDaily.device.isNotNull())
+                .groupBy(visitorDaily.device)
+                .fetch();
     }
 
     @Override
