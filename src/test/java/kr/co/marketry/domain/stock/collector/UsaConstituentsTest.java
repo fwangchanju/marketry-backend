@@ -12,12 +12,21 @@ class UsaConstituentsTest {
     private final List<Constituent> constituents = new UsaConstituents().all();
 
     @Test
-    void 회사당_티커_하나로_499종목이고_티커가_겹치지_않는다() {
+    void 회사당_티커_하나로_500종목이고_티커가_겹치지_않는다() {
         Set<String> symbols = new HashSet<>();
         constituents.forEach(constituent -> symbols.add(constituent.symbol()));
 
-        assertThat(constituents).hasSize(499);
-        assertThat(symbols).hasSize(499);
+        assertThat(constituents).hasSize(500);
+        assertThat(symbols).hasSize(500);
+    }
+
+    @Test
+    void AES_자리에_들어온_SharkNinja가_목록에_있다() {
+        // 2026-12-02 S&P 500이 AES를 빼고 SharkNinja(SN)를 넣었다.
+        assertThat(constituents)
+                .anyMatch(constituent -> constituent.symbol().equals("SN")
+                        && constituent.name().equals("SharkNinja")
+                        && constituent.dateAdded().equals("2026-12-02"));
     }
 
     @Test

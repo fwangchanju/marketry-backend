@@ -238,6 +238,29 @@ class UsaHistoryBackfillServiceTest {
     }
 
     @Test
+    void 한_종목만_받으면_다른_종목과_지수는_건드리지_않는다() {
+        UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "SN");
+        givenBars("SN");
+
+        service.run(LocalDate.of(2026, 11, 10), DAY, List.of("SN"));
+
+        assertThat(service.status().done()).isEqualTo(1);
+        verify(client, never()).fetchDailyBars(eq("AAPL"), any(), any());
+        verify(client, never()).fetchDailyBars(eq("^GSPC"), any(), any());
+        verify(indexes, never()).saveAll(any());
+        verify(quotes, times(1)).saveAll(any());
+    }
+
+    @Test
+    void 목록에_없는_종목은_받지_않고_거절한다() {
+        UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL");
+
+        assertThatThrownBy(() -> service.startSymbol(LocalDate.of(2026, 11, 10), DAY, "AES"))
+                .isInstanceOf(BadRequestException.class);
+        verify(client, never()).fetchIndexSession("^GSPC");
+    }
+
+    @Test
     void 연속으로_스무_번_실패하면_멈춘다() {
         String[] symbols = new String[25];
         for (int index = 0; index < symbols.length; index++) {
