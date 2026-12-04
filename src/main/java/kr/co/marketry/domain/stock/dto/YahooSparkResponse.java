@@ -22,7 +22,14 @@ public record YahooSparkResponse(Spark spark) {
     public record Closes(List<Double> close) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Meta(Double previousClose, Double chartPreviousClose, TradingPeriods currentTradingPeriod) {}
+    // 정규장 오늘 최고가·최저가·거래량. 시가는 이 응답에 없다.
+    public record Meta(
+            Double previousClose,
+            Double chartPreviousClose,
+            TradingPeriods currentTradingPeriod,
+            Double regularMarketDayHigh,
+            Double regularMarketDayLow,
+            Long regularMarketVolume) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TradingPeriods(Period pre, Period regular, Period post) {}
