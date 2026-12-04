@@ -266,6 +266,32 @@ class UsaIntradayCollectorTest {
         verify(indexQuotes, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void 프리마켓_등락률은_야후의_전일_종가가_아니라_저장된_어제_종가를_기준으로_한다() {
+        // 11/11 16:00 종가 줄 100. 프리마켓 동안 야후는 전일 종가를 그저께 값(95)으로 준다(2026-12-03 NVDA 확인).
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:10:00Z", "105")));
+
+        collector(IN_PRE_MARKET, "AAPL").collect();
+
+        OverseasStockQuote saved = savedRows().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("100.00");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void 저장된_어제_종가가_없으면_야후의_전일_종가를_쓴다() {
+        // 직전 시세는 오늘 08:05 줄뿐이고 앞선 16:00 종가 줄은 없다.
+        givenLast(LocalDateTime.of(2026, 11, 12, 8, 5), row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:10:00Z", "105")));
+
+        collector(IN_PRE_MARKET, "AAPL").collect();
+
+        OverseasStockQuote saved = savedRows().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("95.00");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("10.53");
+    }
+
     private UsaIntradayCollector collector(Instant now, String... symbols) {
         StringBuilder csv = new StringBuilder("symbol,name,date_added\n");
         for (String symbol : symbols) {

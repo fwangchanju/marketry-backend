@@ -373,6 +373,19 @@ class JapanQuoteCollectorTest {
         assertThat(savedCandles()).isEmpty();
     }
 
+    @Test
+    void 등락률은_야후의_전일_종가가_아니라_저장된_어제_종가를_기준으로_한다() {
+        // 11/06 15:30 종가 줄 1000. 개장 직후 야후는 전일 종가를 그저께 값(950)으로 준다(2026-11-30 09:05 확인).
+        givenLastQuotes(lastQuote("7203", "1000.00", "980.00", "1000000"));
+        givenQuote("7203", quote("1100", "950", MARKET_TIME));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
+
+        OverseasStockQuote saved = savedQuotes().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("1000");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("10.00");
+    }
+
     private static YahooFinanceQuoteClient.Quote quoteWithDayRange(String price, String high, String low, long volume) {
         return new YahooFinanceQuoteClient.Quote(
                 new BigDecimal(price),
