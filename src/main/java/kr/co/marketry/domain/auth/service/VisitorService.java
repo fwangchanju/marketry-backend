@@ -33,6 +33,8 @@ public class VisitorService {
     // 화면이 세션을 물을 때 처음 들어온 곳(document.referrer)과 주소의 utm_source를 실어 보낸다. 서버가 받는 Referer는 우리 사이트 자신이라 쓸 수 없다.
     private static final String REFERRER_HEADER = "X-Visit-Referrer";
     private static final String UTM_SOURCE_HEADER = "X-Visit-Source";
+    // 관리자가 "이 브라우저는 세지 않기"를 켠 브라우저와 에이전트의 화면 확인 브라우저가 실어 보낸다. 사람·로봇 어느 쪽에도 세지 않는다.
+    private static final String IGNORE_HEADER = "X-Visit-Ignore";
     private static final Pattern BOT_PATTERN = Pattern.compile(
             "bot|crawl|spider|slurp|preview|monitor|uptime|curl|wget|python|java/|headless|facebookexternalhit|yeti|daumoa",
             // 네이버 검색 로봇은 Yeti, 다음 로봇은 daumoa 이름으로 접속한다. naver·daum 같은 넓은 이름은 네이버 앱 사용자까지 걸러서 넣지 않는다.
@@ -46,6 +48,9 @@ public class VisitorService {
 
     /** 비회원 요청이면 오늘의 방문자로 기록한다. 로봇으로 보이는 요청은 센 수에서 뺀다. 기록에 실패해도 요청은 막지 않는다. */
     public void record(HttpServletRequest request) {
+        if ("1".equals(request.getHeader(IGNORE_HEADER))) {
+            return;
+        }
         String userAgent = request.getHeader("User-Agent");
         LocalDate today = LocalDate.now(Zone.KST.zoneId());
         if (userAgent == null || userAgent.isBlank()) {
