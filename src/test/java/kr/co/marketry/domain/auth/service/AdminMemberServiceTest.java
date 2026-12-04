@@ -54,7 +54,8 @@ class AdminMemberServiceTest {
         LocalDate today = LocalDate.of(2026, 11, 11);
         when(visitorRepository.countBotVisitsByDate(today.minusDays(2), today))
                 .thenReturn(List.of(
-                        new AdminBotDayCountResponse(today.minusDays(2), 5L), new AdminBotDayCountResponse(today, 2L)));
+                        new AdminBotDayCountResponse(today.minusDays(2), 5L, 3L),
+                        new AdminBotDayCountResponse(today, 2L, 0L)));
         when(visitorRepository.countBotVisitsByName(today.minusDays(2), today))
                 .thenReturn(List.of(
                         new AdminBotNameCountResponse("yeti", 6L), new AdminBotNameCountResponse("daumoa", 1L)));
@@ -63,9 +64,9 @@ class AdminMemberServiceTest {
 
         assertThat(result.byDay())
                 .containsExactly(
-                        new AdminBotDayCountResponse(today.minusDays(2), 5L),
-                        new AdminBotDayCountResponse(today.minusDays(1), 0L),
-                        new AdminBotDayCountResponse(today, 2L));
+                        new AdminBotDayCountResponse(today.minusDays(2), 5L, 3L),
+                        new AdminBotDayCountResponse(today.minusDays(1), 0L, 0L),
+                        new AdminBotDayCountResponse(today, 2L, 0L));
         assertThat(result.byName()).extracting(AdminBotNameCountResponse::name).containsExactly("yeti", "daumoa");
         assertThatThrownBy(() -> service.getBotVisits(today, 0)).isInstanceOf(ResponseStatusException.class);
     }
