@@ -21,6 +21,16 @@ class UsaConstituentsTest {
     }
 
     @Test
+    void 인수로_빠진_Bio_Techne_대신_Rocket_Companies가_목록에_있다() {
+        // 2026-12-04 S&P 500이 Merck KGaA에 인수된 Bio-Techne(TECH)를 빼고 Rocket Companies(RKT)를 넣었다.
+        assertThat(constituents).noneMatch(constituent -> constituent.symbol().equals("TECH"));
+        assertThat(constituents)
+                .anyMatch(constituent -> constituent.symbol().equals("RKT")
+                        && constituent.name().equals("Rocket Companies")
+                        && constituent.dateAdded().equals("2026-12-04"));
+    }
+
+    @Test
     void AES_자리에_들어온_SharkNinja가_목록에_있다() {
         // 2026-12-02 S&P 500이 AES를 빼고 SharkNinja(SN)를 넣었다.
         assertThat(constituents)
