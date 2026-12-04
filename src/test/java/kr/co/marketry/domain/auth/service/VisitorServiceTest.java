@@ -65,6 +65,20 @@ class VisitorServiceTest {
     }
 
     @Test
+    void 세지_않기_표시가_있으면_사람도_로봇도_기록하지_않는다() {
+        MockHttpServletRequest person = request("1.2.3.4", BROWSER);
+        person.addHeader("X-Visit-Ignore", "1");
+        MockHttpServletRequest headless = request("5.6.7.8", "Mozilla/5.0 HeadlessChrome/131.0");
+        headless.addHeader("X-Visit-Ignore", "1");
+
+        service.record(person);
+        service.record(headless);
+
+        verify(repository, never()).recordVisit(any(), anyString(), any());
+        verify(repository, never()).recordBotVisit(any(), anyString());
+    }
+
+    @Test
     void 같은_방문자는_하루에_한_번만_기록한다() {
         service.record(request("1.2.3.4", BROWSER));
         service.record(request("1.2.3.4", BROWSER));
