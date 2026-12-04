@@ -18,7 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/metrics/client-events")
 @RequiredArgsConstructor
 public class ClientMetricController {
-    private static final String[] PAGES = {"HOME", "MAP", "GRAPH", "CUSTOM", "CHART"};
+    // SECTOR·STOCK은 2026-12-04부터 따로 센다(소유자가 운영 DB 허용 값을 먼저 넓혔다). CUSTOM은 옛 /custom 주소와 그 전 기록용으로 남긴다.
+    private static final String[] PAGES = {"HOME", "MAP", "GRAPH", "SECTOR", "STOCK", "CUSTOM", "CHART"};
     private static final Set<String> TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR", "MAP_MOBILE_CAPTURE", "PC_CAPTURE");
     private final AdminDashboardMetricRepository repository;
 
