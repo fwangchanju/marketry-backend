@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -41,6 +42,8 @@ public class JapanQuoteCollector {
     private static final String INDEX_SYMBOL = "^N225";
     static final double MIN_SUCCESS_RATIO = 0.9;
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
+    // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 225종목은 그 뒤 5회차(약 25분) 안에 다 받는다.
+    static final int OPEN_FETCHES_PER_RUN = 45;
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
@@ -199,31 +202,79 @@ public class JapanQuoteCollector {
     }
 
     /**
-     * 장중 오늘 일봉(야후의 시가·고가·저가·거래량, 종가 자리는 지금 값)을 일봉 표에 덮어쓴다.
-     * 묶음 요청(2026-11-27부터)에는 오늘 일봉이 없어 지금은 거의 저장하지 않는다(응답에 일봉이 있을 때만). 저녁 종가 확인이 같은 줄을 최종값으로 다시 덮어쓴다.
-     * 차트 임시 봉이 첫 5분 시세 대신 실제 시가를 쓰게 하려는 것이다. 실패해도 시세 저장은 막지 않는다.
+     * 장중 오늘 일봉을 일봉 표에 덮어쓴다. 차트 임시 봉이 첫 5분 시세 대신 실제 시가·고가·저가·거래량을 쓰게 하려는 것이다.
+     *
+     * <p>묶음 응답에는 고가·저가·거래량만 있고 시가가 없다(2026-11-27 묶음으로 바꾼 뒤 일봉이 거의 저장되지 않아 차트 시가·거래량이 틀렸다).
+     * 시가는 장중에 바뀌지 않으므로, 오늘 일봉 줄이 없는 종목만 종목별 요청으로 시가를 받고(한 회차에 {@value #OPEN_FETCHES_PER_RUN}종목까지),
+     * 이미 줄이 있으면 그 시가를 그대로 둔다. 시가를 아직 못 받은 종목은 줄을 만들지 않는다(차트는 5분 시세로 임시 봉을 만든다).
+     * 종가 자리는 지금 값이고, 저녁 종가 확인이 같은 줄을 최종값으로 다시 덮어쓴다. 실패해도 시세 저장은 막지 않는다.
      */
     private void saveTodayCandles(List<Fetched> fetched, LocalDate collectionDate, boolean firstOfDay) {
-        LocalDateTime now = KstClock.now();
-        List<OverseasStockDaily> candles = fetched.stream()
-                .filter(item -> item.quote() != null && item.quote().today() != null)
-                .filter(item -> isTodayQuote(item, collectionDate, firstOfDay))
-                .map(item -> OverseasStockDaily.create(
-                        MARKET,
-                        item.last().getId().getStockCode(),
-                        collectionDate,
-                        item.quote().today().open().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
-                        item.quote().today().high().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
-                        item.quote().today().low().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
-                        item.quote().currentPrice().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
-                        item.quote().today().volume(),
-                        now))
-                .toList();
         try {
+            Map<String, OverseasStockDaily> saved = new HashMap<>();
+            for (OverseasStockDaily daily : dailies.findAllByIdMarketAndIdTradeDate(MARKET, collectionDate)) {
+                saved.put(daily.getId().getStockCode(), daily);
+            }
+            LocalDateTime now = KstClock.now();
+            int openFetches = 0;
+            boolean limited = false;
+            List<OverseasStockDaily> candles = new ArrayList<>();
+            for (Fetched item : fetched) {
+                if (item.quote() == null
+                        || item.quote().today() == null
+                        || isTodayQuote(item, collectionDate, firstOfDay) == false) {
+                    continue;
+                }
+                String stockCode = item.last().getId().getStockCode();
+                BigDecimal open =
+                        saved.containsKey(stockCode) ? saved.get(stockCode).getOpenPrice() : null;
+                if (open == null && limited == false && openFetches < OPEN_FETCHES_PER_RUN) {
+                    openFetches++;
+                    try {
+                        open = todayOpenOf(client.fetchTokyoQuote(stockCode), collectionDate);
+                    } catch (RestClientResponseException failure) {
+                        limited = failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
+                        log.warn("[일본시세] 시가 조회 실패: status={} | context : {}", failure.getStatusCode(), stockCode);
+                    } catch (RuntimeException failure) {
+                        log.warn("[일본시세] 시가 조회 실패: {} | context : {}", failure.getMessage(), stockCode);
+                    }
+                    sleeper.accept(REQUEST_INTERVAL);
+                }
+                if (open == null) {
+                    continue;
+                }
+                YahooFinanceQuoteClient.TodayBar today = item.quote().today();
+                candles.add(OverseasStockDaily.create(
+                        MARKET,
+                        stockCode,
+                        collectionDate,
+                        open.setScale(PRICE_SCALE, RoundingMode.HALF_UP),
+                        today.high().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
+                        today.low().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
+                        item.quote().currentPrice().setScale(PRICE_SCALE, RoundingMode.HALF_UP),
+                        today.volume(),
+                        now));
+            }
             dailies.saveAll(candles);
         } catch (RuntimeException failure) {
             log.warn("[일본시세] 장중 일봉 저장 실패: {}", failure.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * 종목별 응답의 오늘 시가. 시세가 약 20분 늦게 와서 개장 직후에는 어제 일봉이 마지막 봉으로 올 수 있다. 체결 시각이 오늘이 아니면 쓰지 않고 다음
+     * 회차에 다시 받는다. 시가는 한 번 저장하면 다시 받지 않으므로 어제 시가가 하루 종일 남지 않게 막는다.
+     */
+    private static BigDecimal todayOpenOf(YahooFinanceQuoteClient.Quote quote, LocalDate collectionDate) {
+        if (quote == null || quote.today() == null) {
+            return null;
+        }
+        boolean today =
+                quote.marketTime().atZone(Zone.KST.zoneId()).toLocalDate().equals(collectionDate);
+        if (today == false) {
+            return null;
+        }
+        return quote.today().open();
     }
 
     /**

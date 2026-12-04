@@ -50,7 +50,7 @@ public class YahooFinanceQuoteClient {
 
     private final RestClient restClient;
 
-    // TODO 묶음 방식(fetchTokyoQuotes)이 운영에서 안정되면 삭제한다.
+    /** 도쿄 종목 하나의 시세와 오늘 일봉(시가 포함). 묶음 응답에 없는 시가를 종목마다 하루 한 번 받을 때 쓴다. */
     public Quote fetchTokyoQuote(String stockCode) {
         YahooChartResponse response = restClient
                 .get()
@@ -63,7 +63,7 @@ public class YahooFinanceQuoteClient {
 
     /**
      * 도쿄 거래소 종목 여러 개(최대 {@link #SPARK_MAX_SYMBOLS}개)의 시세를 한 번에 받는다(2026-11-27). 응답에 없거나 값이 비정상인 종목은 결과에서 빠진다.
-     * 오늘 일봉(시가·고가·저가·거래량)은 이 요청에 없어 비어 있다. 저녁 종가 확인이 일봉 표를 채운다.
+     * 오늘 일봉은 고가·저가·거래량만 있고 시가는 이 요청에 없어 비어 있다. 시가는 수집기가 종목마다 하루 한 번 {@link #fetchTokyoQuote}로 받는다.
      */
     public Map<String, Quote> fetchTokyoQuotes(List<String> stockCodes) {
         List<String> symbols =
@@ -89,7 +89,8 @@ public class YahooFinanceQuoteClient {
         }
         PricePoint last = extended.prices().getLast();
         Instant slotEnd = last.time().plus(Duration.ofMinutes(SPARK_SLOT_MINUTES));
-        return new Quote(last.price(), extended.previousClose(), slotEnd.isAfter(now) ? now : slotEnd);
+        return new Quote(
+                last.price(), extended.previousClose(), slotEnd.isAfter(now) ? now : slotEnd, extended.today());
     }
 
     /** 접미사 없는 심볼(미국 종목)의 시세. 종목 코드 그대로 야후에 요청한다. */
@@ -246,7 +247,19 @@ public class YahooFinanceQuoteClient {
                 }
             }
         }
-        return new ExtendedQuote(result.symbol(), BigDecimal.valueOf(previousClose), sessions, prices);
+        return new ExtendedQuote(
+                result.symbol(), BigDecimal.valueOf(previousClose), sessions, prices, dayRangeOf(meta));
+    }
+
+    // 묶음 응답의 오늘 고가·저가·거래량. 시가는 없어 비운다. 값이 하나라도 비면 쓰지 않는다.
+    private static TodayBar dayRangeOf(YahooSparkResponse.Meta meta) {
+        Double high = meta.regularMarketDayHigh();
+        Double low = meta.regularMarketDayLow();
+        Long volume = meta.regularMarketVolume();
+        if (high == null || low == null || volume == null || high <= 0 || low <= 0) {
+            return null;
+        }
+        return new TodayBar(null, BigDecimal.valueOf(high), BigDecimal.valueOf(low), volume);
     }
 
     private static SessionTimes toSessionTimes(YahooSparkResponse.TradingPeriods periods) {
@@ -402,6 +415,7 @@ public class YahooFinanceQuoteClient {
         }
     }
 
+    /** 오늘 일봉. 묶음 응답에서 온 것은 시가가 없다(open이 null). */
     public record TodayBar(BigDecimal open, BigDecimal high, BigDecimal low, long volume) {}
 
     public record DailyBar(
@@ -413,7 +427,11 @@ public class YahooFinanceQuoteClient {
 
     /** 한 종목의 오늘 5분 가격(장 밖 포함, 시각 순)과 전일 종가, 세션 시각. */
     public record ExtendedQuote(
-            String symbol, BigDecimal previousClose, SessionTimes sessions, List<PricePoint> prices) {}
+            String symbol, BigDecimal previousClose, SessionTimes sessions, List<PricePoint> prices, TodayBar today) {
+        public ExtendedQuote(String symbol, BigDecimal previousClose, SessionTimes sessions, List<PricePoint> prices) {
+            this(symbol, previousClose, sessions, prices, null);
+        }
+    }
 
     /** 그날 프리마켓 시작, 정규장 시작·종료, 애프터마켓 종료 시각. */
     public record SessionTimes(Instant preStart, Instant regularStart, Instant regularEnd, Instant postEnd) {}

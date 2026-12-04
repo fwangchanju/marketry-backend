@@ -245,7 +245,7 @@ class YahooFinanceQuoteClientTest {
                 new YahooSparkResponse.Result(
                         "AAPL",
                         List.of(new YahooSparkResponse.Response(
-                                new YahooSparkResponse.Meta(null, 100.0, periods),
+                                new YahooSparkResponse.Meta(null, 100.0, periods, 103.0, 99.5, 4567L),
                                 List.of(1000L, 1300L, 1600L),
                                 new YahooSparkResponse.Indicators(List.of(
                                         new YahooSparkResponse.Closes(java.util.Arrays.asList(101.0, null, 102.5))))))),
@@ -253,7 +253,9 @@ class YahooFinanceQuoteClientTest {
                 new YahooSparkResponse.Result(
                         "MSFT",
                         List.of(new YahooSparkResponse.Response(
-                                new YahooSparkResponse.Meta(null, null, periods), List.of(), null))))));
+                                new YahooSparkResponse.Meta(null, null, periods, null, null, null),
+                                List.of(),
+                                null))))));
 
         List<YahooFinanceQuoteClient.ExtendedQuote> quotes = YahooFinanceQuoteClient.toExtendedQuotes(response);
 
@@ -267,6 +269,11 @@ class YahooFinanceQuoteClientTest {
                 .extracting(YahooFinanceQuoteClient.PricePoint::time)
                 .containsExactly(Instant.ofEpochSecond(1000), Instant.ofEpochSecond(1600));
         assertThat(aapl.prices().getLast().price()).isEqualByComparingTo("102.5");
+        // 묶음 응답은 오늘 고가·저가·거래량만 있고 시가는 없다.
+        assertThat(aapl.today().open()).isNull();
+        assertThat(aapl.today().high()).isEqualByComparingTo("103");
+        assertThat(aapl.today().low()).isEqualByComparingTo("99.5");
+        assertThat(aapl.today().volume()).isEqualTo(4567L);
     }
 
     @Test

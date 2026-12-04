@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface OverseasStockDailyRepository extends JpaRepository<OverseasStockDaily, OverseasStockDaily.Id> {
     List<OverseasStockDaily> findByIdMarketAndIdStockCodeAndIdTradeDateGreaterThanEqualOrderByIdTradeDateAsc(
             String market, String stockCode, LocalDate startDate);
+
+    List<OverseasStockDaily> findAllByIdMarketAndIdTradeDate(String market, LocalDate tradeDate);
 }

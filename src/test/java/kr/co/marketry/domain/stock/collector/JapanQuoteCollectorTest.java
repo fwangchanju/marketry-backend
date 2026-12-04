@@ -282,29 +282,119 @@ class JapanQuoteCollectorTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void 오늘_시세와_함께_야후의_오늘_일봉을_일봉_표에_넣는다() {
+    void 오늘_일봉_줄이_없으면_종목별로_시가를_받아_묶음의_고가_저가_거래량과_함께_넣는다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
-        givenQuote(
-                "7203",
-                new YahooFinanceQuoteClient.Quote(
-                        new BigDecimal("1100"),
-                        new BigDecimal("1000"),
-                        MARKET_TIME,
-                        new YahooFinanceQuoteClient.TodayBar(
-                                new BigDecimal("1050"), new BigDecimal("1120"), new BigDecimal("1040"), 12345L)));
+        givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
+        when(client.fetchTokyoQuote("7203")).thenReturn(quoteWithOpen("1050"));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
 
-        ArgumentCaptor<List<OverseasStockDaily>> captor = ArgumentCaptor.forClass(List.class);
-        verify(dailies).saveAll(captor.capture());
-        OverseasStockDaily daily = captor.getValue().getFirst();
+        OverseasStockDaily daily = savedCandles().getFirst();
         assertThat(daily.getId().getTradeDate()).isEqualTo(COLLECTION_DATE);
         assertThat(daily.getOpenPrice()).isEqualByComparingTo("1050");
         assertThat(daily.getHighPrice()).isEqualByComparingTo("1120");
         assertThat(daily.getLowPrice()).isEqualByComparingTo("1040");
         assertThat(daily.getClosePrice()).isEqualByComparingTo("1100");
         assertThat(daily.getVolume()).isEqualTo(12345L);
+    }
+
+    @Test
+    void 오늘_일봉_줄이_이미_있으면_시가를_다시_받지_않고_그_시가를_그대로_쓴다() {
+        givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
+        givenQuote("7203", quoteWithDayRange("1100", "1130", "1030", 22222L));
+        when(dailies.findAllByIdMarketAndIdTradeDate("JAPAN", COLLECTION_DATE))
+                .thenReturn(List.of(OverseasStockDaily.create(
+                        "JAPAN",
+                        "7203",
+                        COLLECTION_DATE,
+                        new BigDecimal("1050"),
+                        new BigDecimal("1120"),
+                        new BigDecimal("1040"),
+                        new BigDecimal("1090"),
+                        12345L,
+                        LocalDateTime.of(2026, 11, 9, 9, 30))));
+
+        collector.collect(COLLECTION_DATE);
+
+        verify(client, never()).fetchTokyoQuote(anyString());
+        OverseasStockDaily daily = savedCandles().getFirst();
+        assertThat(daily.getOpenPrice()).isEqualByComparingTo("1050");
+        assertThat(daily.getHighPrice()).isEqualByComparingTo("1130");
+        assertThat(daily.getLowPrice()).isEqualByComparingTo("1030");
+        assertThat(daily.getVolume()).isEqualTo(22222L);
+    }
+
+    @Test
+    void 시가는_한_회차에_정해진_수까지만_받고_못_받은_종목은_줄을_만들지_않는다() {
+        int count = JapanQuoteCollector.OPEN_FETCHES_PER_RUN + 5;
+        List<OverseasStockQuote> last = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            String code = String.valueOf(1000 + index);
+            last.add(lastQuote(code, "1000.00", "1000000"));
+            givenQuote(code, quoteWithDayRange("1100", "1120", "1040", 100L));
+            when(client.fetchTokyoQuote(code)).thenReturn(quoteWithOpen("1050"));
+        }
+        givenLastQuotes(last.toArray(OverseasStockQuote[]::new));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
+
+        verify(client, times(JapanQuoteCollector.OPEN_FETCHES_PER_RUN)).fetchTokyoQuote(anyString());
+        assertThat(savedCandles()).hasSize(JapanQuoteCollector.OPEN_FETCHES_PER_RUN);
+        assertThat(savedQuotes()).hasSize(count);
+    }
+
+    @Test
+    void 시가를_받지_못해도_시세는_저장하고_그_종목_일봉은_만들지_않는다() {
+        givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
+        givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
+        when(client.fetchTokyoQuote("7203")).thenThrow(new IllegalStateException("응답 없음"));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
+
+        assertThat(savedQuotes()).hasSize(1);
+        assertThat(savedCandles()).isEmpty();
+    }
+
+    @Test
+    void 종목별_응답이_아직_어제_일봉이면_시가로_쓰지_않고_다음_회차에_다시_받는다() {
+        givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
+        givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
+        // 시세가 20분 늦게 와서 개장 직후 종목별 응답의 마지막 봉이 어제(11/06) 것이다.
+        when(client.fetchTokyoQuote("7203"))
+                .thenReturn(new YahooFinanceQuoteClient.Quote(
+                        new BigDecimal("990"),
+                        new BigDecimal("980"),
+                        Instant.parse("2026-11-06T06:30:00Z"),
+                        new YahooFinanceQuoteClient.TodayBar(
+                                new BigDecimal("985"), new BigDecimal("995"), new BigDecimal("975"), 1L)));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
+
+        assertThat(savedCandles()).isEmpty();
+    }
+
+    private static YahooFinanceQuoteClient.Quote quoteWithDayRange(String price, String high, String low, long volume) {
+        return new YahooFinanceQuoteClient.Quote(
+                new BigDecimal(price),
+                new BigDecimal("1000"),
+                MARKET_TIME,
+                new YahooFinanceQuoteClient.TodayBar(null, new BigDecimal(high), new BigDecimal(low), volume));
+    }
+
+    private static YahooFinanceQuoteClient.Quote quoteWithOpen(String open) {
+        return new YahooFinanceQuoteClient.Quote(
+                new BigDecimal(open),
+                new BigDecimal("1000"),
+                MARKET_TIME,
+                new YahooFinanceQuoteClient.TodayBar(
+                        new BigDecimal(open), new BigDecimal(open), new BigDecimal(open), 1L));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<OverseasStockDaily> savedCandles() {
+        ArgumentCaptor<List<OverseasStockDaily>> captor = ArgumentCaptor.forClass(List.class);
+        verify(dailies).saveAll(captor.capture());
+        return captor.getValue();
     }
 
     // 오늘 시세가 온 종목 todayCount개와 거래 정지로 어제 값만 오는 2914(기준 시세 포함).
