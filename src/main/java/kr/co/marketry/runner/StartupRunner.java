@@ -3,6 +3,7 @@ package kr.co.marketry.runner;
 import kr.co.marketry.domain.custom.service.DelistedStockAssignmentService;
 import kr.co.marketry.domain.custom.service.ProtectedSectorService;
 import kr.co.marketry.domain.custom.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.stock.service.ExchangeRateService;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ public class StartupRunner implements ApplicationRunner {
     private final ProtectedSectorService protectedSectorService;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
     private final DelistedStockAssignmentService delistedStockAssignmentService;
+    private final ExchangeRateService exchangeRateService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -26,6 +28,7 @@ public class StartupRunner implements ApplicationRunner {
         ensureProtectedSectors();
         applyCurrentSuspensions();
         removeDelistedAssignments();
+        exchangeRateService.refresh();
     }
 
     /** 일본·미국 지수에서 빠진 종목의 업종 배정을 지운다. 지울 것이 없으면 아무것도 바꾸지 않는다. */
