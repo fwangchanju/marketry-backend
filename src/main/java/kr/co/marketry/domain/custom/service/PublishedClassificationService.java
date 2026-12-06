@@ -21,17 +21,14 @@ import kr.co.marketry.domain.custom.repository.CustomSnapshotRepository;
 import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.stock.repository.OverseasClassificationCategoryRepository;
-import kr.co.marketry.domain.stock.service.OverseasClassificationCategoryService;
-import kr.co.marketry.domain.stock.service.OverseasClassificationPublicationService;
-import kr.co.marketry.domain.stock.service.OverseasStockClassificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 일본·미국 MARKETRY 분류를 읽는다. 복사 스크립트로 한국과 같은 자리(발행 계정의 그 시장 업종)에 옮긴 뒤에는 그 자리를 읽고,
- * 아직 옮기지 않았으면 옛 자리를 그대로 읽는다. 그래서 이 코드는 복사 전에 배포해도 화면이 바뀌지 않는다.
- * 응답 모양은 옛 주소와 같고, 새 자리에서는 업종의 고정 이름표와 옛 업종 번호를 함께 준다(브라우저에 저장된 옛 번호를 옮기는 데 쓴다).
+ * 일본·미국 MARKETRY 분류를 읽는다. 2026-11-28 복사 스크립트로 한국과 같은 자리(발행 계정의 그 시장 업종)에 옮겼고, 그 자리만 읽는다.
+ * 옛 자리로 돌아가 읽던 경로는 옮긴 뒤 쓰이지 않아 지웠다(2026-12-06). 옛 업종 표는 남겨 두고, 업종마다 옛 업종 번호를 함께 준다
+ * (브라우저에 저장된 옛 제외 업종 번호를 고정 이름표로 옮기는 데 쓴다).
  */
 @Service
 @Transactional(readOnly = true)
@@ -43,26 +40,13 @@ public class PublishedClassificationService {
     private final CustomStockSectorRepository customStockSectorRepository;
     private final CustomSnapshotRepository customSnapshotRepository;
     private final OverseasClassificationCategoryRepository legacyCategories;
-    private final OverseasClassificationCategoryService legacyCategoryService;
-    private final OverseasStockClassificationService legacyStockService;
-    private final OverseasClassificationPublicationService legacyPublications;
 
     public record Category(Long id, Long parentId, String name, UUID stableKey, Long legacyId) {}
 
     public record Classification(String sector, String industry, String subIndustry) {}
 
-    /** 일본·미국 분류를 새 자리로 옮겼는지 — 발행 계정에 그 시장 업종이 하나라도 있으면 옮긴 것이다. */
-    public boolean isMoved(ClassificationMarket market) {
-        return !publishedSectors(market).isEmpty();
-    }
-
     public List<Category> findCategories(ClassificationMarket market) {
         List<CustomSector> sectors = publishedSectors(market);
-        if (sectors.isEmpty()) {
-            return legacyCategoryService.findAll(market.name()).stream()
-                    .map(category -> new Category(category.id(), category.parentId(), category.name(), null, null))
-                    .toList();
-        }
         Map<UUID, Long> legacyIdByKey = new HashMap<>();
         legacyCategories
                 .findAllByMarket(market.name())
@@ -79,15 +63,6 @@ public class PublishedClassificationService {
 
     public Map<String, Classification> findClassifications(ClassificationMarket market) {
         List<CustomSector> sectors = publishedSectors(market);
-        if (sectors.isEmpty()) {
-            return legacyStockService.findAll(market.name()).entrySet().stream()
-                    .collect(Collectors.toMap(
-                            Map.Entry::getKey,
-                            entry -> new Classification(
-                                    entry.getValue().sector(),
-                                    entry.getValue().industry(),
-                                    entry.getValue().subIndustry())));
-        }
         Map<Long, CustomSector> byId =
                 sectors.stream().collect(Collectors.toMap(CustomSector::getId, Function.identity()));
         Map<String, Classification> result = new HashMap<>();
@@ -108,9 +83,6 @@ public class PublishedClassificationService {
     /** 설정창 맨 아래 업데이트 시각 — 한국 MARKETRY처럼 지금 보이는 버전을 올린 시각이다. */
     public Optional<LocalDateTime> findPublishedAt(ClassificationMarket market) {
         List<CustomSector> sectors = publishedSectors(market);
-        if (sectors.isEmpty()) {
-            return legacyPublications.findPublishedAt(market.name());
-        }
         Long publishedUserId = marketryProperties.publishedUserId();
         return sectors.stream()
                 .map(CustomSector::getSnapshotId)

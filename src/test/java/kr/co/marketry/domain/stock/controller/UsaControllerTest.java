@@ -12,9 +12,7 @@ import java.util.List;
 import kr.co.marketry.domain.auth.enums.Role;
 import kr.co.marketry.domain.auth.service.AuthenticatedUserPrincipal;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
-import kr.co.marketry.domain.stock.service.OverseasClassificationCategoryService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
-import kr.co.marketry.domain.stock.service.OverseasStockClassificationService;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService.QuoteSnapshot;
 import kr.co.marketry.domain.stock.service.UsaStockKoreanNameService;
@@ -23,8 +21,6 @@ import org.junit.jupiter.api.Test;
 class UsaControllerTest {
     private final AuthenticatedUserPrincipal principal = new AuthenticatedUserPrincipal(1L, Role.USER);
     private final OverseasStockQuoteService quotes = mock(OverseasStockQuoteService.class);
-    private final OverseasStockClassificationService classifications = mock(OverseasStockClassificationService.class);
-    private final OverseasClassificationCategoryService categories = mock(OverseasClassificationCategoryService.class);
     private final OverseasIndexCloseService indexCloses = mock(OverseasIndexCloseService.class);
     private final UsaStockKoreanNameService names = mock(UsaStockKoreanNameService.class);
     private final UsaConstituents constituents = new UsaConstituents(new ByteArrayInputStream(
