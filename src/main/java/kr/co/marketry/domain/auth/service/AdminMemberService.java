@@ -272,7 +272,10 @@ public class AdminMemberService {
         List<AdminBotDayCountResponse> byDay = from.datesUntil(today.plusDays(1))
                 .map(date -> visitsByDate.getOrDefault(date, new AdminBotDayCountResponse(date, 0L, 0L)))
                 .toList();
-        return new AdminBotVisitResponse(visitorDailyRepository.countBotVisitsByName(from, today), byDay);
+        return new AdminBotVisitResponse(
+                visitorDailyRepository.countBotVisitsByName(from, today),
+                byDay,
+                visitorDailyRepository.countBotVisitsByDateAndName(from, today));
     }
 
     /**

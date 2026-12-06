@@ -61,7 +61,7 @@ public class VisitorService {
         }
         Matcher bot = BOT_PATTERN.matcher(userAgent);
         if (bot.find()) {
-            recordBot(today, bot.group());
+            recordBot(today, botName(userAgent, bot.group()));
             return;
         }
         String key = visitorKey(today, clientIp(request), userAgent);
@@ -80,10 +80,35 @@ public class VisitorService {
         }
     }
 
+    /**
+     * 로봇 이름. 구글(Googlebot 등)·네이버(Yeti)·다음(Daumoa)·빙(bingbot)은 회사 이름으로, 나머지는 걸린 낱말로 남긴다.
+     * Googlebot은 "bot" 낱말에 먼저 걸려 예전에는 다른 로봇과 "bot"으로 섞였다(2026-12-06 사용자 지시로 구분).
+     * headless는 화면 확인용 자동 브라우저라 회사 이름보다 먼저 headless로 남긴다(일별 headless 집계가 이 이름을 쓴다).
+     */
+    static String botName(String userAgent, String matched) {
+        String agent = userAgent.toLowerCase(Locale.ROOT);
+        if (agent.contains("headless")) {
+            return "headless";
+        }
+        if (agent.contains("google")) {
+            return "google";
+        }
+        if (agent.contains("yeti")) {
+            return "naver";
+        }
+        if (agent.contains("daumoa")) {
+            return "daum";
+        }
+        if (agent.contains("bingbot")) {
+            return "bing";
+        }
+        return matched.toLowerCase(Locale.ROOT);
+    }
+
     // 로봇은 사람 방문 집계에 넣지 않고 날짜·로봇 이름별 횟수만 센다. 실패해도 요청은 막지 않는다.
-    private void recordBot(LocalDate today, String matched) {
+    private void recordBot(LocalDate today, String name) {
         try {
-            visitorDailyRepository.recordBotVisit(today, matched.toLowerCase(Locale.ROOT));
+            visitorDailyRepository.recordBotVisit(today, name);
         } catch (RuntimeException ignored) {
             // 로봇 횟수 기록 실패는 조용히 넘긴다(사람 방문 집계와 무관).
         }

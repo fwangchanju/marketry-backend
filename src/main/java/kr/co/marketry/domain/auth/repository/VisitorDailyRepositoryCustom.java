@@ -3,6 +3,7 @@ package kr.co.marketry.domain.auth.repository;
 import java.time.LocalDate;
 import java.util.List;
 import kr.co.marketry.domain.auth.dto.AdminBotDayCountResponse;
+import kr.co.marketry.domain.auth.dto.AdminBotDayNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
@@ -21,6 +22,8 @@ public interface VisitorDailyRepositoryCustom {
     List<AdminBotNameCountResponse> countBotVisitsByName(LocalDate from, LocalDate to);
 
     List<AdminBotDayCountResponse> countBotVisitsByDate(LocalDate from, LocalDate to);
+
+    List<AdminBotDayNameCountResponse> countBotVisitsByDateAndName(LocalDate from, LocalDate to);
 
     void recordVisit(LocalDate visitDate, String visitorKey, VisitorSource source, VisitorDevice device);
 

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import kr.co.marketry.domain.auth.dto.AdminAccessFrequencyResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotDayCountResponse;
+import kr.co.marketry.domain.auth.dto.AdminBotDayNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberNicknameResetResponse;
@@ -60,6 +61,11 @@ class AdminMemberServiceTest {
                 .thenReturn(List.of(
                         new AdminBotNameCountResponse("yeti", 6L), new AdminBotNameCountResponse("daumoa", 1L)));
 
+        when(visitorRepository.countBotVisitsByDateAndName(today.minusDays(2), today))
+                .thenReturn(List.of(
+                        new AdminBotDayNameCountResponse(today.minusDays(2), "google", 2L),
+                        new AdminBotDayNameCountResponse(today.minusDays(2), "headless", 3L)));
+
         var result = service.getBotVisits(today, 3);
 
         assertThat(result.byDay())
@@ -68,6 +74,9 @@ class AdminMemberServiceTest {
                         new AdminBotDayCountResponse(today.minusDays(1), 0L, 0L),
                         new AdminBotDayCountResponse(today, 2L, 0L));
         assertThat(result.byName()).extracting(AdminBotNameCountResponse::name).containsExactly("yeti", "daumoa");
+        assertThat(result.byDayName())
+                .extracting(AdminBotDayNameCountResponse::name)
+                .containsExactly("google", "headless");
         assertThatThrownBy(() -> service.getBotVisits(today, 0)).isInstanceOf(ResponseStatusException.class);
     }
 
