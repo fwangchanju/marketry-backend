@@ -215,11 +215,23 @@ class CustomStockSectorServiceTest {
     }
 
     @Test
-    void unassign_그_시장의_내_배정_행만_지운다() {
+    void unassign_그_시장의_내_배정_행만_지우고_수정_시각을_올린다() {
+        when(stockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(
+                        USER_ID, ClassificationMarket.JAPAN, List.of("7203")))
+                .thenReturn(1L);
+
         service.unassign(ClassificationMarket.JAPAN, "7203");
 
         verify(stockSectorRepository)
                 .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.JAPAN, List.of("7203"));
+        verify(sectorRepository).markEdited(USER_ID, ClassificationMarket.JAPAN);
+    }
+
+    @Test
+    void unassign_지울_배정이_없으면_수정_시각을_바꾸지_않는다() {
+        service.unassign(ClassificationMarket.JAPAN, "7203");
+
+        verify(sectorRepository, Mockito.never()).markEdited(any(), any());
     }
 
     @Test
@@ -236,11 +248,16 @@ class CustomStockSectorServiceTest {
     void bulkUnassign_거래_정지_종목은_남기고_나머지만_뺀다() {
         when(suspendedClassification.findLockedStockCodes(eq(USER_ID), any())).thenReturn(Set.of("005930"));
 
+        when(stockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(
+                        USER_ID, ClassificationMarket.KOREA, List.of("000660")))
+                .thenReturn(1L);
+
         var response = service.bulkUnassign(ClassificationMarket.KOREA, List.of("005930", "000660", "000660"));
 
         assertThat(response.failedStockCodes()).containsExactly("005930");
         verify(stockSectorRepository)
                 .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.KOREA, List.of("000660"));
+        verify(sectorRepository).markEdited(USER_ID, ClassificationMarket.KOREA);
     }
 
     @Test
