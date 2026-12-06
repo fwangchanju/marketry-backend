@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.collector;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -92,20 +93,24 @@ public class StockInfoCollector {
                     fetched.listCount(),
                     fetched.lastPrice(),
                     nxtStockCodes == null ? existing.isNxtEnabled() : nxtStockCodes.contains(existing.getStockCode()));
+            existing.updateOrderWarning(fetched.orderWarning());
         }
 
         // DB에 없던 신규 종목
-        List<StockInfo> newStocks = fetchedStocks.values().stream()
-                .map(fetched -> StockInfo.create(
-                        fetched.stockCode(),
-                        fetched.stockName(),
-                        fetched.market(),
-                        fetched.marketCode(),
-                        industryId(fetched, industryByName),
-                        fetched.listCount(),
-                        fetched.lastPrice(),
-                        nxtStockCodes != null && nxtStockCodes.contains(fetched.stockCode())))
-                .toList();
+        List<StockInfo> newStocks = new ArrayList<>();
+        for (FetchStockInfo fetched : fetchedStocks.values()) {
+            StockInfo created = StockInfo.create(
+                    fetched.stockCode(),
+                    fetched.stockName(),
+                    fetched.market(),
+                    fetched.marketCode(),
+                    industryId(fetched, industryByName),
+                    fetched.listCount(),
+                    fetched.lastPrice(),
+                    nxtStockCodes != null && nxtStockCodes.contains(fetched.stockCode()));
+            created.updateOrderWarning(fetched.orderWarning());
+            newStocks.add(created);
+        }
         stockInfoRepository.saveAllAndFlush(newStocks);
         List<String> newOrdinaryStockCodes = newStocks.stream()
                 .filter(stock -> StockMarketCode.isNewListingTarget(stock.getMarketCode(), stock.getStockName()))
@@ -255,7 +260,8 @@ public class StockInfoCollector {
                             Strings.trimToEmpty(item.upName()),
                             KiwoomValueParser.parseLong(item.listCount()),
                             KiwoomValueParser.parseBigDecimal(item.lastPrice()),
-                            "Y".equals(Strings.trimToEmpty(item.nxtEnable()))));
+                            "Y".equals(Strings.trimToEmpty(item.nxtEnable())),
+                            orderWarningOf(item)));
         }
 
         log.debug("종목 정보 시장별 동기화 완료: market={}", market);
@@ -270,7 +276,17 @@ public class StockInfoCollector {
             String categoryName,
             Long listCount,
             BigDecimal lastPrice,
-            boolean nxtEnabled) {}
+            boolean nxtEnabled,
+            String orderWarning) {}
+
+    /** 투자 유의 구분은 받은 값을 그대로 둔다. 빈 값은 null로 저장한다. */
+    private static String orderWarningOf(StockInfoResponse.StockItem item) {
+        String orderWarning = Strings.trimToEmpty(item.orderWarning());
+        if (orderWarning.isEmpty()) {
+            return null;
+        }
+        return orderWarning;
+    }
 
     private enum MrktTp {
         KOSPI("0"),

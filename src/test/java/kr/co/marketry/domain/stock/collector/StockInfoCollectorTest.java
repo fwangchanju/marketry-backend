@@ -57,8 +57,8 @@ class StockInfoCollectorTest {
                 "0",
                 "정상",
                 List.of(
-                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null),
-                        new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", null)));
+                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null, null),
+                        new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", null, null)));
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
                 .thenReturn(response);
         when(stockInfoRepository.findAll()).thenReturn(List.of());
@@ -85,9 +85,11 @@ class StockInfoCollectorTest {
                         "0",
                         "정상",
                         List.of(
-                                new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", "Y"),
-                                new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", ""),
-                                new StockInfoResponse.StockItem("000660", "SK하이닉스", "0", "", "50", "20000", null))));
+                                new StockInfoResponse.StockItem(
+                                        "005930", "삼성전자", "0", "반도체", "100", "10000", "Y", null),
+                                new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", "", null),
+                                new StockInfoResponse.StockItem(
+                                        "000660", "SK하이닉스", "0", "", "50", "20000", null, null))));
         when(stockInfoRepository.findAll()).thenReturn(List.of());
         when(industryInfoRepository.findByNameIn(Mockito.anyCollection())).thenReturn(List.of());
         Mockito.doReturn(List.of("반도체"))
@@ -110,8 +112,9 @@ class StockInfoCollectorTest {
                         "0",
                         "정상",
                         List.of(
-                                new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null),
-                                new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", ""))));
+                                new StockInfoResponse.StockItem(
+                                        "005930", "삼성전자", "0", "반도체", "100", "10000", null, null),
+                                new StockInfoResponse.StockItem("051910", "LG화학", "0", "", "50", "20000", "", null))));
         when(nextradeStockListClient.fetchTradableStockCodes()).thenReturn(Set.of("005930"));
         when(stockInfoRepository.findAll()).thenReturn(List.of());
         when(industryInfoRepository.findByNameIn(Mockito.anyCollection())).thenReturn(List.of());
@@ -134,7 +137,8 @@ class StockInfoCollectorTest {
                 .thenReturn(new StockInfoResponse(
                         "0",
                         "정상",
-                        List.of(new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", "Y"))));
+                        List.of(new StockInfoResponse.StockItem(
+                                "005930", "삼성전자", "0", "반도체", "100", "10000", "Y", null))));
         when(stockInfoRepository.findAll()).thenReturn(List.of());
         when(industryInfoRepository.findByNameIn(Mockito.anyCollection())).thenReturn(List.of());
         Mockito.doReturn(List.of("반도체"))
@@ -152,7 +156,8 @@ class StockInfoCollectorTest {
                 .thenReturn(new StockInfoResponse(
                         "0",
                         "정상",
-                        List.of(new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null))));
+                        List.of(new StockInfoResponse.StockItem(
+                                "005930", "삼성전자", "0", "반도체", "100", "10000", null, null))));
         when(nextradeStockListClient.fetchTradableStockCodes()).thenThrow(new IllegalStateException("응답 이상"));
         StockInfo existing =
                 StockInfo.create("005930", "삼성전자", Market.KOSPI, "0", null, 100L, java.math.BigDecimal.TEN, true);
@@ -165,6 +170,26 @@ class StockInfoCollectorTest {
         collector.sync();
 
         org.assertj.core.api.Assertions.assertThat(existing.isNxtEnabled()).isTrue();
+    }
+
+    @Test
+    void sync_투자_유의_구분을_받은_값_그대로_저장하고_빈_값은_null로_둔다() {
+        when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
+                .thenReturn(new StockInfoResponse(
+                        "0",
+                        "정상",
+                        List.of(
+                                new StockInfoResponse.StockItem("053800", "안랩", "10", "", "100", "10000", "N", " 5 "),
+                                new StockInfoResponse.StockItem("005930", "삼성전자", "0", "", "100", "10000", "Y", " "))));
+        StockInfo warned = StockInfo.create("053800", "안랩", Market.KOSDAQ, "10", null, 100L, null, true);
+        StockInfo cleared = StockInfo.create("005930", "삼성전자", Market.KOSPI, "0", null, 100L, null, true);
+        cleared.updateOrderWarning("5");
+        when(stockInfoRepository.findAll()).thenReturn(List.of(warned, cleared));
+
+        collector.sync();
+
+        org.assertj.core.api.Assertions.assertThat(warned.getOrderWarning()).isEqualTo("5");
+        org.assertj.core.api.Assertions.assertThat(cleared.getOrderWarning()).isNull();
     }
 
     @AfterEach
@@ -209,9 +234,9 @@ class StockInfoCollectorTest {
                 "0",
                 "정상",
                 List.of(
-                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null),
-                        new StockInfoResponse.StockItem("57JJJJ", "삼성전자ELW", "3", "ELW", "100", "1000", null),
-                        new StockInfoResponse.StockItem("069500", "KODEX200", "8", "ETF", "100", "30000", null)));
+                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null, null),
+                        new StockInfoResponse.StockItem("57JJJJ", "삼성전자ELW", "3", "ELW", "100", "1000", null, null),
+                        new StockInfoResponse.StockItem("069500", "KODEX200", "8", "ETF", "100", "30000", null, null)));
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
                 .thenReturn(response);
         when(stockInfoRepository.findAll()).thenReturn(List.of());
@@ -240,7 +265,7 @@ class StockInfoCollectorTest {
         StockInfoResponse response = new StockInfoResponse(
                 "0",
                 "normal",
-                List.of(new StockInfoResponse.StockItem("005930", "Samsung", "0", "", "100", "10000", null)));
+                List.of(new StockInfoResponse.StockItem("005930", "Samsung", "0", "", "100", "10000", null, null)));
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
                 .thenReturn(response);
         when(stockInfoRepository.findAll()).thenReturn(List.of(inactive));
@@ -311,7 +336,7 @@ class StockInfoCollectorTest {
     private static List<StockInfoResponse.StockItem> kiwoomItems(int count) {
         return java.util.stream.IntStream.rangeClosed(1, count)
                 .mapToObj(index -> new StockInfoResponse.StockItem(
-                        String.valueOf(100_000 + index), "종목" + index, "0", "", "100", "10000", null))
+                        String.valueOf(100_000 + index), "종목" + index, "0", "", "100", "10000", null, null))
                 .toList();
     }
 
@@ -321,10 +346,10 @@ class StockInfoCollectorTest {
                 "0",
                 "normal",
                 List.of(
-                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null),
-                        new StockInfoResponse.StockItem("0164H0", "한국제16호스팩", "30", "", "100", "2000", null),
-                        new StockInfoResponse.StockItem("0164H1", "한국제16호스팩 신주인수권", "5", "", "100", "100", null),
-                        new StockInfoResponse.StockItem("57JJJJ", "삼성스팩ELW", "3", "ELW", "100", "1000", null)));
+                        new StockInfoResponse.StockItem("005930", "삼성전자", "0", "반도체", "100", "10000", null, null),
+                        new StockInfoResponse.StockItem("0164H0", "한국제16호스팩", "30", "", "100", "2000", null, null),
+                        new StockInfoResponse.StockItem("0164H1", "한국제16호스팩 신주인수권", "5", "", "100", "100", null, null),
+                        new StockInfoResponse.StockItem("57JJJJ", "삼성스팩ELW", "3", "ELW", "100", "1000", null, null)));
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
                 .thenReturn(response);
         when(stockInfoRepository.findAll()).thenReturn(List.of());

@@ -47,6 +47,10 @@ public class StockInfo {
     @Column(nullable = false)
     private boolean nxtEnabled;
 
+    // 키움 종목 정보의 투자 유의 구분 원래 값. 투자경고 등으로 NXT 거래가 막힌 종목을 가려내는 데 쓴다. 키움이 빈 값을 주면 null.
+    @Column(length = 10)
+    private String orderWarning;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -96,6 +100,10 @@ public class StockInfo {
         this.nxtEnabled = nxtEnabled;
         this.active = true;
         this.updatedAt = LocalDateTime.now(Zone.KST.zoneId());
+    }
+
+    public void updateOrderWarning(String orderWarning) {
+        this.orderWarning = orderWarning;
     }
 
     public void markInactive() {
