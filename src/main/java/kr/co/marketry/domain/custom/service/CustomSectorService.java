@@ -14,13 +14,11 @@ import kr.co.marketry.domain.custom.dto.SectorItem;
 import kr.co.marketry.domain.custom.entity.CustomSector;
 import kr.co.marketry.domain.custom.entity.CustomStockSector;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.enums.ProtectedSector;
 import kr.co.marketry.domain.custom.enums.SectorDeleteBlockReason;
 import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
 import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +32,6 @@ public class CustomSectorService {
     private final CustomSectorRepository customSectorRepository;
     private final CustomStockSectorRepository customStockSectorRepository;
     private final ProtectedSectorService protectedSectorService;
-    private final JdbcTemplate jdbcTemplate;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
 
     @Transactional(readOnly = true)
@@ -171,7 +168,8 @@ public class CustomSectorService {
     }
 
     /**
-     * 업종을 삭제하고 담긴 종목 전부(비활성·화면에 없는 종목 포함)를 미분류로 옮긴다. 하위 업종이 있으면 삭제하지 않는다.
+     * 업종을 삭제하고 담긴 종목 전부(비활성·화면에 없는 종목 포함)를 내 기준 분류에서 뺀다(표에는 "-", 지도에는 안 나온다).
+     * 예전에는 미분류로 옮겼다 — 2026-12-06 사용자 결정으로 바꿨다. 미분류는 사용자가 직접 넣은 종목만 남는다. 하위 업종이 있으면 삭제하지 않는다.
      * 미리보기에서 확인한 종목 수(expectedMoveCount)와 지금 옮길 종목 수를 비교해, 다르면 삭제하지 않고 다시 확인하게 한다.
      * 업종 행과 담긴 배정 행을 먼저 잠가 동시 변경을 줄이고, 그래도 겹치면 외래키 위반이 409로 바뀌어 다시 시도하게 된다.
      */
@@ -193,41 +191,12 @@ public class CustomSectorService {
             throw new ConflictException(ErrorCode.SECTOR_MOVE_COUNT_CHANGED, sectorId);
         }
         if (!assignments.isEmpty()) {
-            Long unclassifiedId = findUnclassifiedSectorId(userId, market);
-            log.info("[섹터삭제] 종목을 미분류로 이동 | sectorId={}|count={}", sectorId, assignments.size());
-            assignments.forEach(assignment -> assignment.reassign(unclassifiedId));
-            // 배정 행을 먼저 새 업종으로 내보내야, 이 업종을 가리키는 FK 때문에 삭제가 실패하지 않는다.
+            log.info("[섹터삭제] 종목을 분류에서 뺌 | sectorId={}|count={}", sectorId, assignments.size());
+            customStockSectorRepository.deleteAll(assignments);
+            // 배정 행을 먼저 지워야, 이 업종을 가리키는 FK 때문에 삭제가 실패하지 않는다.
             customStockSectorRepository.flush();
-            // 삭제로 미분류에 옮긴 것도 사용자가 직접 한 분류라 첫 분류 시각을 기록한다. CustomStockSectorService와 같은 문장이다.
-            // 값이 비어 있을 때만 채우는 조건부 UPDATE라 JPQL/QueryDSL보다 한 문장으로 쓰는 편이 안전해 JdbcTemplate을 쓴다.
-            jdbcTemplate.update(
-                    "UPDATE users SET first_custom_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_custom_classification_at IS NULL",
-                    userId);
         }
         customSectorRepository.delete(target);
-    }
-
-    private Long findUnclassifiedSectorId(Long userId, ClassificationMarket market) {
-        return findOrCreateUnclassified(userId, market)
-                .orElseThrow(() -> new ConflictException(ErrorCode.SECTOR_UNCLASSIFIED_MISSING));
-    }
-
-    /** 최상위 미분류 업종을 찾는다. 없으면(오래된 데이터) 보호 업종을 채운 뒤 한 번 더 찾는다. */
-    private java.util.Optional<Long> findOrCreateUnclassified(Long userId, ClassificationMarket market) {
-        java.util.Optional<Long> found = findUnclassified(userId, market);
-        if (found.isPresent()) {
-            return found;
-        }
-        protectedSectorService.ensureForUser(userId, market);
-        return findUnclassified(userId, market);
-    }
-
-    private java.util.Optional<Long> findUnclassified(Long userId, ClassificationMarket market) {
-        return findAllSectors(userId, market).stream()
-                .filter(sector -> sector.isProtected()
-                        && ProtectedSector.UNCLASSIFIED.getSectorName().equals(sector.getName()))
-                .map(CustomSector::getId)
-                .findFirst();
     }
 
     private List<String> findSubSectorNames(Long sectorId, Map<Long, List<CustomSector>> sectorByParentId) {

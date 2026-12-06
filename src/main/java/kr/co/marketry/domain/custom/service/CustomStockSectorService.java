@@ -126,6 +126,30 @@ public class CustomStockSectorService {
         return new BulkAssignResponse(new ArrayList<>(remaining), sectorId);
     }
 
+    /**
+     * 종목을 내 기준 분류에서 뺀다(대분류 "(없음)"). 배정 행을 지우므로 표에는 "-"로, 내 기준 지도에는 나오지 않는다.
+     * 미분류로 옮기는 것과 다르다 — 미분류는 지도에 "미분류" 칸으로 나온다. 거래 정지 종목은 옮길 수 없어 거절한다.
+     */
+    public void unassign(ClassificationMarket market, String stockCode) {
+        Long userId = CurrentUser.requireId();
+        requireNotLocked(market, userId, stockCode);
+        customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, List.of(stockCode));
+    }
+
+    /** 여러 종목을 한 번에 분류에서 뺀다. 거래 정지 종목은 빼지 않고 반영하지 않은 종목으로 돌려준다. */
+    public BulkAssignResponse bulkUnassign(ClassificationMarket market, List<String> stockCodes) {
+        Long userId = CurrentUser.requireId();
+        Set<String> lockedStockCodes = findLockedStockCodes(market, userId, stockCodes);
+        List<String> removable = stockCodes.stream()
+                .filter(stockCode -> !lockedStockCodes.contains(stockCode))
+                .distinct()
+                .toList();
+        if (!removable.isEmpty()) {
+            customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, removable);
+        }
+        return new BulkAssignResponse(new ArrayList<>(lockedStockCodes), null);
+    }
+
     public ClassificationUploadResponse uploadClassification(
             ClassificationMarket market, ClassificationUploadRequest request) {
         Long userId = CurrentUser.requireId();
