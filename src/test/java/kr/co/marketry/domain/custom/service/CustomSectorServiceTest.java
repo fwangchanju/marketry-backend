@@ -131,8 +131,9 @@ class CustomSectorServiceTest {
     }
 
     @Test
-    void delete_보호_업종_세_가지는_모두_삭제할_수_없다() {
-        for (ProtectedSector kind : ProtectedSector.values()) {
+    void delete_한국_보호_업종_세_가지는_모두_삭제할_수_없다() {
+        for (ProtectedSector kind :
+                List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_LISTING, ProtectedSector.SUSPENDED)) {
             CustomSector protectedOne = protectedSector(kind, 10L);
             when(sectorRepository.findAllByUserIdAndMarket(USER_ID, ClassificationMarket.KOREA))
                     .thenReturn(List.of(protectedOne));

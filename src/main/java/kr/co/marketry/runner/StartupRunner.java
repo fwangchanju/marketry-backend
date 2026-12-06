@@ -1,6 +1,7 @@
 package kr.co.marketry.runner;
 
 import kr.co.marketry.domain.custom.service.DelistedStockAssignmentService;
+import kr.co.marketry.domain.custom.service.NewInclusionAssignmentService;
 import kr.co.marketry.domain.custom.service.ProtectedSectorService;
 import kr.co.marketry.domain.custom.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.stock.service.ExchangeRateService;
@@ -20,6 +21,7 @@ public class StartupRunner implements ApplicationRunner {
     private final ProtectedSectorService protectedSectorService;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
     private final DelistedStockAssignmentService delistedStockAssignmentService;
+    private final NewInclusionAssignmentService newInclusionAssignmentService;
     private final ExchangeRateService exchangeRateService;
 
     @Override
@@ -28,7 +30,17 @@ public class StartupRunner implements ApplicationRunner {
         ensureProtectedSectors();
         applyCurrentSuspensions();
         removeDelistedAssignments();
+        assignNewInclusions();
         exchangeRateService.refresh();
+    }
+
+    /** 일본·미국 지수에 새로 편입된 종목을 신규 편입 업종에 넣는다. 새 종목이 없으면 아무것도 바꾸지 않는다. */
+    private void assignNewInclusions() {
+        try {
+            newInclusionAssignmentService.assignForAllUsers();
+        } catch (Exception e) {
+            log.error("[startup] 신규 편입 배정 실패", e);
+        }
     }
 
     /** 일본·미국 지수에서 빠진 종목의 업종 배정을 지운다. 지울 것이 없으면 아무것도 바꾸지 않는다. */

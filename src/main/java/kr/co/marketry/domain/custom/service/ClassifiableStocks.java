@@ -33,6 +33,15 @@ public class ClassifiableStocks {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** 일본·미국 지수의 지금 구성 종목. 목록은 배포로만 바뀐다. 한국은 지수 목록이 없어 빈 집합이다. */
+    public Set<String> constituentCodes(ClassificationMarket market) {
+        return switch (market) {
+            case KOREA -> Set.of();
+            case JAPAN -> japanCodes;
+            case USA -> usaCodes;
+        };
+    }
+
     /** 지금 사용자가 업종에 넣을 수 있는 종목인지. */
     public boolean canClassify(ClassificationMarket market, String stockCode) {
         return switch (market) {

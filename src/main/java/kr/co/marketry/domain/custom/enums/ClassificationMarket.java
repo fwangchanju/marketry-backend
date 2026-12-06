@@ -13,8 +13,8 @@ public enum ClassificationMarket {
 
     private List<ProtectedSector> protectedSectors() {
         return switch (this) {
-            case KOREA -> List.of(ProtectedSector.values());
-            case JAPAN, USA -> List.of(ProtectedSector.UNCLASSIFIED);
+            case KOREA -> List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_LISTING, ProtectedSector.SUSPENDED);
+            case JAPAN, USA -> List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_INCLUSION);
         };
     }
 
@@ -23,8 +23,8 @@ public enum ClassificationMarket {
     }
 
     /**
-     * 업종 이름으로 쓸 수 없는 이름. 일본·미국에는 신규 상장·거래 정지 업종이 없지만, 화면이 이 이름을 특별 업종으로 다루므로
-     * 어느 시장에서도 이 세 이름은 새 업종 이름으로 쓰지 못한다.
+     * 업종 이름으로 쓸 수 없는 이름. 시장마다 있는 보호 업종이 다르지만, 화면이 이 이름들을 특별 업종으로 다루므로
+     * 어느 시장에서도 보호 업종 이름은 새 업종 이름으로 쓰지 못한다.
      */
     public boolean isReservedName(String name) {
         return ProtectedSector.isReservedName(name);

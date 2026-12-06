@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
 import kr.co.marketry.domain.custom.enums.ProtectedSector;
 import org.junit.jupiter.api.Test;
@@ -24,9 +25,11 @@ class ProtectedSectorServiceTest {
     void ensureForUser_보호_업종_세_개를_각각_없을_때만_추가한다() {
         service.ensureForUser(USER_ID, ClassificationMarket.KOREA);
 
-        for (ProtectedSector kind : ProtectedSector.values()) {
+        for (ProtectedSector kind :
+                List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_LISTING, ProtectedSector.SUSPENDED)) {
             verify(jdbcTemplate).update(anyString(), eq(USER_ID), eq("KOREA"), eq(kind.getSectorName()));
         }
+        verify(jdbcTemplate, times(3)).update(anyString(), eq(USER_ID), anyString(), anyString());
     }
 
     @Test
@@ -47,11 +50,13 @@ class ProtectedSectorServiceTest {
     }
 
     @Test
-    void ensureForUser_일본과_미국에는_미분류만_추가한다() {
+    void ensureForUser_일본과_미국에는_미분류와_신규_편입만_추가한다() {
         service.ensureForUser(USER_ID, ClassificationMarket.JAPAN);
 
         verify(jdbcTemplate).update(anyString(), eq(USER_ID), eq("JAPAN"), eq("미분류"));
-        verify(jdbcTemplate, times(1)).update(anyString(), eq(USER_ID), anyString(), anyString());
+        verify(jdbcTemplate).update(anyString(), eq(USER_ID), eq("JAPAN"), eq("신규 편입"));
+        verify(jdbcTemplate, times(2)).update(anyString(), eq(USER_ID), anyString(), anyString());
+        assertThat(ClassificationMarket.KOREA.isProtectedName("신규 편입")).isFalse();
         assertThat(ClassificationMarket.USA.isProtectedName("거래 정지")).isFalse();
         assertThat(ClassificationMarket.USA.isReservedName("거래 정지")).isTrue();
     }
