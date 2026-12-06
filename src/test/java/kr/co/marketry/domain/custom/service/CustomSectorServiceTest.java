@@ -24,7 +24,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -35,12 +34,11 @@ class CustomSectorServiceTest {
 
     private final CustomSectorRepository sectorRepository = Mockito.mock(CustomSectorRepository.class);
     private final CustomStockSectorRepository stockSectorRepository = Mockito.mock(CustomStockSectorRepository.class);
-    private final JdbcTemplate jdbcTemplate = Mockito.mock(JdbcTemplate.class);
     private final ProtectedSectorService protectedSectorService = Mockito.mock(ProtectedSectorService.class);
     private final SuspendedStockClassificationService suspendedClassification =
             Mockito.mock(SuspendedStockClassificationService.class);
     private final CustomSectorService service = new CustomSectorService(
-            sectorRepository, stockSectorRepository, protectedSectorService, jdbcTemplate, suspendedClassification);
+            sectorRepository, stockSectorRepository, protectedSectorService, suspendedClassification);
 
     @BeforeEach
     void authenticateUser() {
@@ -280,7 +278,7 @@ class CustomSectorServiceTest {
     }
 
     @Test
-    void delete_담긴_종목_전부를_미분류로_옮기고_업종을_지운다() {
+    void delete_담긴_종목_전부를_분류에서_빼고_업종을_지운다() {
         CustomSector cro = sectorWithId(CustomSector.createParent(USER_ID, ClassificationMarket.KOREA, "CRO"), 30L);
         CustomSector unclassified = protectedSector(ProtectedSector.UNCLASSIFIED, 40L);
         CustomStockSector first = CustomStockSector.create(USER_ID, ClassificationMarket.KOREA, "199730", 30L);
@@ -292,12 +290,12 @@ class CustomSectorServiceTest {
 
         service.delete(ClassificationMarket.KOREA, 30L, 2);
 
-        assertThat(first.getSectorId()).isEqualTo(40L);
-        assertThat(second.getSectorId()).isEqualTo(40L);
+        // 미분류로 옮기지 않는다.
+        assertThat(first.getSectorId()).isEqualTo(30L);
         var order = Mockito.inOrder(stockSectorRepository, sectorRepository);
+        order.verify(stockSectorRepository).deleteAll(List.of(first, second));
         order.verify(stockSectorRepository).flush();
         order.verify(sectorRepository).delete(cro);
-        verify(jdbcTemplate).update(Mockito.contains("first_custom_classification_at"), Mockito.eq(USER_ID));
     }
 
     @Test
@@ -318,7 +316,7 @@ class CustomSectorServiceTest {
     }
 
     @Test
-    void delete_종목이_없으면_미분류를_찾지_않고_바로_지운다() {
+    void delete_종목이_없으면_바로_지운다() {
         CustomSector empty = sectorWithId(CustomSector.createParent(USER_ID, ClassificationMarket.KOREA, "빈 업종"), 31L);
         when(sectorRepository.findAllByUserIdAndMarket(USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(List.of(empty));
@@ -328,25 +326,7 @@ class CustomSectorServiceTest {
         service.delete(ClassificationMarket.KOREA, 31L, 0);
 
         verify(sectorRepository).delete(empty);
-        verify(protectedSectorService, Mockito.never()).ensureForUser(USER_ID, ClassificationMarket.KOREA);
-        verify(jdbcTemplate, Mockito.never()).update(Mockito.anyString(), Mockito.eq(USER_ID));
-    }
-
-    @Test
-    void delete_미분류가_하위_업종_이름으로만_있어_찾을_수_없으면_삭제하지_않는다() {
-        CustomSector cro = sectorWithId(CustomSector.createParent(USER_ID, ClassificationMarket.KOREA, "CRO"), 30L);
-        CustomSector etc = sectorWithId(CustomSector.createParent(USER_ID, ClassificationMarket.KOREA, "기타"), 32L);
-        CustomSector nested = sectorWithId(CustomSector.createChild(USER_ID, "미분류", etc), 33L);
-        when(sectorRepository.findAllByUserIdAndMarket(USER_ID, ClassificationMarket.KOREA))
-                .thenReturn(List.of(cro, etc, nested));
-        when(stockSectorRepository.findLockedByIdUserIdAndSectorId(USER_ID, 30L))
-                .thenReturn(List.of(CustomStockSector.create(USER_ID, ClassificationMarket.KOREA, "199730", 30L)));
-
-        assertThatThrownBy(() -> service.delete(ClassificationMarket.KOREA, 30L, 1))
-                .isInstanceOf(ConflictException.class)
-                .hasMessageContaining(ErrorCode.SECTOR_UNCLASSIFIED_MISSING.getMessage());
-
-        verify(sectorRepository, Mockito.never()).delete(any());
+        verify(stockSectorRepository, Mockito.never()).deleteAll(any());
     }
 
     @Test
