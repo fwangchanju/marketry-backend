@@ -147,8 +147,21 @@ class VisitorServiceTest {
         service.record(request("1.2.3.4", "daumoa/3.0"));
 
         verify(repository, never()).recordVisit(any(), anyString(), any(), any());
-        verify(repository, times(2)).recordBotVisit(any(), eq("yeti"));
-        verify(repository).recordBotVisit(any(), eq("daumoa"));
+        verify(repository, times(2)).recordBotVisit(any(), eq("naver"));
+        verify(repository).recordBotVisit(any(), eq("daum"));
+    }
+
+    @Test
+    void 구글과_빙_로봇은_회사_이름으로_headless는_headless로_센다() {
+        service.record(request("1.2.3.4", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"));
+        service.record(request("1.2.3.4", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)"));
+        service.record(request("1.2.3.4", "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 HeadlessChrome/120.0"));
+        service.record(request("1.2.3.4", "curl/8.0"));
+
+        verify(repository).recordBotVisit(any(), eq("google"));
+        verify(repository).recordBotVisit(any(), eq("bing"));
+        verify(repository).recordBotVisit(any(), eq("headless"));
+        verify(repository).recordBotVisit(any(), eq("curl"));
     }
 
     @Test

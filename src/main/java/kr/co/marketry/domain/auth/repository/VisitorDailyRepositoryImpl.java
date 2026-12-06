@@ -7,6 +7,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDate;
 import java.util.List;
 import kr.co.marketry.domain.auth.dto.AdminBotDayCountResponse;
+import kr.co.marketry.domain.auth.dto.AdminBotDayNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
@@ -53,6 +54,21 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
                 """,
                 (rs, row) ->
                         new AdminBotDayCountResponse(rs.getObject(1, LocalDate.class), rs.getLong(2), rs.getLong(3)),
+                from,
+                to);
+    }
+
+    /** 날짜·로봇 이름별 합. bot_visit_daily는 엔티티 없이 ON CONFLICT로 쌓는 표라 같은 파일의 다른 집계처럼 SQL로 읽는다. */
+    @Override
+    public List<AdminBotDayNameCountResponse> countBotVisitsByDateAndName(LocalDate from, LocalDate to) {
+        return jdbcTemplate.query(
+                """
+                SELECT visit_date, bot_name, SUM(visit_count) FROM bot_visit_daily
+                WHERE visit_date BETWEEN ? AND ?
+                GROUP BY visit_date, bot_name ORDER BY visit_date, bot_name
+                """,
+                (rs, row) -> new AdminBotDayNameCountResponse(
+                        rs.getObject(1, LocalDate.class), rs.getString(2), rs.getLong(3)),
                 from,
                 to);
     }
