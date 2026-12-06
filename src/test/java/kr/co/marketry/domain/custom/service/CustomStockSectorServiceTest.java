@@ -215,6 +215,35 @@ class CustomStockSectorServiceTest {
     }
 
     @Test
+    void unassign_그_시장의_내_배정_행만_지운다() {
+        service.unassign(ClassificationMarket.JAPAN, "7203");
+
+        verify(stockSectorRepository)
+                .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.JAPAN, List.of("7203"));
+    }
+
+    @Test
+    void unassign_거래_정지_종목은_분류에서_뺄_수_없다() {
+        when(suspendedClassification.findLockedStockCodes(eq(USER_ID), any())).thenReturn(Set.of("005930"));
+
+        assertThatThrownBy(() -> service.unassign(ClassificationMarket.KOREA, "005930"))
+                .isInstanceOf(ConflictException.class);
+
+        verify(stockSectorRepository, Mockito.never()).deleteByIdUserIdAndMarketAndIdStockCodeIn(any(), any(), any());
+    }
+
+    @Test
+    void bulkUnassign_거래_정지_종목은_남기고_나머지만_뺀다() {
+        when(suspendedClassification.findLockedStockCodes(eq(USER_ID), any())).thenReturn(Set.of("005930"));
+
+        var response = service.bulkUnassign(ClassificationMarket.KOREA, List.of("005930", "000660", "000660"));
+
+        assertThat(response.failedStockCodes()).containsExactly("005930");
+        verify(stockSectorRepository)
+                .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.KOREA, List.of("000660"));
+    }
+
+    @Test
     void uploadClassification_거래_정지_줄은_요청을_거절하지_않고_그_종목만_반영하지_않는다() {
         StockInfo other = StockInfo.create("000660", "SK하이닉스", Market.KOSPI, "0", null, 100L, BigDecimal.TEN, false);
         when(stockInfoCacheService.getCache()).thenReturn(Map.of("005930", stock, "000660", other));
