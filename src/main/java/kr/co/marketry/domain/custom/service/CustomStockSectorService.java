@@ -189,7 +189,7 @@ public class CustomStockSectorService {
         for (ClassificationUploadRequest.Assignment assignment : request.assignments()) {
             List<String> path = assignment.path().stream().map(String::trim).toList();
             if (path.isEmpty() || path.size() > MAX_SECTOR_DEPTH) {
-                throw new BadRequestException(ErrorCode.INVALID_INPUT, "업종 경로는 1~3단계여야 합니다.");
+                throw new BadRequestException(ErrorCode.INVALID_INPUT, "그룹 경로는 1~3단계여야 합니다.");
             }
             // 거래 정지 업종에는 서버가 정지 종목만 자동으로 넣는다. 내려받은 엑셀에는 이 업종이 들어 있으니, 요청을 거절하지 않고
             // 그 줄의 종목만 반영하지 않은 종목으로 돌려준다(나머지 줄은 정상 적용).
@@ -234,7 +234,7 @@ public class CustomStockSectorService {
                 } else {
                     CustomSector parent = sectorByPath.get(List.copyOf(path.subList(0, depth - 1)));
                     if (parent == null) {
-                        throw new BadRequestException(ErrorCode.INVALID_INPUT, "상위 업종을 찾을 수 없습니다.");
+                        throw new BadRequestException(ErrorCode.INVALID_INPUT, "상위 그룹을 찾을 수 없습니다.");
                     }
                     sector = CustomSector.createChild(userId, name, parent);
                 }
