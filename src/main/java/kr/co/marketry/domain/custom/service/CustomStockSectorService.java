@@ -133,7 +133,11 @@ public class CustomStockSectorService {
     public void unassign(ClassificationMarket market, String stockCode) {
         Long userId = CurrentUser.requireId();
         requireNotLocked(market, userId, stockCode);
-        customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, List.of(stockCode));
+        if (customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, List.of(stockCode))
+                > 0) {
+            // 지운 배정은 시각을 남기지 못하므로 "마지막 수정 시각"을 따로 올린다.
+            customSectorRepository.markEdited(userId, market);
+        }
     }
 
     /** 여러 종목을 한 번에 분류에서 뺀다. 거래 정지 종목은 빼지 않고 반영하지 않은 종목으로 돌려준다. */
@@ -144,8 +148,10 @@ public class CustomStockSectorService {
                 .filter(stockCode -> !lockedStockCodes.contains(stockCode))
                 .distinct()
                 .toList();
-        if (!removable.isEmpty()) {
-            customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, removable);
+        if (!removable.isEmpty()
+                && customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, removable)
+                        > 0) {
+            customSectorRepository.markEdited(userId, market);
         }
         return new BulkAssignResponse(new ArrayList<>(lockedStockCodes), null);
     }

@@ -297,6 +297,8 @@ class CustomSectorServiceTest {
         order.verify(stockSectorRepository).deleteAll(List.of(first, second));
         order.verify(stockSectorRepository).flush();
         order.verify(sectorRepository).delete(cro);
+        // 지운 배정은 시각을 남기지 못하므로 마지막 수정 시각을 따로 올린다.
+        order.verify(sectorRepository).markEdited(USER_ID, ClassificationMarket.KOREA);
     }
 
     @Test
@@ -327,6 +329,7 @@ class CustomSectorServiceTest {
         service.delete(ClassificationMarket.KOREA, 31L, 0);
 
         verify(sectorRepository).delete(empty);
+        verify(sectorRepository).markEdited(USER_ID, ClassificationMarket.KOREA);
         verify(stockSectorRepository, Mockito.never()).deleteAll(any());
     }
 

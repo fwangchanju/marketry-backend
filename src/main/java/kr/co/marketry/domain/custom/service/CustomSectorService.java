@@ -197,6 +197,8 @@ public class CustomSectorService {
             customStockSectorRepository.flush();
         }
         customSectorRepository.delete(target);
+        // 지운 업종·배정은 시각을 남기지 못하므로 "마지막 수정 시각"을 따로 올린다.
+        customSectorRepository.markEdited(userId, market);
     }
 
     private List<String> findSubSectorNames(Long sectorId, Map<Long, List<CustomSector>> sectorByParentId) {
