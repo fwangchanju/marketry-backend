@@ -6,7 +6,9 @@ import static kr.co.marketry.domain.stock.entity.QStockDailyPrice.stockDailyPric
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.stock.enums.ExchangeType;
 import lombok.RequiredArgsConstructor;
@@ -30,5 +32,18 @@ public class StockDailyPriceRepositoryImpl implements StockDailyPriceRepositoryC
                                         stockDailyPrice.tradeDate.eq(marketCalendar.date))
                                 .exists())
                 .fetch();
+    }
+
+    @Override
+    public Set<String> findStockCodesTradedSince(ExchangeType exchangeType, LocalDate from, List<String> stockCodes) {
+        return new HashSet<>(queryFactory
+                .select(stockDailyPrice.stockCode)
+                .distinct()
+                .from(stockDailyPrice)
+                .where(
+                        stockDailyPrice.exchangeType.eq(exchangeType),
+                        stockDailyPrice.stockCode.in(stockCodes),
+                        stockDailyPrice.tradeDate.goe(from))
+                .fetch());
     }
 }
