@@ -39,7 +39,8 @@ class TreemapControllerTest {
                     mock(CustomSectorService.class),
                     mock(CustomScaleService.class),
                     mock(CustomValueTierThresholdService.class),
-                    tradingScheduleService))
+                    tradingScheduleService,
+                    mock(kr.co.marketry.domain.view.service.NxtBlockedStockService.class)))
             .build();
 
     @Test

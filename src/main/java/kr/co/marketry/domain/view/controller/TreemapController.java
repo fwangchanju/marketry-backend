@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.custom.dto.CustomScaleResponse;
 import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
@@ -14,6 +15,7 @@ import kr.co.marketry.domain.custom.service.CustomSectorService;
 import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
 import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse;
+import kr.co.marketry.domain.view.dto.NxtBlockedStock;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TradingDayGapResponse;
 import kr.co.marketry.domain.view.dto.TreemapResponse;
@@ -22,6 +24,7 @@ import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.ClassificationSource;
 import kr.co.marketry.domain.view.enums.MarketQuery;
 import kr.co.marketry.domain.view.service.MarketTradingScheduleService;
+import kr.co.marketry.domain.view.service.NxtBlockedStockService;
 import kr.co.marketry.domain.view.service.TreemapQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -44,6 +47,7 @@ public class TreemapController {
     private final CustomScaleService customScaleService;
     private final CustomValueTierThresholdService customValueTierThresholdService;
     private final MarketTradingScheduleService marketTradingScheduleService;
+    private final NxtBlockedStockService nxtBlockedStockService;
 
     @GetMapping
     public TreemapResponse getTreemap(
@@ -102,6 +106,12 @@ public class TreemapController {
     public MarketTradingScheduleResponse getTradingSchedule(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return marketTradingScheduleService.getTradingSchedule(date);
+    }
+
+    /** NXT 단독 시간대 팝업의 '오늘 거래 불가' 줄. 7시 종목 정보 동기화가 바꾸는 값이라 하루 안에서는 같다. */
+    @GetMapping("/nxt-blocked-stocks")
+    public List<NxtBlockedStock> getNxtBlockedStocks() {
+        return nxtBlockedStockService.findBlockedStocks(LocalDate.now(Zone.KST.zoneId()));
     }
 
     @GetMapping("/value-tiers")
