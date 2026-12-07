@@ -15,25 +15,27 @@ import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.util.KstClock;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.IndexSession;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.MarketValue;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.IndexSession;
+import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 미국 S&amp;P 500 종가를 야후에서 받아 하루에 한 번 저장한다.
@@ -48,7 +50,6 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 public class UsaQuoteCollector {
     static final String MARKET = "USA";
-    static final String INDEX_SYMBOL = "^GSPC";
     static final String INDEX_MARKET = "SP500";
     static final double MIN_SUCCESS_RATIO = 0.9;
     static final String TOO_FEW_REASON = "받은 종목이 너무 적습니다";
@@ -61,7 +62,7 @@ public class UsaQuoteCollector {
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
     private final MarketIndexDailyRepository indexes;
     private final OverseasStockDailyRepository dailies;
@@ -72,14 +73,14 @@ public class UsaQuoteCollector {
 
     @Autowired
     public UsaQuoteCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
             UsaConstituents constituents,
             @Value("${usa-quote.delay-minutes:30}") int delayMinutes) {
         this(
-                client,
+                sources,
                 repository,
                 indexes,
                 dailies,
@@ -90,7 +91,7 @@ public class UsaQuoteCollector {
     }
 
     UsaQuoteCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
@@ -98,7 +99,7 @@ public class UsaQuoteCollector {
             Duration delay,
             Consumer<Duration> sleeper,
             Clock clock) {
-        this.client = client;
+        this.client = sources.of(Country.US);
         this.repository = repository;
         this.indexes = indexes;
         this.dailies = dailies;
@@ -109,7 +110,7 @@ public class UsaQuoteCollector {
     }
 
     public Result collect() {
-        IndexSession session = client.fetchIndexSession(INDEX_SYMBOL);
+        IndexSession session = client.fetchIndexSession(Instrument.index(Country.US));
         LocalDate day = session.latestBarDate();
         Instant closeAt = UsaMarketSession.closeTimeOf(session);
         if (closeAt == null) {
@@ -152,9 +153,9 @@ public class UsaQuoteCollector {
                 if (row != null) {
                     rows.add(row);
                 }
-            } catch (RestClientResponseException failure) {
-                limited = failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
-                log.warn("[미국시세] {} 조회 실패: status={}", constituent.symbol(), failure.getStatusCode());
+            } catch (QuoteFetchException failure) {
+                limited = failure.rateLimited();
+                log.warn("[미국시세] {} 조회 실패: status={}", constituent.symbol(), failure.status());
             } catch (RuntimeException failure) {
                 log.warn("[미국시세] {} 조회 실패: {}", constituent.symbol(), failure.getMessage());
             }
@@ -215,7 +216,7 @@ public class UsaQuoteCollector {
             if (missing.isEmpty()) {
                 return missing;
             }
-            List<DailyBar> bars = client.fetchDailyBars(INDEX_SYMBOL, missing.getFirst(), day);
+            List<DailyBar> bars = client.fetchDailyBars(Instrument.index(Country.US), missing.getFirst(), day);
             for (LocalDate target : List.copyOf(missing)) {
                 DailyBar bar = barOn(bars, target);
                 if (bar == null) {
@@ -274,7 +275,7 @@ public class UsaQuoteCollector {
             LocalDateTime snapshotTime,
             List<OverseasStockDaily> candles) {
         LocalDate from = last == null ? day.minusDays(NEW_STOCK_LOOKBACK_DAYS) : lastDay;
-        List<DailyBar> bars = client.fetchDailyBars(symbol, from, day);
+        List<DailyBar> bars = client.fetchDailyBars(Instrument.stock(Country.US, symbol), from, day);
         sleeper.accept(REQUEST_INTERVAL);
         DailyBar today = barOn(bars, day);
         DailyBar previous = barBefore(bars, day);
@@ -284,7 +285,8 @@ public class UsaQuoteCollector {
         BigDecimal baseMarketValue;
         BigDecimal baseClose;
         if (last == null) {
-            MarketValue marketValue = client.fetchMarketValueOf(symbol, day.minusDays(NEW_STOCK_LOOKBACK_DAYS), day);
+            MarketValue marketValue = client.fetchMarketValue(
+                    Instrument.stock(Country.US, symbol), day.minusDays(NEW_STOCK_LOOKBACK_DAYS), day);
             sleeper.accept(REQUEST_INTERVAL);
             baseMarketValue = marketValue.value();
             baseClose = closeOn(bars, marketValue.date());

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
@@ -55,7 +56,7 @@ class JapanQuoteCollectorManualTest {
         when(repository.findAllByIdMarketAndIdSnapshotTime("JAPAN", BASE_TIME)).thenReturn(baseQuotes);
 
         JapanQuoteCollector.Result result = new JapanQuoteCollector(
-                        new YahooFinanceQuoteClient(RestClient.create()),
+                        QuoteSources.of(new YahooFinanceQuoteClient(RestClient.create())),
                         repository,
                         mock(OverseasIndexQuoteRepository.class),
                         mock(kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository.class))

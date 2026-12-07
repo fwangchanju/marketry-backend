@@ -12,20 +12,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.util.KstClock;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 마감 뒤 늦게 야후 일봉으로 그날 16:00 종가 줄을 확정 종가로 보정하고, 저장 때 빠진 종목을 채운다(일본 {@link JapanCloseReconciler}와 같은 방식).
@@ -46,7 +48,7 @@ public class UsaCloseReconciler {
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final Duration RATE_LIMIT_WAIT = Duration.ofSeconds(5);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
     private final OverseasStockDailyRepository dailies;
     private final UsaConstituents constituents;
@@ -54,20 +56,20 @@ public class UsaCloseReconciler {
 
     @Autowired
     public UsaCloseReconciler(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasStockDailyRepository dailies,
             UsaConstituents constituents) {
-        this(client, repository, dailies, constituents, UsaCloseReconciler::sleep);
+        this(sources, repository, dailies, constituents, UsaCloseReconciler::sleep);
     }
 
     UsaCloseReconciler(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasStockDailyRepository dailies,
             UsaConstituents constituents,
             Consumer<Duration> sleeper) {
-        this.client = client;
+        this.client = sources.of(Country.US);
         this.repository = repository;
         this.dailies = dailies;
         this.constituents = constituents;
@@ -101,7 +103,9 @@ public class UsaCloseReconciler {
         for (int pass = 0; pass < MAX_PASSES && pending.isEmpty() == false; pass++) {
             for (String symbol : new ArrayList<>(pending)) {
                 try {
-                    List<DailyBar> bars = client.fetchDailyBars(symbol, date.minusDays(LOOKBACK_DAYS), date).stream()
+                    List<DailyBar> bars = client
+                            .fetchDailyBars(Instrument.stock(Country.US, symbol), date.minusDays(LOOKBACK_DAYS), date)
+                            .stream()
                             .sorted(Comparator.comparing(DailyBar::date))
                             .toList();
                     DailyBar today = bars.stream()
@@ -145,9 +149,8 @@ public class UsaCloseReconciler {
                             date,
                             symbol,
                             pass + 1,
-                            failure.getClass().getSimpleName());
-                    if (failure instanceof RestClientResponseException response
-                            && response.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS)) {
+                            QuoteFetchException.reasonOf(failure));
+                    if (failure instanceof QuoteFetchException fetch && fetch.rateLimited()) {
                         if (pass + 1 < MAX_PASSES) {
                             sleeper.accept(RATE_LIMIT_WAIT);
                         }

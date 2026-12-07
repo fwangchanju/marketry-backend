@@ -13,22 +13,24 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.ExtendedQuote;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.PricePoint;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.SessionTimes;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.ExtendedQuote;
+import kr.co.marketry.domain.stock.client.QuoteSource.PricePoint;
+import kr.co.marketry.domain.stock.client.QuoteSource.SessionTimes;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuote;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuoteId;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 미국 장중 시세(프리마켓·정규장·애프터마켓)를 5분마다 저장한다(2026-11-27 사용자 결정, 한국과 같은 구조).
@@ -48,7 +50,6 @@ import org.springframework.web.client.RestClientResponseException;
 public class UsaIntradayCollector {
     static final String MARKET = "USA";
     static final String INDEX_MARKET = "SP500";
-    static final String INDEX_SYMBOL = "^GSPC";
     static final double MIN_SUCCESS_RATIO = 0.9;
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final int SNAPSHOT_GRID_MINUTES = 5;
@@ -60,7 +61,7 @@ public class UsaIntradayCollector {
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
     private final OverseasIndexQuoteRepository indexQuotes;
     private final UsaConstituents constituents;
@@ -69,21 +70,21 @@ public class UsaIntradayCollector {
 
     @Autowired
     public UsaIntradayCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             UsaConstituents constituents) {
-        this(client, repository, indexQuotes, constituents, UsaIntradayCollector::sleep, Clock.systemUTC());
+        this(sources, repository, indexQuotes, constituents, UsaIntradayCollector::sleep, Clock.systemUTC());
     }
 
     UsaIntradayCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             UsaConstituents constituents,
             Consumer<Duration> sleeper,
             Clock clock) {
-        this.client = client;
+        this.client = sources.of(Country.US);
         this.repository = repository;
         this.indexQuotes = indexQuotes;
         this.constituents = constituents;
@@ -179,7 +180,7 @@ public class UsaIntradayCollector {
      */
     private void saveIndexQuote(LocalDateTime snapshotTime) {
         try {
-            YahooFinanceQuoteClient.Quote quote = client.fetchQuote(INDEX_SYMBOL);
+            QuoteSource.Quote quote = client.fetchQuote(Instrument.index(Country.US));
             if (quote == null) {
                 log.warn("[미국지수] 지수 값을 받지 못했습니다: {}", snapshotTime);
                 return;
@@ -202,7 +203,7 @@ public class UsaIntradayCollector {
     /** 지수의 칸 시각 직전 5분 값. 받지 못했거나 그 시각 앞의 오늘 값이 없으면 지금 값을 쓴다. */
     private BigDecimal indexPriceAt(LocalDateTime snapshotTime, BigDecimal currentPrice) {
         try {
-            for (ExtendedQuote quote : client.fetchExtendedQuotes(List.of(INDEX_SYMBOL))) {
+            for (ExtendedQuote quote : client.fetchIntradayQuotes(List.of(Instrument.index(Country.US)))) {
                 PricePoint point = priceAt(quote, snapshotTime);
                 if (point != null) {
                     return point.price();
@@ -217,16 +218,17 @@ public class UsaIntradayCollector {
     // 20개씩 묶어 받는다. 야후가 호출을 제한하면(429) 나머지 묶음은 부르지 않는다.
     private Fetched fetchAll(List<String> symbols) {
         Map<String, ExtendedQuote> quotes = new HashMap<>();
-        for (int start = 0; start < symbols.size(); start += YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS) {
-            List<String> batch =
-                    symbols.subList(start, Math.min(symbols.size(), start + YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS));
+        for (int start = 0; start < symbols.size(); start += client.maxBatchSize()) {
+            List<String> batch = symbols.subList(start, Math.min(symbols.size(), start + client.maxBatchSize()));
             try {
-                for (ExtendedQuote quote : client.fetchExtendedQuotes(batch)) {
+                for (ExtendedQuote quote : client.fetchIntradayQuotes(batch.stream()
+                        .map(symbol -> Instrument.stock(Country.US, symbol))
+                        .toList())) {
                     quotes.put(quote.symbol(), quote);
                 }
-            } catch (RestClientResponseException failure) {
-                log.warn("[미국장중] 묶음 조회 실패: status={} | context : {}", failure.getStatusCode(), batch.getFirst());
-                if (failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS)) {
+            } catch (QuoteFetchException failure) {
+                log.warn("[미국장중] 묶음 조회 실패: status={} | context : {}", failure.status(), batch.getFirst());
+                if (failure.rateLimited()) {
                     return new Fetched(quotes, true);
                 }
             } catch (RuntimeException failure) {

@@ -12,12 +12,15 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.IndexSession;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.MarketValue;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.IndexSession;
+import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
 import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import kr.co.marketry.domain.stock.collector.UsaMarketSession;
@@ -25,6 +28,7 @@ import kr.co.marketry.domain.stock.entity.HistoryBackfillProgress;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.HistoryBackfillProgressRepository;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
@@ -44,7 +48,6 @@ import org.springframework.stereotype.Service;
 public class UsaHistoryBackfillService {
     static final String MARKET = "USA";
     static final String INDEX_MARKET = "SP500";
-    private static final String INDEX_SYMBOL = "^GSPC";
     private static final String JOB = "USA";
     private static final LocalTime CLOSE_TIME = LocalTime.of(16, 0);
     private static final Duration CALL_INTERVAL = Duration.ofSeconds(1);
@@ -54,7 +57,7 @@ public class UsaHistoryBackfillService {
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository quotes;
     private final MarketIndexDailyRepository indexes;
     private final OverseasStockDailyRepository dailies;
@@ -66,24 +69,24 @@ public class UsaHistoryBackfillService {
 
     @Autowired
     public UsaHistoryBackfillService(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository quotes,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
             HistoryBackfillProgressRepository progress,
             UsaConstituents constituents) {
-        this(client, quotes, indexes, dailies, progress, constituents, Clock.system(ZoneId.of("Asia/Seoul")));
+        this(sources, quotes, indexes, dailies, progress, constituents, Clock.system(ZoneId.of("Asia/Seoul")));
     }
 
     UsaHistoryBackfillService(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository quotes,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
             HistoryBackfillProgressRepository progress,
             UsaConstituents constituents,
             Clock clock) {
-        this.client = client;
+        this.client = sources.of(Country.US);
         this.quotes = quotes;
         this.indexes = indexes;
         this.dailies = dailies;
@@ -134,7 +137,7 @@ public class UsaHistoryBackfillService {
 
     /** 종가가 확정된 가장 최근 날짜 이하로 종료일을 줄인다. 장이 끝나기 전의 오늘 봉은 값이 아직 움직여서 받지 않는다. */
     LocalDate completedDayAtOrBefore(LocalDate to) {
-        IndexSession session = client.fetchIndexSession(INDEX_SYMBOL);
+        IndexSession session = client.fetchIndexSession(Instrument.index(Country.US));
         LocalDate latest = session.latestBarDate();
         Instant closeAt = UsaMarketSession.closeTimeOf(session);
         if (closeAt == null || Instant.now(clock).isBefore(closeAt.plus(CLOSE_GRACE))) {
@@ -183,11 +186,7 @@ public class UsaHistoryBackfillService {
             } catch (RuntimeException e) {
                 failed++;
                 consecutiveFailures++;
-                log.warn(
-                        "[미국 과거 데이터 실패] | context : {}|{}|{}",
-                        item,
-                        e.getClass().getSimpleName(),
-                        e.getMessage());
+                log.warn("[미국 과거 데이터 실패] | context : {}|{}|{}", item, QuoteFetchException.reasonOf(e), e.getMessage());
                 if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
                     stopReason = "연속 실패 " + consecutiveFailures + "회로 멈춤";
                     break;
@@ -199,7 +198,7 @@ public class UsaHistoryBackfillService {
     }
 
     private int backfillIndex(LocalDate from, LocalDate to) throws InterruptedException {
-        List<DailyBar> bars = client.fetchDailyBars(INDEX_SYMBOL, from, to);
+        List<DailyBar> bars = client.fetchDailyBars(Instrument.index(Country.US), from, to);
         pause(CALL_INTERVAL);
         LocalDateTime now = LocalDateTime.now(clock);
         indexes.saveAll(bars.stream()
@@ -218,11 +217,13 @@ public class UsaHistoryBackfillService {
     }
 
     private int backfillStock(String symbol, LocalDate from, LocalDate to) throws InterruptedException {
-        List<DailyBar> bars = client.fetchDailyBars(symbol, from.minusDays(LOOKBACK_DAYS), to);
+        List<DailyBar> bars =
+                client.fetchDailyBars(Instrument.stock(Country.US, symbol), from.minusDays(LOOKBACK_DAYS), to);
         pause(CALL_INTERVAL);
         // 야후 시가총액 기록은 종목마다 마지막 갱신일이 다르다(2025-10-02에 멈춘 종목이 많다). 일봉과 같은 시작일부터 찾아서 가장 최근
         // 기록을 놓치지 않고, 그 기록의 날짜가 받은 일봉 안에 들어와 그날 종가로 환산할 수 있게 한다.
-        MarketValue marketValue = client.fetchMarketValueOf(symbol, from.minusDays(LOOKBACK_DAYS), to);
+        MarketValue marketValue =
+                client.fetchMarketValue(Instrument.stock(Country.US, symbol), from.minusDays(LOOKBACK_DAYS), to);
         pause(CALL_INTERVAL);
         BigDecimal baseClose = JapanHistoryBackfillService.closeOn(bars, marketValue.date());
         List<OverseasStockQuote> rows = toQuotes(symbol, bars, marketValue.value(), baseClose, from);

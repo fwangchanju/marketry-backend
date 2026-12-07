@@ -14,11 +14,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSourceFixtures;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import org.junit.jupiter.api.Test;
@@ -31,7 +36,7 @@ class UsaCloseReconcilerTest {
     private static final LocalDate PREVIOUS_DAY = LocalDate.of(2026, 11, 25);
     private static final LocalDateTime CLOSE = DAY.atTime(16, 0);
 
-    private final YahooFinanceQuoteClient client = mock(YahooFinanceQuoteClient.class);
+    private final QuoteSource client = QuoteSourceFixtures.mockSource();
     private final OverseasStockQuoteRepository repository = mock(OverseasStockQuoteRepository.class);
     private final OverseasStockDailyRepository dailies = mock(OverseasStockDailyRepository.class);
 
@@ -42,7 +47,7 @@ class UsaCloseReconcilerTest {
         }
         UsaConstituents constituents =
                 new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
-        return new UsaCloseReconciler(client, repository, dailies, constituents, duration -> {});
+        return new UsaCloseReconciler(QuoteSources.of(client), repository, dailies, constituents, duration -> {});
     }
 
     private static OverseasStockQuote row(
@@ -81,7 +86,7 @@ class UsaCloseReconcilerTest {
 
         assertThat(result.saved()).isZero();
         assertThat(result.failures()).isEmpty();
-        verify(client, never()).fetchDailyBars(any(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
         verify(repository, never()).saveAll(any());
     }
 
@@ -93,14 +98,14 @@ class UsaCloseReconcilerTest {
         UsaCloseReconciler.Result result = reconciler("AAPL").reconcile(DAY);
 
         assertThat(result.saved()).isZero();
-        verify(client, never()).fetchDailyBars(any(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
     }
 
     @Test
     void 확정_일봉_종가와_전일_종가로_바꾸고_확인_표시를_한다() {
         when(repository.findAllByIdMarketAndIdSnapshotTime("USA", CLOSE))
                 .thenReturn(List.of(row("AAPL", CLOSE, "110.00", "1100000", false)));
-        when(client.fetchDailyBars(eq("AAPL"), any(), eq(DAY)))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), eq(DAY)))
                 .thenReturn(List.of(bar(PREVIOUS_DAY, "100.00"), bar(DAY, "111.00")));
 
         UsaCloseReconciler.Result result = reconciler("AAPL").reconcile(DAY);
@@ -125,7 +130,7 @@ class UsaCloseReconcilerTest {
                 .thenReturn(List.of(PREVIOUS_DAY.atTime(16, 0), PREVIOUS_DAY.atTime(15, 0), CLOSE));
         when(repository.findAllByIdMarketAndIdSnapshotTime("USA", PREVIOUS_DAY.atTime(16, 0)))
                 .thenReturn(List.of(row("HUBB", PREVIOUS_DAY.atTime(16, 0), "400.00", "2000000", true)));
-        when(client.fetchDailyBars(eq("HUBB"), any(), eq(DAY)))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "HUBB")), any(), eq(DAY)))
                 .thenReturn(List.of(bar(PREVIOUS_DAY, "400.00"), bar(DAY, "440.00")));
 
         UsaCloseReconciler.Result result = reconciler("AAPL", "HUBB").reconcile(DAY);
@@ -143,10 +148,13 @@ class UsaCloseReconcilerTest {
                 .thenReturn(List.of(
                         row("AAPL", CLOSE, "110.00", "1100000", false),
                         row("MSFT", CLOSE, "200.00", "2000000", false)));
-        when(client.fetchDailyBars(eq("AAPL"), any(), eq(DAY)))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), eq(DAY)))
                 .thenReturn(List.of(bar(PREVIOUS_DAY, "100.00"), bar(DAY, "111.00")));
-        when(client.fetchDailyBars(eq("MSFT"), any(), eq(DAY)))
-                .thenThrow(HttpClientErrorException.create(HttpStatus.BAD_GATEWAY, "bad", null, null, null));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "MSFT")), any(), eq(DAY)))
+                .thenThrow(new QuoteFetchException(
+                        "502 BAD_GATEWAY",
+                        false,
+                        HttpClientErrorException.create(HttpStatus.BAD_GATEWAY, "bad", null, null, null)));
 
         UsaCloseReconciler.Result result = reconciler("AAPL", "MSFT").reconcile(DAY);
 
@@ -159,7 +167,7 @@ class UsaCloseReconcilerTest {
     void 보정한_종목마다_일봉을_함께_저장한다() {
         when(repository.findAllByIdMarketAndIdSnapshotTime("USA", CLOSE))
                 .thenReturn(List.of(row("AAPL", CLOSE, "110.00", "1100000", false)));
-        when(client.fetchDailyBars(eq("AAPL"), any(), eq(DAY)))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), eq(DAY)))
                 .thenReturn(List.of(bar(PREVIOUS_DAY, "100.00"), bar(DAY, "111.00")));
 
         reconciler("AAPL").reconcile(DAY);

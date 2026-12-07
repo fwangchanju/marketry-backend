@@ -10,16 +10,19 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.MarketValue;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.HistoryBackfillProgress;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.HistoryBackfillProgressRepository;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
@@ -40,8 +43,6 @@ import org.springframework.stereotype.Service;
 public class JapanHistoryBackfillService {
     static final String MARKET = "JAPAN";
     static final String INDEX_MARKET = "NIKKEI225";
-    private static final String INDEX_SYMBOL = "^N225";
-    private static final String TOKYO_SUFFIX = ".T";
     private static final String JOB = "JAPAN";
     private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
     private static final Duration CALL_INTERVAL = Duration.ofSeconds(1);
@@ -51,7 +52,7 @@ public class JapanHistoryBackfillService {
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSources sources;
     private final OverseasStockQuoteRepository quotes;
     private final OverseasStockDailyRepository dailies;
     private final MarketIndexDailyRepository indexes;
@@ -112,11 +113,7 @@ public class JapanHistoryBackfillService {
             } catch (RuntimeException e) {
                 failed++;
                 consecutiveFailures++;
-                log.warn(
-                        "[일본 과거 데이터 실패] | context : {}|{}|{}",
-                        item,
-                        e.getClass().getSimpleName(),
-                        e.getMessage());
+                log.warn("[일본 과거 데이터 실패] | context : {}|{}|{}", item, QuoteFetchException.reasonOf(e), e.getMessage());
                 if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
                     stopReason = "연속 실패 " + consecutiveFailures + "회로 멈춤";
                     break;
@@ -128,7 +125,7 @@ public class JapanHistoryBackfillService {
     }
 
     private int backfillIndex(LocalDate from, LocalDate to) throws InterruptedException {
-        List<DailyBar> bars = client.fetchDailyBars(INDEX_SYMBOL, from, to);
+        List<DailyBar> bars = sources.of(Country.JP).fetchDailyBars(Instrument.index(Country.JP), from, to);
         pause(CALL_INTERVAL);
         LocalDateTime now = LocalDateTime.now(clock);
         indexes.saveAll(bars.stream()
@@ -147,10 +144,12 @@ public class JapanHistoryBackfillService {
     }
 
     private int backfillStock(String stockCode, LocalDate from, LocalDate to) throws InterruptedException {
-        List<DailyBar> bars = client.fetchDailyBars(stockCode + TOKYO_SUFFIX, from.minusDays(LOOKBACK_DAYS), to);
+        List<DailyBar> bars = sources.of(Country.JP)
+                .fetchDailyBars(Instrument.stock(Country.JP, stockCode), from.minusDays(LOOKBACK_DAYS), to);
         pause(CALL_INTERVAL);
-        MarketValue marketValue =
-                client.fetchLatestMarketValue(stockCode, to.minusDays(MARKET_VALUE_LOOKBACK_DAYS), to);
+        MarketValue marketValue = sources.of(Country.JP)
+                .fetchMarketValue(
+                        Instrument.stock(Country.JP, stockCode), to.minusDays(MARKET_VALUE_LOOKBACK_DAYS), to);
         pause(CALL_INTERVAL);
         BigDecimal baseClose = closeOn(bars, marketValue.date());
         List<OverseasStockQuote> rows = toQuotes(stockCode, bars, marketValue.value(), baseClose, from);

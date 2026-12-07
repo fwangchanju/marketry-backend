@@ -2,7 +2,6 @@ package kr.co.marketry.domain.stock.collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,14 +20,19 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.IndexSession;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.MarketValue;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.IndexSession;
+import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
+import kr.co.marketry.domain.stock.client.QuoteSourceFixtures;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
@@ -45,18 +49,18 @@ class UsaQuoteCollectorTest {
     private static final Instant AFTER_DELAY = Instant.parse("2026-11-12T21:30:00Z");
     private static final LocalDateTime LAST_TIME = LocalDateTime.of(2026, 11, 11, 16, 0);
 
-    private YahooFinanceQuoteClient client;
+    private QuoteSource client;
     private OverseasStockQuoteRepository repository;
     private MarketIndexDailyRepository indexes;
     private OverseasStockDailyRepository dailies;
 
     @BeforeEach
     void setUp() {
-        client = mock(YahooFinanceQuoteClient.class);
+        client = QuoteSourceFixtures.mockSource();
         repository = mock(OverseasStockQuoteRepository.class);
         indexes = mock(MarketIndexDailyRepository.class);
         dailies = mock(OverseasStockDailyRepository.class);
-        when(client.fetchIndexSession("^GSPC")).thenReturn(new IndexSession(DAY, CLOSE));
+        when(client.fetchIndexSession(Instrument.index(Country.US))).thenReturn(new IndexSession(DAY, CLOSE));
     }
 
     @Test
@@ -117,7 +121,7 @@ class UsaQuoteCollectorTest {
     @Test
     void 야후가_이미_다음_거래일_종료_시각을_알려_줘도_그날_16시와_대기_시간이_지났으면_저장한다() {
         // 개장 전에는 최신 일봉이 11/12인데 종료 시각은 11/13 16:00 ET로 넘어가 있다.
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(DAY, Instant.parse("2026-11-13T21:00:00Z")));
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
@@ -130,7 +134,7 @@ class UsaQuoteCollectorTest {
 
     @Test
     void 종료_시각이_다음_거래일로_넘어가_있어도_그날_16시_대기_시간_안에는_저장하지_않는다() {
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(DAY, Instant.parse("2026-11-13T21:00:00Z")));
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
 
@@ -146,11 +150,11 @@ class UsaQuoteCollectorTest {
     void 조기_마감일에는_그날_마감_시각에서_대기_시간이_지나면_저장한다() {
         // 2026-11-27 13:00 ET 조기 마감, 한국 시각 11/28 05:00 회차
         LocalDate earlyDay = LocalDate.parse("2026-11-27");
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(earlyDay, Instant.parse("2026-11-27T18:00:00Z")));
         givenLast(LocalDateTime.parse("2026-11-25T16:00:00"), lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-25", "100"), bar("2026-11-27", "101"));
-        givenBars("^GSPC", bar("2026-11-27", "6000"));
+        givenIndexBars(bar("2026-11-27", "6000"));
 
         UsaQuoteCollector.Result result =
                 collector(Instant.parse("2026-11-27T20:00:00Z"), "AAPL").collect();
@@ -163,7 +167,7 @@ class UsaQuoteCollectorTest {
     void 휴장일_다음_아침에는_이미_저장한_것으로_보고_휴장일_지수를_찾지_않는다() {
         // 2026-11-26 추수감사절 휴장, 한국 시각 11/27 07:00 회차. 야후의 종료 시각은 다음 거래일로 넘어가 있다.
         LocalDate lastDay = LocalDate.parse("2026-11-25");
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(lastDay, Instant.parse("2026-11-27T18:00:00Z")));
         givenLast(lastDay.atTime(16, 0), lastRow("AAPL", "100.00", "1000000"));
         givenSnapshotDays("2026-11-24", "2026-11-25");
@@ -174,12 +178,12 @@ class UsaQuoteCollectorTest {
 
         assertThat(result.status()).isEqualTo(UsaQuoteCollector.Status.ALREADY_SAVED);
         assertThat(result.missingIndexDays()).isEmpty();
-        verify(client, never()).fetchDailyBars(anyString(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
     }
 
     @Test
     void 장_종료_시각이_최신_봉_날짜보다_앞서면_저장하지_않는다() {
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(DAY, Instant.parse("2026-11-11T21:00:00Z")));
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
 
@@ -199,19 +203,19 @@ class UsaQuoteCollectorTest {
 
         assertThat(result.status()).isEqualTo(UsaQuoteCollector.Status.ALREADY_SAVED);
         verify(repository, never()).saveAll(any());
-        verify(client, never()).fetchDailyBars(anyString(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
     }
 
     @Test
     void 종목은_이미_저장했는데_지수_종가가_없으면_지수만_다시_저장한다() {
         givenLast(DAY.atTime(16, 0), lastRow("AAPL", "110.00", "1100000"));
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
         assertThat(result.status()).isEqualTo(UsaQuoteCollector.Status.ALREADY_SAVED);
         verify(repository, never()).saveAll(any());
-        verify(client, never()).fetchDailyBars(eq("AAPL"), any(), any());
+        verify(client, never()).fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any());
         ArgumentCaptor<MarketIndexDaily> captor = ArgumentCaptor.forClass(MarketIndexDaily.class);
         verify(indexes).save(captor.capture());
         assertThat(captor.getValue().getCloseValue()).isEqualByComparingTo("6000");
@@ -224,7 +228,7 @@ class UsaQuoteCollectorTest {
 
         collector(AFTER_DELAY, "AAPL").collect();
 
-        verify(client, never()).fetchDailyBars(anyString(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
         verify(indexes, never()).save(any());
     }
 
@@ -234,7 +238,7 @@ class UsaQuoteCollectorTest {
         givenLast(DAY.atTime(16, 0), lastRow("AAPL", "110.00", "1100000"));
         givenSnapshotDays("2026-11-10", "2026-11-11", "2026-11-12");
         givenIndexDays(LocalDate.parse("2026-11-10"), DAY);
-        givenBars("^GSPC", bar("2026-11-11", "5950"), bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-11", "5950"), bar("2026-11-12", "6000"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -243,7 +247,7 @@ class UsaQuoteCollectorTest {
         verify(indexes).save(captor.capture());
         assertThat(captor.getValue().getId().getTradeDate()).isEqualTo(LocalDate.parse("2026-11-11"));
         assertThat(captor.getValue().getCloseValue()).isEqualByComparingTo("5950");
-        verify(client).fetchDailyBars("^GSPC", LocalDate.parse("2026-11-11"), DAY);
+        verify(client).fetchDailyBars(Instrument.index(Country.US), LocalDate.parse("2026-11-11"), DAY);
     }
 
     @Test
@@ -252,7 +256,7 @@ class UsaQuoteCollectorTest {
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
         givenSnapshotDays("2026-11-11", "2026-11-12");
         givenIndexDays();
-        givenBars("^GSPC", bar("2026-11-11", "5950"), bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-11", "5950"), bar("2026-11-12", "6000"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -265,7 +269,7 @@ class UsaQuoteCollectorTest {
         givenLast(DAY.atTime(16, 0), lastRow("AAPL", "110.00", "1100000"));
         givenSnapshotDays("2026-11-11", "2026-11-12");
         givenIndexDays();
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -276,7 +280,8 @@ class UsaQuoteCollectorTest {
     @Test
     void 지수_조회가_실패하면_빈_날짜를_그대로_알려_준다() {
         givenLast(DAY.atTime(16, 0), lastRow("AAPL", "110.00", "1100000"));
-        when(client.fetchDailyBars(eq("^GSPC"), any(), any())).thenThrow(new IllegalStateException("야후 실패"));
+        when(client.fetchDailyBars(eq(Instrument.index(Country.US)), any(), any()))
+                .thenThrow(new IllegalStateException("야후 실패"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -293,7 +298,7 @@ class UsaQuoteCollectorTest {
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
         assertThat(result.missingIndexDays()).isEmpty();
-        verify(client, never()).fetchDailyBars(anyString(), any(), any());
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
     }
 
     @Test
@@ -346,14 +351,15 @@ class UsaQuoteCollectorTest {
         String[] symbols = {"A", "B", "C"};
         givenLast(LAST_TIME, rows(symbols));
         givenBars("A", bar("2026-11-11", "100"), bar("2026-11-12", "101"));
-        when(client.fetchDailyBars(eq("B"), any(), any()))
-                .thenThrow(new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "B")), any(), any()))
+                .thenThrow(new QuoteFetchException(
+                        "429 TOO_MANY_REQUESTS", true, new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS)));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, symbols).collect();
 
         assertThat(result.fetchFailed()).isTrue();
         assertThat(result.reason()).isEqualTo("야후 호출 제한");
-        verify(client, never()).fetchDailyBars(eq("C"), any(), any());
+        verify(client, never()).fetchDailyBars(eq(Instrument.stock(Country.US, "C")), any(), any());
         verify(repository, never()).saveAll(any());
     }
 
@@ -396,7 +402,7 @@ class UsaQuoteCollectorTest {
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
         givenBars("NEW", bar("2026-11-10", "50"), bar("2026-11-11", "52"), bar("2026-11-12", "55"));
-        when(client.fetchMarketValueOf(eq("NEW"), any(), any()))
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "NEW")), any(), any()))
                 .thenReturn(new MarketValue(LocalDate.of(2026, 11, 10), new BigDecimal("1000000")));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL", "NEW").collect();
@@ -415,7 +421,7 @@ class UsaQuoteCollectorTest {
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
         givenBars("NEW", bar("2025-10-02", "50"), bar("2026-11-11", "52"), bar("2026-11-12", "55"));
         // 야후 시가총액 기록이 2025-10-02에서 멈춘 종목
-        when(client.fetchMarketValueOf(eq("NEW"), any(), any()))
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "NEW")), any(), any()))
                 .thenReturn(new MarketValue(LocalDate.of(2025, 10, 2), new BigDecimal("1000000")));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL", "NEW").collect();
@@ -423,8 +429,8 @@ class UsaQuoteCollectorTest {
         assertThat(result.saved()).isTrue();
         ArgumentCaptor<LocalDate> barFrom = ArgumentCaptor.forClass(LocalDate.class);
         ArgumentCaptor<LocalDate> valueFrom = ArgumentCaptor.forClass(LocalDate.class);
-        verify(client).fetchDailyBars(eq("NEW"), barFrom.capture(), any());
-        verify(client).fetchMarketValueOf(eq("NEW"), valueFrom.capture(), any());
+        verify(client).fetchDailyBars(eq(Instrument.stock(Country.US, "NEW")), barFrom.capture(), any());
+        verify(client).fetchMarketValue(eq(Instrument.stock(Country.US, "NEW")), valueFrom.capture(), any());
         assertThat(barFrom.getValue()).isEqualTo(DAY.minusDays(400));
         assertThat(valueFrom.getValue()).isEqualTo(DAY.minusDays(400));
         OverseasStockQuote added = savedRows().stream()
@@ -438,7 +444,7 @@ class UsaQuoteCollectorTest {
     void 종목을_저장한_뒤_그날_S_P_500_지수_일봉도_저장한다() {
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -463,7 +469,7 @@ class UsaQuoteCollectorTest {
                         new BigDecimal("104"),
                         new BigDecimal("110"),
                         4321));
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
 
         collector(AFTER_DELAY, "AAPL").collect();
 
@@ -484,7 +490,7 @@ class UsaQuoteCollectorTest {
     void 일봉_저장이_실패해도_종목_저장_결과는_성공이다() {
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
         when(dailies.saveAll(any())).thenThrow(new IllegalStateException("저장 실패"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
@@ -497,7 +503,7 @@ class UsaQuoteCollectorTest {
     void 지수_일봉이_없으면_지수는_저장하지_않고_종목_저장은_유지한다() {
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
-        givenBars("^GSPC", bar("2026-11-11", "5900"));
+        givenIndexBars(bar("2026-11-11", "5900"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
 
@@ -509,7 +515,7 @@ class UsaQuoteCollectorTest {
     void 지수_저장이_실패해도_종목_저장_결과는_성공이다() {
         givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
         givenBars("AAPL", bar("2026-11-11", "100"), bar("2026-11-12", "110"));
-        givenBars("^GSPC", bar("2026-11-12", "6000"));
+        givenIndexBars(bar("2026-11-12", "6000"));
         when(indexes.save(any())).thenThrow(new IllegalStateException("저장 실패"));
 
         UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
@@ -526,7 +532,7 @@ class UsaQuoteCollectorTest {
         UsaConstituents constituents =
                 new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
         return new UsaQuoteCollector(
-                client,
+                QuoteSources.of(client),
                 repository,
                 indexes,
                 dailies,
@@ -579,8 +585,14 @@ class UsaQuoteCollectorTest {
                         .toList());
     }
 
+    private void givenIndexBars(DailyBar... bars) {
+        when(client.fetchDailyBars(eq(Instrument.index(Country.US)), any(), any()))
+                .thenReturn(List.of(bars));
+    }
+
     private void givenBars(String symbol, DailyBar... bars) {
-        when(client.fetchDailyBars(eq(symbol), any(), any())).thenReturn(List.of(bars));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, symbol)), any(), any()))
+                .thenReturn(List.of(bars));
     }
 
     private List<OverseasStockQuote> savedRows() {

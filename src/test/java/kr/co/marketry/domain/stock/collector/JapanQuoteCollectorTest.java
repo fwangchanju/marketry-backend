@@ -3,7 +3,7 @@ package kr.co.marketry.domain.stock.collector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,11 +19,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSourceFixtures;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
@@ -41,24 +46,25 @@ class JapanQuoteCollectorTest {
     // 2026-11-09 09:00:00 KST
     private static final Instant OPENING_TIME = Instant.parse("2026-11-09T00:00:00Z");
 
-    private YahooFinanceQuoteClient client;
+    private QuoteSource client;
     private OverseasStockQuoteRepository repository;
     private OverseasIndexQuoteRepository indexQuotes;
     private OverseasStockDailyRepository dailies;
     private JapanQuoteCollector collector;
-    private final Map<String, YahooFinanceQuoteClient.Quote> served = new HashMap<>();
+    private final Map<String, QuoteSource.Quote> served = new HashMap<>();
 
     @BeforeEach
     void setUp() {
-        client = mock(YahooFinanceQuoteClient.class);
+        client = QuoteSourceFixtures.mockSource();
         repository = mock(OverseasStockQuoteRepository.class);
         indexQuotes = mock(OverseasIndexQuoteRepository.class);
         dailies = mock(OverseasStockDailyRepository.class);
-        collector = new JapanQuoteCollector(client, repository, indexQuotes, dailies, duration -> {});
+        collector = new JapanQuoteCollector(QuoteSources.of(client), repository, indexQuotes, dailies, duration -> {});
         // 묶음 요청에는 준비해 둔 종목만 돌려준다(준비하지 않은 종목은 응답에 없는 것).
-        when(client.fetchTokyoQuotes(anyList())).thenAnswer(call -> {
-            Map<String, YahooFinanceQuoteClient.Quote> result = new HashMap<>();
-            for (String code : call.<List<String>>getArgument(0)) {
+        when(client.fetchLatestQuotes(anyList())).thenAnswer(call -> {
+            Map<String, QuoteSource.Quote> result = new HashMap<>();
+            for (Instrument instrument : call.<List<Instrument>>getArgument(0)) {
+                String code = instrument.code();
                 if (served.containsKey(code)) {
                     result.put(code, served.get(code));
                 }
@@ -141,13 +147,16 @@ class JapanQuoteCollectorTest {
     @Test
     void 호출_제한을_받으면_남은_종목을_요청하지_않고_저장하지_않는다() {
         givenLastQuotes(lastQuote("A", "1000.00", "1"), lastQuote("B", "1000.00", "1"), lastQuote("C", "1000.00", "1"));
-        when(client.fetchTokyoQuotes(anyList()))
-                .thenThrow(HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "", null, null, null));
+        when(client.fetchLatestQuotes(anyList()))
+                .thenThrow(new QuoteFetchException(
+                        "429 TOO_MANY_REQUESTS",
+                        true,
+                        HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "", null, null, null)));
 
         JapanQuoteCollector.Result result = collector.collect(COLLECTION_DATE);
 
         assertThat(result.saved()).isFalse();
-        verify(client, times(1)).fetchTokyoQuotes(anyList());
+        verify(client, times(1)).fetchLatestQuotes(anyList());
         verify(repository, never()).saveAll(any());
     }
 
@@ -163,8 +172,8 @@ class JapanQuoteCollectorTest {
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
 
-        ArgumentCaptor<List<String>> captor = ArgumentCaptor.forClass(List.class);
-        verify(client, times(3)).fetchTokyoQuotes(captor.capture());
+        ArgumentCaptor<List<Instrument>> captor = ArgumentCaptor.forClass(List.class);
+        verify(client, times(3)).fetchLatestQuotes(captor.capture());
         assertThat(captor.getAllValues()).extracting(List::size).containsExactly(20, 20, 5);
     }
 
@@ -175,7 +184,7 @@ class JapanQuoteCollectorTest {
         JapanQuoteCollector.Result result = collector.collect(COLLECTION_DATE);
 
         assertThat(result.saved()).isFalse();
-        verify(client, never()).fetchTokyoQuotes(anyList());
+        verify(client, never()).fetchLatestQuotes(anyList());
     }
 
     @Test
@@ -285,7 +294,7 @@ class JapanQuoteCollectorTest {
     void 오늘_일봉_줄이_없으면_종목별로_시가를_받아_묶음의_고가_저가_거래량과_함께_넣는다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
-        when(client.fetchTokyoQuote("7203")).thenReturn(quoteWithOpen("1050"));
+        when(client.fetchQuote(Instrument.stock(Country.JP, "7203"))).thenReturn(quoteWithOpen("1050"));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
 
@@ -316,7 +325,7 @@ class JapanQuoteCollectorTest {
 
         collector.collect(COLLECTION_DATE);
 
-        verify(client, never()).fetchTokyoQuote(anyString());
+        verify(client, never()).fetchQuote(argThat(instrument -> instrument.kind() == Instrument.Kind.STOCK));
         OverseasStockDaily daily = savedCandles().getFirst();
         assertThat(daily.getOpenPrice()).isEqualByComparingTo("1050");
         assertThat(daily.getHighPrice()).isEqualByComparingTo("1130");
@@ -332,13 +341,14 @@ class JapanQuoteCollectorTest {
             String code = String.valueOf(1000 + index);
             last.add(lastQuote(code, "1000.00", "1000000"));
             givenQuote(code, quoteWithDayRange("1100", "1120", "1040", 100L));
-            when(client.fetchTokyoQuote(code)).thenReturn(quoteWithOpen("1050"));
+            when(client.fetchQuote(Instrument.stock(Country.JP, code))).thenReturn(quoteWithOpen("1050"));
         }
         givenLastQuotes(last.toArray(OverseasStockQuote[]::new));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
 
-        verify(client, times(JapanQuoteCollector.OPEN_FETCHES_PER_RUN)).fetchTokyoQuote(anyString());
+        verify(client, times(JapanQuoteCollector.OPEN_FETCHES_PER_RUN))
+                .fetchQuote(argThat(instrument -> instrument.kind() == Instrument.Kind.STOCK));
         assertThat(savedCandles()).hasSize(JapanQuoteCollector.OPEN_FETCHES_PER_RUN);
         assertThat(savedQuotes()).hasSize(count);
     }
@@ -347,7 +357,7 @@ class JapanQuoteCollectorTest {
     void 시가를_받지_못해도_시세는_저장하고_그_종목_일봉은_만들지_않는다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
-        when(client.fetchTokyoQuote("7203")).thenThrow(new IllegalStateException("응답 없음"));
+        when(client.fetchQuote(Instrument.stock(Country.JP, "7203"))).thenThrow(new IllegalStateException("응답 없음"));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
 
@@ -360,12 +370,12 @@ class JapanQuoteCollectorTest {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quoteWithDayRange("1100", "1120", "1040", 12345L));
         // 시세가 20분 늦게 와서 개장 직후 종목별 응답의 마지막 봉이 어제(11/06) 것이다.
-        when(client.fetchTokyoQuote("7203"))
-                .thenReturn(new YahooFinanceQuoteClient.Quote(
+        when(client.fetchQuote(Instrument.stock(Country.JP, "7203")))
+                .thenReturn(new QuoteSource.Quote(
                         new BigDecimal("990"),
                         new BigDecimal("980"),
                         Instant.parse("2026-11-06T06:30:00Z"),
-                        new YahooFinanceQuoteClient.TodayBar(
+                        new QuoteSource.TodayBar(
                                 new BigDecimal("985"), new BigDecimal("995"), new BigDecimal("975"), 1L)));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
@@ -386,21 +396,20 @@ class JapanQuoteCollectorTest {
         assertThat(saved.getChangeRate()).isEqualByComparingTo("10.00");
     }
 
-    private static YahooFinanceQuoteClient.Quote quoteWithDayRange(String price, String high, String low, long volume) {
-        return new YahooFinanceQuoteClient.Quote(
+    private static QuoteSource.Quote quoteWithDayRange(String price, String high, String low, long volume) {
+        return new QuoteSource.Quote(
                 new BigDecimal(price),
                 new BigDecimal("1000"),
                 MARKET_TIME,
-                new YahooFinanceQuoteClient.TodayBar(null, new BigDecimal(high), new BigDecimal(low), volume));
+                new QuoteSource.TodayBar(null, new BigDecimal(high), new BigDecimal(low), volume));
     }
 
-    private static YahooFinanceQuoteClient.Quote quoteWithOpen(String open) {
-        return new YahooFinanceQuoteClient.Quote(
+    private static QuoteSource.Quote quoteWithOpen(String open) {
+        return new QuoteSource.Quote(
                 new BigDecimal(open),
                 new BigDecimal("1000"),
                 MARKET_TIME,
-                new YahooFinanceQuoteClient.TodayBar(
-                        new BigDecimal(open), new BigDecimal(open), new BigDecimal(open), 1L));
+                new QuoteSource.TodayBar(new BigDecimal(open), new BigDecimal(open), new BigDecimal(open), 1L));
     }
 
     @SuppressWarnings("unchecked")
@@ -425,7 +434,7 @@ class JapanQuoteCollectorTest {
     void 종목_시세를_저장한_뒤_닛케이_지수를_같은_시각으로_저장한다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quote("1100", "1000", MARKET_TIME));
-        when(client.fetchQuote("^N225")).thenReturn(quote("61142.35", "61077.90", MARKET_TIME));
+        when(client.fetchQuote(Instrument.index(Country.JP))).thenReturn(quote("61142.35", "61077.90", MARKET_TIME));
 
         JapanQuoteCollector.Result result = collector.collect(COLLECTION_DATE);
 
@@ -444,7 +453,7 @@ class JapanQuoteCollectorTest {
     void 지수를_받지_못해도_종목_시세는_저장한다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quote("1100", "1000", MARKET_TIME));
-        when(client.fetchQuote("^N225")).thenThrow(new IllegalStateException("지수 없음"));
+        when(client.fetchQuote(Instrument.index(Country.JP))).thenThrow(new IllegalStateException("지수 없음"));
 
         JapanQuoteCollector.Result result = collector.collect(COLLECTION_DATE);
 
@@ -457,7 +466,7 @@ class JapanQuoteCollectorTest {
     void 지수_응답이_비어_있으면_저장하지_않고_종목_시세는_저장한다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quote("1100", "1000", MARKET_TIME));
-        when(client.fetchQuote("^N225")).thenReturn(null);
+        when(client.fetchQuote(Instrument.index(Country.JP))).thenReturn(null);
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
         verify(indexQuotes, never()).save(any());
@@ -467,14 +476,14 @@ class JapanQuoteCollectorTest {
     void 종목_시세를_저장하지_않으면_지수도_저장하지_않는다() {
         givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
         givenQuote("7203", quote("1000", "990", Instant.parse("2026-11-06T06:30:02Z")));
-        when(client.fetchQuote("^N225")).thenReturn(quote("61142.35", "61077.90", MARKET_TIME));
+        when(client.fetchQuote(Instrument.index(Country.JP))).thenReturn(quote("61142.35", "61077.90", MARKET_TIME));
 
         assertThat(collector.collect(COLLECTION_DATE).saved()).isFalse();
-        verify(client, never()).fetchQuote(anyString());
+        verify(client, never()).fetchQuote(any(Instrument.class));
         verify(indexQuotes, never()).save(any());
     }
 
-    private void givenQuote(String code, YahooFinanceQuoteClient.Quote quote) {
+    private void givenQuote(String code, QuoteSource.Quote quote) {
         served.put(code, quote);
     }
 
@@ -503,7 +512,7 @@ class JapanQuoteCollectorTest {
                 new BigDecimal(marketValue));
     }
 
-    private static YahooFinanceQuoteClient.Quote quote(String price, String previousClose, Instant time) {
-        return new YahooFinanceQuoteClient.Quote(new BigDecimal(price), new BigDecimal(previousClose), time);
+    private static QuoteSource.Quote quote(String price, String previousClose, Instant time) {
+        return new QuoteSource.Quote(new BigDecimal(price), new BigDecimal(previousClose), time);
     }
 }

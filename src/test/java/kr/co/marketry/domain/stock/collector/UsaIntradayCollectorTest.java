@@ -20,13 +20,18 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.ExtendedQuote;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.PricePoint;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.SessionTimes;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.ExtendedQuote;
+import kr.co.marketry.domain.stock.client.QuoteSource.PricePoint;
+import kr.co.marketry.domain.stock.client.QuoteSource.SessionTimes;
+import kr.co.marketry.domain.stock.client.QuoteSourceFixtures;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,13 +51,13 @@ class UsaIntradayCollectorTest {
     private static final LocalDateTime LAST_CLOSE = LocalDateTime.of(2026, 11, 11, 16, 0);
     private static final Instant IN_PRE_MARKET = Instant.parse("2026-11-12T13:12:00Z");
 
-    private YahooFinanceQuoteClient client;
+    private QuoteSource client;
     private OverseasStockQuoteRepository repository;
     private OverseasIndexQuoteRepository indexQuotes;
 
     @BeforeEach
     void setUp() {
-        client = mock(YahooFinanceQuoteClient.class);
+        client = QuoteSourceFixtures.mockSource();
         repository = mock(OverseasStockQuoteRepository.class);
         indexQuotes = mock(OverseasIndexQuoteRepository.class);
     }
@@ -244,15 +249,18 @@ class UsaIntradayCollectorTest {
         for (int index = 0; index < 45; index++) {
             symbols.add("S" + index);
         }
-        when(client.fetchExtendedQuotes(anyList()))
-                .thenThrow(HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "limit", null, null, null));
+        when(client.fetchIntradayQuotes(anyList()))
+                .thenThrow(new QuoteFetchException(
+                        "429 TOO_MANY_REQUESTS",
+                        true,
+                        HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "limit", null, null, null)));
 
         UsaIntradayCollector.Result result =
                 collector(IN_PRE_MARKET, symbols.toArray(String[]::new)).collect();
 
         assertThat(result.saved()).isFalse();
         assertThat(result.reason()).startsWith("야후 호출 제한");
-        verify(client, times(1)).fetchExtendedQuotes(anyList());
+        verify(client, times(1)).fetchIntradayQuotes(anyList());
     }
 
     @Test
@@ -261,13 +269,13 @@ class UsaIntradayCollectorTest {
         for (int index = 0; index < 45; index++) {
             symbols.add("S" + index);
         }
-        when(client.fetchExtendedQuotes(anyList())).thenReturn(List.of());
+        when(client.fetchIntradayQuotes(anyList())).thenReturn(List.of());
 
         collector(IN_PRE_MARKET, symbols.toArray(String[]::new)).collect();
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<String>> captor = ArgumentCaptor.forClass(List.class);
-        verify(client, times(3)).fetchExtendedQuotes(captor.capture());
+        ArgumentCaptor<List<Instrument>> captor = ArgumentCaptor.forClass(List.class);
+        verify(client, times(3)).fetchIntradayQuotes(captor.capture());
         assertThat(captor.getAllValues()).extracting(List::size).containsExactly(20, 20, 5);
     }
 
@@ -275,11 +283,11 @@ class UsaIntradayCollectorTest {
     void 종목을_저장하면_같은_시각의_SP500_지수_값도_저장한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
         givenQuotes(quote("AAPL", "100", point("2026-11-12T13:10:00Z", "105")));
-        when(client.fetchQuote("^GSPC"))
-                .thenReturn(new YahooFinanceQuoteClient.Quote(
-                        new BigDecimal("5100.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
+        when(client.fetchQuote(Instrument.index(Country.US)))
+                .thenReturn(new QuoteSource.Quote(new BigDecimal("5100.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
         // 오늘 정규장 거래 전이라 지수의 5분 값이 없으면 지금 값을 쓴다.
-        when(client.fetchExtendedQuotes(List.of("^GSPC"))).thenReturn(List.of(quote("^GSPC", "5000")));
+        when(client.fetchIntradayQuotes(List.of(Instrument.index(Country.US))))
+                .thenReturn(List.of(quote(Instrument.index(Country.US).code(), "5000")));
 
         collector(IN_PRE_MARKET, "AAPL").collect();
 
@@ -294,12 +302,11 @@ class UsaIntradayCollectorTest {
     void 지수도_칸_시각_직전에_끝난_5분_봉의_값을_저장한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
         givenQuotes(quote("AAPL", "100", point("2026-11-12T15:30:00Z", "105"), point("2026-11-12T15:35:00Z", "106")));
-        when(client.fetchQuote("^GSPC"))
-                .thenReturn(new YahooFinanceQuoteClient.Quote(
-                        new BigDecimal("5160.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
-        when(client.fetchExtendedQuotes(List.of("^GSPC")))
+        when(client.fetchQuote(Instrument.index(Country.US)))
+                .thenReturn(new QuoteSource.Quote(new BigDecimal("5160.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
+        when(client.fetchIntradayQuotes(List.of(Instrument.index(Country.US))))
                 .thenReturn(List.of(quote(
-                        "^GSPC",
+                        Instrument.index(Country.US).code(),
                         "5000",
                         point("2026-11-12T15:30:00Z", "5150"),
                         point("2026-11-12T15:35:00Z", "5160"))));
@@ -317,7 +324,7 @@ class UsaIntradayCollectorTest {
     void 지수를_받지_못해도_종목_저장은_성공한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
         givenQuotes(quote("AAPL", "100", point("2026-11-12T13:10:00Z", "105")));
-        when(client.fetchQuote("^GSPC")).thenThrow(new IllegalStateException("실패"));
+        when(client.fetchQuote(Instrument.index(Country.US))).thenThrow(new IllegalStateException("실패"));
 
         assertThat(collector(IN_PRE_MARKET, "AAPL").collect().saved()).isTrue();
         verify(indexQuotes, never()).save(org.mockito.ArgumentMatchers.any());
@@ -422,7 +429,12 @@ class UsaIntradayCollectorTest {
         UsaConstituents constituents =
                 new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
         return new UsaIntradayCollector(
-                client, repository, indexQuotes, constituents, duration -> {}, Clock.fixed(now, ZoneOffset.UTC));
+                QuoteSources.of(client),
+                repository,
+                indexQuotes,
+                constituents,
+                duration -> {},
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private void givenLast(LocalDateTime time, OverseasStockQuote... rows) {
@@ -443,7 +455,7 @@ class UsaIntradayCollectorTest {
     }
 
     private void givenQuotes(ExtendedQuote... quotes) {
-        when(client.fetchExtendedQuotes(anyList())).thenReturn(List.of(quotes));
+        when(client.fetchIntradayQuotes(anyList())).thenReturn(List.of(quotes));
     }
 
     @SuppressWarnings("unchecked")
