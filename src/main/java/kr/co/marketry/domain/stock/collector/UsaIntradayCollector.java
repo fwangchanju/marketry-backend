@@ -158,12 +158,13 @@ public class UsaIntradayCollector {
                 continue;
             }
             for (LocalDateTime slot : skipped) {
-                PricePoint point = priceAt(quote, slot);
+                PricePoint point = slotPrice(quote, slot);
                 if (point != null) {
                     rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), slot, point));
                 }
             }
-            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime, priceAt(quote, snapshotTime)));
+            rows.add(toQuote(
+                    symbol, quote, last, closeByCode.get(symbol), snapshotTime, slotPrice(quote, snapshotTime)));
         }
         if (skipped.isEmpty() == false) {
             log.info("[미국장중] 건너뛴 칸 채움: {} | context : {}", skipped, snapshotTime);
@@ -204,7 +205,7 @@ public class UsaIntradayCollector {
     private BigDecimal indexPriceAt(LocalDateTime snapshotTime, BigDecimal currentPrice) {
         try {
             for (ExtendedQuote quote : client.fetchIntradayQuotes(List.of(Instrument.index(Country.US)))) {
-                PricePoint point = priceAt(quote, snapshotTime);
+                PricePoint point = slotPrice(quote, snapshotTime);
                 if (point != null) {
                     return point.price();
                 }
@@ -256,6 +257,22 @@ public class UsaIntradayCollector {
             }
         }
         return slots.size() > MAX_FILL_SLOTS ? List.of() : slots;
+    }
+
+    /**
+     * 그 칸에 넣을 가격. 정규장 시작 칸(09:30)만 정규장 첫 5분 봉의 받은 시점 값(약 09:32 가격)을 쓴다. 한국 09:00 칸처럼 09:30을 정규장 첫 칸으로
+     * 보이게 하려는 것이다(2026-12-08 사용자 결정). 묶음 응답에 시가가 없어 개장 시가 대신 개장 직후 값을 쓰고, 그 봉이 아직 없으면 직전 값을 쓴다.
+     */
+    static PricePoint slotPrice(ExtendedQuote quote, LocalDateTime slot) {
+        Instant regularStart = quote.sessions().regularStart();
+        if (slot.atZone(UsaMarketSession.NEW_YORK).toInstant().equals(regularStart)) {
+            for (PricePoint point : quote.prices()) {
+                if (point.time().equals(regularStart)) {
+                    return point;
+                }
+            }
+        }
+        return priceAt(quote, slot);
     }
 
     /**

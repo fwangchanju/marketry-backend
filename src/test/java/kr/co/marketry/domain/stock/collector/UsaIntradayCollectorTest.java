@@ -142,6 +142,48 @@ class UsaIntradayCollectorTest {
     }
 
     @Test
+    void 정규장_시작_09시30분_칸에는_개장_직후_정규장_첫_봉의_값을_저장한다() {
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
+        // 09:25~09:30 프리마켓 봉(14:25Z) 101, 09:30에 시작한 정규장 첫 봉(14:30Z)은 09:32에 받은 시점 값 104
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T14:25:00Z", "101"), point("2026-11-12T14:30:00Z", "104")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-12T14:32:00Z"), "AAPL").collect();
+
+        assertThat(result.snapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 9, 30));
+        assertThat(savedRows().getFirst().getCurrentPrice()).isEqualByComparingTo("104.00");
+    }
+
+    @Test
+    void 정규장_첫_봉이_아직_없으면_09시30분_칸에_직전_값을_저장한다() {
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T14:25:00Z", "101")));
+
+        collector(Instant.parse("2026-11-12T14:32:00Z"), "AAPL").collect();
+
+        assertThat(savedRows().getFirst().getCurrentPrice()).isEqualByComparingTo("101.00");
+    }
+
+    @Test
+    void 건너뛴_09시30분_칸도_정규장_첫_봉의_값으로_채운다() {
+        givenLast(LocalDateTime.of(2026, 11, 12, 9, 25), row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote(
+                "AAPL",
+                "100",
+                point("2026-11-12T14:25:00Z", "101"),
+                point("2026-11-12T14:30:00Z", "104"),
+                point("2026-11-12T14:35:00Z", "106")));
+
+        collector(Instant.parse("2026-11-12T14:42:00Z"), "AAPL").collect();
+
+        OverseasStockQuote openSlot = savedRows().stream()
+                .filter(row -> row.getId().getSnapshotTime().equals(LocalDateTime.of(2026, 11, 12, 9, 30)))
+                .findFirst()
+                .orElseThrow();
+        assertThat(openSlot.getCurrentPrice()).isEqualByComparingTo("104.00");
+    }
+
+    @Test
     void 정규장과_애프터마켓에도_칸_시각_직전_봉의_값을_저장한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
         // 정규장 10:30 봉(15:30Z) 110, 16:00~16:05 봉(21:00Z) 108, 16:05에 시작한 봉(21:05Z)은 진행 중 107
