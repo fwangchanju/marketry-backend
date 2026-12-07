@@ -34,10 +34,11 @@ import org.springframework.web.client.RestClientResponseException;
  * 미국 장중 시세(프리마켓·정규장·애프터마켓)를 5분마다 저장한다(2026-11-27 사용자 결정, 한국과 같은 구조).
  *
  * <p>S&amp;P 500 종목을 20개씩 묶어 야후에서 받는다(종목마다 한 번씩 부르면 500번이라 묶음 25번으로 줄였다). 저장 시각은 다른 미국 시세와 같은 뉴욕
- * 현지 시각이고, 가장 최근 5분 칸의 시작 시각을 5분 단위로 내린다. 현재가는 그 종목의 가장 최근 5분 가격(어느 세션이든)이고 등락률은 전일 종가
- * 대비(한국의 합산과 같은 뜻)다. 오늘 거래가 아직 없는 종목은 전일 종가 그대로(0%)다.
+ * 현지 시각이고, 한국처럼 "그 시각의 값"이다: 칸 시각 T에는 T 직전까지의 마지막 체결가(끝난 5분 봉의 종가)를 넣는다(2026-12-07 사용자 결정).
+ * 예전에는 진행 중인 봉의 값을 봉 시작 시각으로 저장해 칸 값이 적힌 시각보다 약 2분 뒤 값이었고, 마지막 칸이 19:55라 19:59 체결가가 빠졌다.
+ * 등락률은 전일 종가 대비(한국의 합산과 같은 뜻)다. 오늘 거래가 아직 없는 종목은 전일 종가 그대로(0%)다.
  *
- * <p>16:00 줄은 종가 수집(UsaQuoteCollector)이 그날 종가로 저장하므로 여기서는 쓰지 않는다. 애프터마켓 첫 칸(16:00)은 건너뛰고 16:05부터 저장한다.
+ * <p>16:00 줄은 종가 수집(UsaQuoteCollector)이 그날 종가로 저장하므로 여기서는 쓰지 않는다. 애프터마켓은 16:05부터 20:00까지 저장한다.
  * 장 마감 뒤에는 애프터마켓 시세가 가장 최근 시세가 되고, 종가는 16:00 줄에 남는다(5거래일 뒤 정리도 16:00 줄만 남긴다).
  * 시가총액은 직전 시세의 시가총액을 가격 변화만큼 늘리거나 줄인다. 받은 종목이 90% 미만이거나 야후가 호출을 제한하면 저장하지 않는다.
  * 장이 열리는 시간은 야후가 그날 알려 주는 프리마켓 시작~애프터마켓 종료 시각을 따라 서머타임·조기 마감일에 따로 손댈 것이 없다.
@@ -99,23 +100,22 @@ public class UsaIntradayCollector {
             return Result.failed(reason + ": " + fetched.quotes().size() + "/" + symbols.size());
         }
         SessionTimes sessions = fetched.quotes().values().iterator().next().sessions();
-        Instant now = clock.instant();
-        if (now.isBefore(sessions.preStart()) || now.isAfter(sessions.postEnd())) {
+        LocalDateTime snapshotTime = slotEndAtOrBefore(clock.instant());
+        Instant slotEnd = snapshotTime.atZone(UsaMarketSession.NEW_YORK).toInstant();
+        // 칸 시각은 그 칸 직전 5분 봉이 끝난 시각이라 프리마켓 시작(04:00) 칸은 없고 04:05부터, 애프터마켓 종료(20:00) 칸까지다.
+        if (slotEnd.isAfter(sessions.preStart()) == false || slotEnd.isAfter(sessions.postEnd())) {
             return Result.skipped("미국 장 시간이 아닙니다");
         }
-        Instant latest = null;
-        for (ExtendedQuote quote : fetched.quotes().values()) {
-            PricePoint point = lastPrice(quote);
-            if (point != null && (latest == null || point.time().isAfter(latest))) {
-                latest = point.time();
-            }
-        }
-        if (latest == null) {
-            return Result.skipped("오늘 거래가 아직 없습니다");
-        }
-        LocalDateTime snapshotTime = snapshotTimeOf(latest);
         if (CLOSE_TIME.equals(snapshotTime.toLocalTime())) {
             return Result.skipped("16:00 줄은 종가 수집이 저장합니다");
+        }
+        // 이 칸을 끝내는 봉(칸 시각 앞 5분)을 야후가 아직 주지 않았으면 저장하지 않는다. 다음 회차가 빈 칸으로 채운다.
+        Instant barStart = slotEnd.minus(Duration.ofMinutes(SNAPSHOT_GRID_MINUTES));
+        boolean barArrived = fetched.quotes().values().stream()
+                .flatMap(quote -> quote.prices().stream())
+                .anyMatch(point -> point.time().isBefore(barStart) == false);
+        if (barArrived == false) {
+            return Result.skipped("새 시세가 없습니다");
         }
         // 가장 최근 줄이 아니라 이 시각 이전의 가장 최근 줄을 기준으로 삼는다. 조기 마감일(13:00 마감)에는 종가 수집이 16:00 줄을 먼저 저장해서,
         // 최근 줄 기준이면 그 뒤 15:05~15:55 칸이 모두 "16:00보다 앞"이라 저장되지 않고 비었다(2026-11-27).
@@ -162,7 +162,7 @@ public class UsaIntradayCollector {
                     rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), slot, point));
                 }
             }
-            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime, lastPrice(quote)));
+            rows.add(toQuote(symbol, quote, last, closeByCode.get(symbol), snapshotTime, priceAt(quote, snapshotTime)));
         }
         if (skipped.isEmpty() == false) {
             log.info("[미국장중] 건너뛴 칸 채움: {} | context : {}", skipped, snapshotTime);
@@ -173,9 +173,9 @@ public class UsaIntradayCollector {
     }
 
     /**
-     * S&amp;P 500 지수의 지금 값을 종목 시세와 같은 시각으로 저장한다(2026-11-27, 일본 닛케이와 같은 방식). 지수는 정규장에만 움직여 프리마켓은
-     * 전일 종가(0%), 애프터마켓은 그날 종가 값이 그대로 저장된다. 받지 못해도 종목 시세는 그대로 두고, 그 시각 지수가 없으면 그래프는 종가 기준
-     * 막대로 대신한다.
+     * S&amp;P 500 지수의 그 시각 값을 종목 시세와 같은 시각으로 저장한다(2026-11-27, 일본 닛케이와 같은 방식). 종목처럼 칸 시각 직전까지의 마지막
+     * 5분 값을 쓰고, 그 값이 없으면(프리마켓 등 오늘 정규장 거래 전) 지금 값을 쓴다. 지수는 정규장에만 움직여 프리마켓은 전일 종가(0%), 애프터마켓은
+     * 그날 종가 무렵 값이 그대로 저장된다. 받지 못해도 종목 시세는 그대로 두고, 그 시각 지수가 없으면 그래프는 종가 기준 막대로 대신한다.
      */
     private void saveIndexQuote(LocalDateTime snapshotTime) {
         try {
@@ -184,7 +184,8 @@ public class UsaIntradayCollector {
                 log.warn("[미국지수] 지수 값을 받지 못했습니다: {}", snapshotTime);
                 return;
             }
-            BigDecimal value = quote.currentPrice().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+            BigDecimal value =
+                    indexPriceAt(snapshotTime, quote.currentPrice()).setScale(PRICE_SCALE, RoundingMode.HALF_UP);
             BigDecimal previousClose = quote.previousClose().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
             indexQuotes.save(OverseasIndexQuote.create(
                     new OverseasIndexQuoteId(INDEX_MARKET, snapshotTime),
@@ -196,6 +197,21 @@ public class UsaIntradayCollector {
         } catch (RuntimeException failure) {
             log.warn("[미국지수] 지수 저장 실패: {} {}", snapshotTime, failure.getMessage());
         }
+    }
+
+    /** 지수의 칸 시각 직전 5분 값. 받지 못했거나 그 시각 앞의 오늘 값이 없으면 지금 값을 쓴다. */
+    private BigDecimal indexPriceAt(LocalDateTime snapshotTime, BigDecimal currentPrice) {
+        try {
+            for (ExtendedQuote quote : client.fetchExtendedQuotes(List.of(INDEX_SYMBOL))) {
+                PricePoint point = priceAt(quote, snapshotTime);
+                if (point != null) {
+                    return point.price();
+                }
+            }
+        } catch (RuntimeException failure) {
+            log.warn("[미국지수] 5분 값을 받지 못해 지금 값을 씁니다: {} {}", snapshotTime, failure.getMessage());
+        }
+        return currentPrice;
     }
 
     // 20개씩 묶어 받는다. 야후가 호출을 제한하면(429) 나머지 묶음은 부르지 않는다.
@@ -240,29 +256,17 @@ public class UsaIntradayCollector {
         return slots.size() > MAX_FILL_SLOTS ? List.of() : slots;
     }
 
-    /** 그 칸(뉴욕 시각, 5분 칸의 시작)이 끝나기 전 장 시간에 거래된 마지막 가격. 없으면 null이다. */
+    /**
+     * 그 칸 시각(뉴욕 시각) 직전까지 오늘 장 시간에 거래된 마지막 가격. 야후의 5분 가격은 봉 시작 시각에 붙어 있어 칸 시각보다 앞선 봉만 쓴다(칸 시각에
+     * 시작한 봉은 그 뒤의 값이다). 없으면 null이다.
+     */
     static PricePoint priceAt(ExtendedQuote quote, LocalDateTime slot) {
-        Instant slotEnd = slot.plusMinutes(SNAPSHOT_GRID_MINUTES)
-                .atZone(UsaMarketSession.NEW_YORK)
-                .toInstant();
+        Instant slotEnd = slot.atZone(UsaMarketSession.NEW_YORK).toInstant();
         PricePoint found = null;
         for (PricePoint point : quote.prices()) {
             boolean inSession = point.time().isBefore(quote.sessions().preStart()) == false
                     && point.time().isAfter(quote.sessions().postEnd()) == false;
             if (inSession && point.time().isBefore(slotEnd)) {
-                found = point;
-            }
-        }
-        return found;
-    }
-
-    /** 오늘 장 시간(프리마켓 시작 ~ 애프터마켓 종료)에 거래된 마지막 가격. 없으면 null이다. */
-    static PricePoint lastPrice(ExtendedQuote quote) {
-        PricePoint found = null;
-        for (PricePoint point : quote.prices()) {
-            boolean inSession = point.time().isBefore(quote.sessions().preStart()) == false
-                    && point.time().isAfter(quote.sessions().postEnd()) == false;
-            if (inSession) {
                 found = point;
             }
         }
@@ -309,9 +313,9 @@ public class UsaIntradayCollector {
                 last.getTotalMarketValue().multiply(price).divide(last.getCurrentPrice(), 0, RoundingMode.HALF_UP));
     }
 
-    // 야후 5분 칸의 시작 시각을 뉴욕 현지 시각으로 바꿔 5분 단위로 내린다. 다른 미국 시세(16:00 종가)와 같은 현지 시각 기준이다.
-    static LocalDateTime snapshotTimeOf(Instant latest) {
-        LocalDateTime time = LocalDateTime.ofInstant(latest, UsaMarketSession.NEW_YORK);
+    // 지금을 뉴욕 현지 시각으로 바꿔 5분 단위로 내린 칸 시각. 이 칸의 값은 그 직전에 끝난 5분 봉이다. 16:00 종가와 같은 현지 시각 기준이다.
+    static LocalDateTime slotEndAtOrBefore(Instant now) {
+        LocalDateTime time = LocalDateTime.ofInstant(now, UsaMarketSession.NEW_YORK);
         return time.withSecond(0)
                 .withNano(0)
                 .withMinute(time.getMinute() / SNAPSHOT_GRID_MINUTES * SNAPSHOT_GRID_MINUTES);
