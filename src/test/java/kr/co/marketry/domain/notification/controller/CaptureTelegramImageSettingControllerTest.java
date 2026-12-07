@@ -23,7 +23,7 @@ class CaptureTelegramImageSettingControllerTest {
     @Test
     void 검증된_캡처_토큰_요청은_저장값을_받는다() {
         TelegramImageLegacySettingService.Response setting = new TelegramImageLegacySettingService.Response(
-                Map.of("heatmap.boxSizeMarketCapRatio", 70), java.util.List.of(), java.util.List.of());
+                Map.of("boxSizeMarketCapRatio", 70), java.util.List.of(), java.util.List.of());
         when(service.findForCapture()).thenReturn(setting);
         assertThat(controller.find("capture-token").getBody().values())
                 .isEqualTo(Map.of("preferences", setting.preferences(), "excludedSectors", setting.excludedSectors()));

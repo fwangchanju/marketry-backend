@@ -30,10 +30,7 @@ class TelegramImageSettingServiceTest {
         when(repository.findById(1L)).thenReturn(Optional.empty());
         when(repository.save(any(TelegramImageSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Map<String, Object> value = Map.of(
-                "preferences",
-                Map.of("heatmap.boxSizeMarketCapRatio", 45),
-                "excludedSectors",
-                List.of(List.of(3, "금융")));
+                "preferences", Map.of("boxSizeMarketCapRatio", 45), "excludedSectors", List.of(List.of(3, "금융")));
         assertThat(service.update(value).values()).isEqualTo(value);
     }
 
