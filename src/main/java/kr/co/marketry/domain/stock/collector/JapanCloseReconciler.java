@@ -10,21 +10,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.util.KstClock;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientResponseException;
 
 /** 야후 일봉으로 같은 날짜의 15:30 시세를 보정한다. */
 @Slf4j
@@ -32,10 +34,9 @@ import org.springframework.web.client.RestClientResponseException;
 public class JapanCloseReconciler {
     private static final String MARKET = "JAPAN";
     static final String INDEX_MARKET = "NIKKEI225";
-    private static final String INDEX_SYMBOL = "^N225";
     private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
     private static final int MAX_PASSES = 3;
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
     private final MarketIndexDailyRepository indexes;
     private final OverseasStockDailyRepository dailies;
@@ -43,20 +44,20 @@ public class JapanCloseReconciler {
 
     @Autowired
     public JapanCloseReconciler(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies) {
-        this(client, repository, indexes, dailies, JapanMarketReference.constituentCodes());
+        this(sources, repository, indexes, dailies, JapanMarketReference.constituentCodes());
     }
 
     JapanCloseReconciler(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
             Set<String> expectedStocks) {
-        this.client = client;
+        this.client = sources.of(Country.JP);
         this.repository = repository;
         this.indexes = indexes;
         this.dailies = dailies;
@@ -92,14 +93,10 @@ public class JapanCloseReconciler {
         List<DailyBar> indexBars = List.of();
         for (int pass = 0; pass < MAX_PASSES && !tradingDay; pass++) {
             try {
-                indexBars = client.fetchDailyBars(INDEX_SYMBOL, date.minusDays(14), date);
+                indexBars = client.fetchDailyBars(Instrument.index(Country.JP), date.minusDays(14), date);
                 tradingDay = indexBars.stream().anyMatch(bar -> bar.date().equals(date));
             } catch (RuntimeException failure) {
-                log.warn(
-                        "[일본 지수 일봉 확인 실패] 날짜={} 회차={} 오류={}",
-                        date,
-                        pass + 1,
-                        failure.getClass().getSimpleName());
+                log.warn("[일본 지수 일봉 확인 실패] 날짜={} 회차={} 오류={}", date, pass + 1, QuoteFetchException.reasonOf(failure));
             }
             if (!tradingDay && pass + 1 < MAX_PASSES) {
                 try {
@@ -120,9 +117,10 @@ public class JapanCloseReconciler {
         for (int pass = 0; pass < MAX_PASSES && !pending.isEmpty(); pass++) {
             for (String code : new ArrayList<>(pending.keySet())) {
                 try {
-                    List<DailyBar> bars = client.fetchDailyBars(code + ".T", date.minusDays(14), date).stream()
-                            .sorted(Comparator.comparing(DailyBar::date))
-                            .toList();
+                    List<DailyBar> bars =
+                            client.fetchDailyBars(Instrument.stock(Country.JP, code), date.minusDays(14), date).stream()
+                                    .sorted(Comparator.comparing(DailyBar::date))
+                                    .toList();
                     DailyBar today = bars.stream()
                             .filter(bar -> bar.date().equals(date))
                             .findFirst()
@@ -164,9 +162,8 @@ public class JapanCloseReconciler {
                             date,
                             code,
                             pass + 1,
-                            failure.getClass().getSimpleName());
-                    if (failure instanceof RestClientResponseException response
-                            && response.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS)) {
+                            QuoteFetchException.reasonOf(failure));
+                    if (failure instanceof QuoteFetchException fetch && fetch.rateLimited()) {
                         try {
                             if (pass + 1 < MAX_PASSES) Thread.sleep(5000);
                         } catch (InterruptedException interrupted) {

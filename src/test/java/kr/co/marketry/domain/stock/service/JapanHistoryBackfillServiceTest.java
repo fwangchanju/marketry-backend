@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
 import org.junit.jupiter.api.Test;
 
 class JapanHistoryBackfillServiceTest {

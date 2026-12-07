@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,27 +23,28 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ExchangeRateService {
 
-    // 시장 → 야후 환율 심볼. 값은 그 화폐 1단위 당 원이다(엔은 1엔 당 원).
-    private static final Map<String, String> SYMBOL_BY_MARKET = Map.of("USA", "KRW=X", "JAPAN", "JPYKRW=X");
+    // 시장 이름(화면 API 키) → 환율 대상. 값은 그 화폐 1단위 당 원이다(엔은 1엔 당 원).
+    private static final Map<String, Instrument> RATE_BY_MARKET =
+            Map.of("USA", Instrument.exchangeRate(Country.US), "JAPAN", Instrument.exchangeRate(Country.JP));
 
-    private final YahooFinanceQuoteClient yahooClient;
+    private final QuoteSources sources;
     private final Map<String, ExchangeRate> rateByMarket = new ConcurrentHashMap<>();
 
     /** 모든 시장의 환율을 다시 받는다. 한 시장이 실패해도 다른 시장은 받는다. */
     public void refresh() {
-        SYMBOL_BY_MARKET.forEach(this::refreshSafely);
+        RATE_BY_MARKET.forEach(this::refreshSafely);
     }
 
     public Map<String, ExchangeRate> findRates() {
         return Map.copyOf(rateByMarket);
     }
 
-    private void refreshSafely(String market, String symbol) {
+    private void refreshSafely(String market, Instrument rate) {
         try {
-            YahooFinanceQuoteClient.Quote quote = yahooClient.fetchQuote(symbol);
+            QuoteSource.Quote quote = sources.forExchangeRate().fetchQuote(rate);
             rateByMarket.put(market, new ExchangeRate(quote.currentPrice(), quote.marketTime()));
         } catch (Exception e) {
-            log.warn("[환율] 받기 실패, 이전 값 유지 | context : {}|{}", market, symbol, e);
+            log.warn("[환율] 받기 실패, 이전 값 유지 | context : {}|{}", market, rate.code(), e);
         }
     }
 

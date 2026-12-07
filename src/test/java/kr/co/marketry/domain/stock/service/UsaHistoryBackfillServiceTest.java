@@ -3,7 +3,6 @@ package kr.co.marketry.domain.stock.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,11 +19,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.BadRequestException;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.DailyBar;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.IndexSession;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.MarketValue;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.client.QuoteSource.IndexSession;
+import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
+import kr.co.marketry.domain.stock.client.QuoteSourceFixtures;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
 import kr.co.marketry.domain.stock.entity.HistoryBackfillProgress;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
@@ -43,7 +46,7 @@ class UsaHistoryBackfillServiceTest {
     // 2026-11-12 16:00 EST = 21:00Z
     private static final Instant CLOSE = Instant.parse("2026-11-12T21:00:00Z");
 
-    private YahooFinanceQuoteClient client;
+    private QuoteSource client;
     private OverseasStockQuoteRepository quotes;
     private MarketIndexDailyRepository indexes;
     private OverseasStockDailyRepository dailies;
@@ -51,12 +54,12 @@ class UsaHistoryBackfillServiceTest {
 
     @BeforeEach
     void setUp() {
-        client = mock(YahooFinanceQuoteClient.class);
+        client = QuoteSourceFixtures.mockSource();
         quotes = mock(OverseasStockQuoteRepository.class);
         indexes = mock(MarketIndexDailyRepository.class);
         dailies = mock(OverseasStockDailyRepository.class);
         progress = mock(HistoryBackfillProgressRepository.class);
-        when(client.fetchIndexSession("^GSPC")).thenReturn(new IndexSession(DAY, CLOSE));
+        when(client.fetchIndexSession(Instrument.index(Country.US))).thenReturn(new IndexSession(DAY, CLOSE));
     }
 
     @Test
@@ -104,7 +107,7 @@ class UsaHistoryBackfillServiceTest {
     @Test
     void 야후가_개장_전에_종료_시각을_오늘로_넘겨_놓아도_어제_종가까지_받는다() {
         // 2026-11-13 개장 전: 최신 일봉은 11/12, 종료 시각은 11/13 16:00 ET
-        when(client.fetchIndexSession("^GSPC"))
+        when(client.fetchIndexSession(Instrument.index(Country.US)))
                 .thenReturn(new IndexSession(DAY, Instant.parse("2026-11-13T21:00:00Z")));
         UsaHistoryBackfillService service = service(Instant.parse("2026-11-13T14:00:00Z"), "AAPL");
 
@@ -125,7 +128,7 @@ class UsaHistoryBackfillServiceTest {
 
         assertThatThrownBy(() -> service.start(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 30)))
                 .isInstanceOf(BadRequestException.class);
-        verify(client, times(1)).fetchIndexSession("^GSPC");
+        verify(client, times(1)).fetchIndexSession(Instrument.index(Country.US));
     }
 
     @Test
@@ -133,7 +136,7 @@ class UsaHistoryBackfillServiceTest {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "MSFT");
         givenBars("AAPL");
         givenBars("MSFT");
-        when(client.fetchDailyBars(eq("^GSPC"), any(), any()))
+        when(client.fetchDailyBars(eq(Instrument.index(Country.US)), any(), any()))
                 .thenReturn(List.of(bar("2026-11-10", "6000"), bar("2026-11-11", "6060")));
 
         service.run(LocalDate.of(2026, 11, 10), DAY);
@@ -151,7 +154,7 @@ class UsaHistoryBackfillServiceTest {
     void 지수는_시가_고가_저가_종가를_그날짜로_저장한다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL");
         givenBars("AAPL");
-        when(client.fetchDailyBars(eq("^GSPC"), any(), any()))
+        when(client.fetchDailyBars(eq(Instrument.index(Country.US)), any(), any()))
                 .thenReturn(List.of(bar("2026-11-10", "6000"), bar("2026-11-11", "6060")));
 
         service.run(LocalDate.of(2026, 11, 10), DAY);
@@ -168,16 +171,16 @@ class UsaHistoryBackfillServiceTest {
     @Test
     void 시가총액은_일봉과_같은_시작일부터_찾아서_오래전에_멈춘_기록도_놓치지_않는다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "META");
-        when(client.fetchDailyBars(eq("META"), any(), any()))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "META")), any(), any()))
                 .thenReturn(List.of(bar("2025-10-01", "700"), bar("2025-10-02", "710"), bar("2026-11-11", "600")));
         // 야후 시가총액 기록이 2025-10-02에서 멈춘 종목
-        when(client.fetchMarketValueOf(eq("META"), any(), any()))
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "META")), any(), any()))
                 .thenReturn(new MarketValue(LocalDate.of(2025, 10, 2), new BigDecimal("1800000")));
 
         service.run(LocalDate.of(2019, 12, 27), DAY);
 
         ArgumentCaptor<LocalDate> fromCaptor = ArgumentCaptor.forClass(LocalDate.class);
-        verify(client).fetchMarketValueOf(eq("META"), fromCaptor.capture(), any());
+        verify(client).fetchMarketValue(eq(Instrument.stock(Country.US, "META")), fromCaptor.capture(), any());
         assertThat(fromCaptor.getValue()).isEqualTo(LocalDate.of(2019, 12, 13));
         assertThat(service.status().failed()).isZero();
     }
@@ -185,7 +188,7 @@ class UsaHistoryBackfillServiceTest {
     @Test
     void 종목의_일봉을_시작일부터_시가_고가_저가_거래량까지_저장한다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL");
-        when(client.fetchDailyBars(eq("AAPL"), any(), any()))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any()))
                 .thenReturn(List.of(
                         bar("2026-11-09", "100"),
                         new DailyBar(
@@ -195,7 +198,7 @@ class UsaHistoryBackfillServiceTest {
                                 new BigDecimal("99"),
                                 new BigDecimal("104"),
                                 777)));
-        when(client.fetchMarketValueOf(eq("AAPL"), any(), any()))
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "AAPL")), any(), any()))
                 .thenReturn(new MarketValue(LocalDate.of(2026, 11, 10), new BigDecimal("1000000")));
 
         service.run(LocalDate.of(2026, 11, 10), DAY);
@@ -221,13 +224,14 @@ class UsaHistoryBackfillServiceTest {
 
         assertThat(service.status().skipped()).isEqualTo(1);
         assertThat(service.status().done()).isEqualTo(2);
-        verify(client, never()).fetchDailyBars(eq("AAPL"), any(), any());
+        verify(client, never()).fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any());
     }
 
     @Test
     void 한_종목이_실패해도_다음_종목을_이어서_받는다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "MSFT");
-        when(client.fetchDailyBars(eq("AAPL"), any(), any())).thenThrow(new IllegalStateException("일봉 없음"));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any()))
+                .thenThrow(new IllegalStateException("일봉 없음"));
         givenBars("MSFT");
 
         service.run(LocalDate.of(2026, 11, 10), DAY);
@@ -245,8 +249,8 @@ class UsaHistoryBackfillServiceTest {
         service.run(LocalDate.of(2026, 11, 10), DAY, List.of("SN"));
 
         assertThat(service.status().done()).isEqualTo(1);
-        verify(client, never()).fetchDailyBars(eq("AAPL"), any(), any());
-        verify(client, never()).fetchDailyBars(eq("^GSPC"), any(), any());
+        verify(client, never()).fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any());
+        verify(client, never()).fetchDailyBars(eq(Instrument.index(Country.US)), any(), any());
         verify(indexes, never()).saveAll(any());
         verify(quotes, times(1)).saveAll(any());
     }
@@ -257,7 +261,7 @@ class UsaHistoryBackfillServiceTest {
 
         assertThatThrownBy(() -> service.startSymbol(LocalDate.of(2026, 11, 10), DAY, "AES"))
                 .isInstanceOf(BadRequestException.class);
-        verify(client, never()).fetchIndexSession("^GSPC");
+        verify(client, never()).fetchIndexSession(Instrument.index(Country.US));
     }
 
     @Test
@@ -267,7 +271,7 @@ class UsaHistoryBackfillServiceTest {
             symbols[index] = "S" + index;
         }
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), symbols);
-        when(client.fetchDailyBars(anyString(), any(), any())).thenThrow(new IllegalStateException("막힘"));
+        when(client.fetchDailyBars(any(Instrument.class), any(), any())).thenThrow(new IllegalStateException("막힘"));
 
         service.run(LocalDate.of(2026, 11, 10), DAY);
 
@@ -276,9 +280,9 @@ class UsaHistoryBackfillServiceTest {
     }
 
     private void givenBars(String symbol) {
-        when(client.fetchDailyBars(eq(symbol), any(), any()))
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, symbol)), any(), any()))
                 .thenReturn(List.of(bar("2026-11-09", "100"), bar("2026-11-10", "101"), bar("2026-11-11", "102")));
-        when(client.fetchMarketValueOf(eq(symbol), any(), any()))
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, symbol)), any(), any()))
                 .thenReturn(new MarketValue(LocalDate.of(2026, 11, 11), new BigDecimal("1020")));
     }
 
@@ -290,7 +294,13 @@ class UsaHistoryBackfillServiceTest {
         UsaConstituents constituents =
                 new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
         return new UsaHistoryBackfillService(
-                client, quotes, indexes, dailies, progress, constituents, Clock.fixed(now, ZoneOffset.UTC)) {
+                QuoteSources.of(client),
+                quotes,
+                indexes,
+                dailies,
+                progress,
+                constituents,
+                Clock.fixed(now, ZoneOffset.UTC)) {
             @Override
             void pause(Duration duration) {}
         };

@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient.IndexSession;
+import kr.co.marketry.domain.stock.client.QuoteSource.IndexSession;
 
 /** 야후가 알려 주는 정규장 종료 시각으로 최신 일봉 날짜의 마감 시각을 구한다. */
 public final class UsaMarketSession {

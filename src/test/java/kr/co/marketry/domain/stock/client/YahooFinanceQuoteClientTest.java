@@ -3,14 +3,21 @@ package kr.co.marketry.domain.stock.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.stock.dto.YahooChartResponse;
 import kr.co.marketry.domain.stock.dto.YahooDailyResponse;
 import kr.co.marketry.domain.stock.dto.YahooSessionResponse;
 import kr.co.marketry.domain.stock.dto.YahooSparkResponse;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 
 class YahooFinanceQuoteClientTest {
 
@@ -313,5 +320,61 @@ class YahooFinanceQuoteClientTest {
                         Instant.parse("2026-11-27T06:30:00Z"),
                         Instant.parse("2026-11-27T06:30:00Z")),
                 List.of(points));
+    }
+
+    @Test
+    void 우리_표기를_예전과_같은_야후_심볼로_바꾼다() {
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.stock(Country.JP, "7203")))
+                .isEqualTo("7203.T");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.index(Country.JP)))
+                .isEqualTo("^N225");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.stock(Country.US, "BRK-B")))
+                .isEqualTo("BRK-B");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.index(Country.US)))
+                .isEqualTo("^GSPC");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.US)))
+                .isEqualTo("KRW=X");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.JP)))
+                .isEqualTo("JPYKRW=X");
+    }
+
+    @Test
+    void 묶음_결과의_야후_심볼을_우리_코드로_되돌리고_요청하지_않은_심볼은_버린다() {
+        List<YahooFinanceQuoteClient.ExtendedQuote> quotes = List.of(
+                new YahooFinanceQuoteClient.ExtendedQuote("2914.T", BigDecimal.ONE, null, List.of()),
+                new YahooFinanceQuoteClient.ExtendedQuote("^GSPC", BigDecimal.ONE, null, List.of()),
+                new YahooFinanceQuoteClient.ExtendedQuote("9999.T", BigDecimal.ONE, null, List.of()));
+
+        List<YahooFinanceQuoteClient.ExtendedQuote> converted =
+                YahooFinanceQuoteClient.toOurCodes(quotes, Map.of("2914.T", "2914", "^GSPC", "SPX"));
+
+        assertThat(converted)
+                .extracting(YahooFinanceQuoteClient.ExtendedQuote::symbol)
+                .containsExactly("2914", "SPX");
+    }
+
+    @Test
+    void HTTP_오류는_출처와_상관없는_예외로_바꾸고_429면_호출_제한으로_표시한다() {
+        assertThatThrownBy(() -> YahooFinanceQuoteClient.call(() -> {
+                    throw HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "", null, null, null);
+                }))
+                .isInstanceOfSatisfying(QuoteFetchException.class, failure -> {
+                    assertThat(failure.rateLimited()).isTrue();
+                    assertThat(failure.status()).startsWith("429");
+                    assertThat(QuoteFetchException.reasonOf(failure)).isEqualTo("TooManyRequests");
+                });
+        assertThatThrownBy(() -> YahooFinanceQuoteClient.call(() -> {
+                    throw HttpServerErrorException.create(HttpStatus.BAD_GATEWAY, "", null, null, null);
+                }))
+                .isInstanceOfSatisfying(QuoteFetchException.class, failure -> assertThat(failure.rateLimited())
+                        .isFalse());
+    }
+
+    @Test
+    void 응답_내용이_비정상인_예외는_바꾸지_않는다() {
+        assertThatThrownBy(() -> YahooFinanceQuoteClient.call(() -> {
+                    throw new IllegalStateException("야후 응답에 시세가 없습니다");
+                }))
+                .isExactlyInstanceOf(IllegalStateException.class);
     }
 }

@@ -8,28 +8,37 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.stock.dto.YahooChartResponse;
 import kr.co.marketry.domain.stock.dto.YahooDailyResponse;
 import kr.co.marketry.domain.stock.dto.YahooSessionResponse;
 import kr.co.marketry.domain.stock.dto.YahooSparkResponse;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
- * 야후 파이낸스 차트 주소에서 도쿄 거래소 종목의 시세를 받는다.
+ * 야후 파이낸스에서 일본·미국 시세와 환율을 받는 연결 코드. 우리 표기({@link Instrument})와 야후 표기(도쿄 종목 접미사 .T, 지수 ^N225·^GSPC,
+ * 환율 KRW=X·JPYKRW=X)를 서로 바꾸는 일은 이 클래스 안에서만 한다.
  *
  * <p>공식 데이터 제공 API가 아니라서 주소나 응답 모양이 바뀌거나 막힐 수 있다. 응답이 비정상이면 예외를 던져 호출부가
  * 기존 시세를 유지하게 한다.
  */
 @Component
 @RequiredArgsConstructor
-public class YahooFinanceQuoteClient {
+public class YahooFinanceQuoteClient implements QuoteSource {
+
+    public static final String SOURCE_NAME = "yahoo";
 
     private static final String CHART_URL =
             "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=1d";
@@ -50,30 +59,87 @@ public class YahooFinanceQuoteClient {
 
     private final RestClient restClient;
 
-    /** 도쿄 종목 하나의 시세와 오늘 일봉(시가 포함). 묶음 응답에 없는 시가를 종목마다 하루 한 번 받을 때 쓴다. */
-    public Quote fetchTokyoQuote(String stockCode) {
-        YahooChartResponse response = restClient
+    @Override
+    public String sourceName() {
+        return SOURCE_NAME;
+    }
+
+    @Override
+    public int maxBatchSize() {
+        return SPARK_MAX_SYMBOLS;
+    }
+
+    /** 우리 표기를 야후 심볼로 바꾼다. */
+    static String symbolOf(Instrument instrument) {
+        return switch (instrument.kind()) {
+            case STOCK ->
+                switch (instrument.country()) {
+                    case JP -> instrument.code() + TOKYO_SUFFIX;
+                    case US -> instrument.code();
+                    default -> throw unsupported(instrument);
+                };
+            case INDEX ->
+                switch (instrument.country()) {
+                    case JP -> "^N225";
+                    case US -> "^GSPC";
+                    default -> throw unsupported(instrument);
+                };
+            case EXCHANGE_RATE ->
+                switch (instrument.country()) {
+                    case US -> "KRW=X";
+                    case JP -> "JPYKRW=X";
+                    default -> throw unsupported(instrument);
+                };
+        };
+    }
+
+    private static IllegalArgumentException unsupported(Instrument instrument) {
+        return new IllegalArgumentException("야후에서 받지 않는 대상입니다: " + instrument);
+    }
+
+    // 오류 문구에 쓰는 이름. 도쿄 종목은 예전처럼 접미사 없는 종목 코드, 나머지는 야후 심볼이다.
+    private static String labelOf(Instrument instrument) {
+        return instrument.kind() == Instrument.Kind.STOCK && instrument.country() == Country.JP
+                ? instrument.code()
+                : symbolOf(instrument);
+    }
+
+    /** HTTP 오류를 출처와 상관없는 예외로 바꾼다. 응답 내용이 비정상인 경우의 예외는 그대로 둔다. */
+    static <T> T call(Supplier<T> request) {
+        try {
+            return request.get();
+        } catch (RestClientResponseException failure) {
+            throw new QuoteFetchException(
+                    failure.getStatusCode().toString(),
+                    failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS),
+                    failure);
+        }
+    }
+
+    /** 하나의 시세와 오늘 일봉(시가 포함). 일본은 묶음 응답에 없는 시가를 종목마다 하루 한 번 받을 때 쓴다. */
+    @Override
+    public Quote fetchQuote(Instrument instrument) {
+        YahooChartResponse response = call(() -> restClient
                 .get()
-                .uri(CHART_URL, stockCode + TOKYO_SUFFIX)
+                .uri(CHART_URL, symbolOf(instrument))
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
-                .body(YahooChartResponse.class);
-        return toQuote(stockCode, response);
+                .body(YahooChartResponse.class));
+        return toQuote(labelOf(instrument), response);
     }
 
     /**
-     * 도쿄 거래소 종목 여러 개(최대 {@link #SPARK_MAX_SYMBOLS}개)의 시세를 한 번에 받는다(2026-11-27). 응답에 없거나 값이 비정상인 종목은 결과에서 빠진다.
-     * 오늘 일봉은 고가·저가·거래량만 있고 시가는 이 요청에 없어 비어 있다. 시가는 수집기가 종목마다 하루 한 번 {@link #fetchTokyoQuote}로 받는다.
+     * 여러 종목(최대 {@link #SPARK_MAX_SYMBOLS}개)의 지금 시세를 한 번에 받는다(2026-11-27, 일본). 응답에 없거나 값이 비정상인 종목은 결과에서 빠진다.
+     * 오늘 일봉은 고가·저가·거래량만 있고 시가는 이 요청에 없어 비어 있다. 시가는 수집기가 종목마다 하루 한 번 {@link #fetchQuote}로 받는다.
      */
-    public Map<String, Quote> fetchTokyoQuotes(List<String> stockCodes) {
-        List<String> symbols =
-                stockCodes.stream().map(code -> code + TOKYO_SUFFIX).toList();
+    @Override
+    public Map<String, Quote> fetchLatestQuotes(List<Instrument> instruments) {
         Instant now = Instant.now();
         Map<String, Quote> quotes = new HashMap<>();
-        for (ExtendedQuote extended : fetchExtendedQuotes(symbols)) {
+        for (ExtendedQuote extended : fetchIntradayQuotes(instruments)) {
             Quote quote = toTokyoQuote(extended, now);
             if (quote != null) {
-                quotes.put(extended.symbol().substring(0, extended.symbol().length() - TOKYO_SUFFIX.length()), quote);
+                quotes.put(extended.symbol(), quote);
             }
         }
         return quotes;
@@ -93,25 +159,16 @@ public class YahooFinanceQuoteClient {
                 last.price(), extended.previousClose(), slotEnd.isAfter(now) ? now : slotEnd, extended.today());
     }
 
-    /** 접미사 없는 심볼(미국 종목)의 시세. 종목 코드 그대로 야후에 요청한다. */
-    public Quote fetchQuote(String symbol) {
-        YahooChartResponse response = restClient
-                .get()
-                .uri(CHART_URL, symbol)
-                .header(HttpHeaders.USER_AGENT, USER_AGENT)
-                .retrieve()
-                .body(YahooChartResponse.class);
-        return toQuote(symbol, response);
-    }
-
     /** 지수의 가장 최근 일봉 날짜와 그날 정규장 종료 시각. 장중이면 오늘 봉이 최신으로 온다. */
-    public IndexSession fetchIndexSession(String symbol) {
-        YahooSessionResponse response = restClient
+    @Override
+    public IndexSession fetchIndexSession(Instrument instrument) {
+        String symbol = symbolOf(instrument);
+        YahooSessionResponse response = call(() -> restClient
                 .get()
                 .uri(SESSION_URL, symbol)
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
-                .body(YahooSessionResponse.class);
+                .body(YahooSessionResponse.class));
         return toIndexSession(symbol, response);
     }
 
@@ -190,14 +247,31 @@ public class YahooFinanceQuoteClient {
      * 여러 종목(최대 {@link #SPARK_MAX_SYMBOLS}개)의 오늘 5분 가격과 전일 종가, 그날 세션 시각을 한 번에 받는다. 장 밖(프리·애프터) 가격도 온다.
      * 응답에 없거나 값이 비정상인 종목은 결과에서 빠진다.
      */
-    public List<ExtendedQuote> fetchExtendedQuotes(List<String> symbols) {
-        YahooSparkResponse response = restClient
+    @Override
+    public List<ExtendedQuote> fetchIntradayQuotes(List<Instrument> instruments) {
+        Map<String, String> codeBySymbol = new LinkedHashMap<>();
+        for (Instrument instrument : instruments) {
+            codeBySymbol.put(symbolOf(instrument), instrument.code());
+        }
+        YahooSparkResponse response = call(() -> restClient
                 .get()
-                .uri(SPARK_URL, String.join(",", symbols))
+                .uri(SPARK_URL, String.join(",", codeBySymbol.keySet()))
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
-                .body(YahooSparkResponse.class);
-        return toExtendedQuotes(response);
+                .body(YahooSparkResponse.class));
+        return toOurCodes(toExtendedQuotes(response), codeBySymbol);
+    }
+
+    /** 야후 심볼을 요청한 우리 코드로 되돌린다. 요청하지 않은 심볼은 버린다. */
+    static List<ExtendedQuote> toOurCodes(List<ExtendedQuote> quotes, Map<String, String> codeBySymbol) {
+        List<ExtendedQuote> converted = new ArrayList<>(quotes.size());
+        for (ExtendedQuote quote : quotes) {
+            String code = codeBySymbol.get(quote.symbol());
+            if (code != null) {
+                converted.add(quote.withSymbol(code));
+            }
+        }
+        return converted;
     }
 
     static List<ExtendedQuote> toExtendedQuotes(YahooSparkResponse response) {
@@ -280,8 +354,10 @@ public class YahooFinanceQuoteClient {
     }
 
     /** 그 기간의 일봉. 값이 빈 날은 뺀다. 가격은 야후가 분할을 반영해 준 값이다. */
-    public List<DailyBar> fetchDailyBars(String symbol, LocalDate from, LocalDate to) {
-        YahooDailyResponse response = restClient
+    @Override
+    public List<DailyBar> fetchDailyBars(Instrument instrument, LocalDate from, LocalDate to) {
+        String symbol = symbolOf(instrument);
+        YahooDailyResponse response = call(() -> restClient
                 .get()
                 .uri(
                         DAILY_URL,
@@ -290,7 +366,7 @@ public class YahooFinanceQuoteClient {
                         to.plusDays(1).atStartOfDay(Zone.KST.zoneId()).toEpochSecond())
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
-                .body(YahooDailyResponse.class);
+                .body(YahooDailyResponse.class));
         return toDailyBars(symbol, response);
     }
 
@@ -353,17 +429,10 @@ public class YahooFinanceQuoteClient {
     }
 
     /** 야후의 가장 최근 시가총액과 그 날짜. 차트 주소에 없어 재무 시계열 주소에서 받는다. */
-    public MarketValue fetchLatestMarketValue(String stockCode, LocalDate from, LocalDate to) {
-        return fetchMarketValue(stockCode + TOKYO_SUFFIX, stockCode, from, to);
-    }
-
-    /** 접미사 없는 심볼(미국 종목)의 가장 최근 시가총액과 그 날짜. */
-    public MarketValue fetchMarketValueOf(String symbol, LocalDate from, LocalDate to) {
-        return fetchMarketValue(symbol, symbol, from, to);
-    }
-
-    private MarketValue fetchMarketValue(String symbol, String stockCode, LocalDate from, LocalDate to) {
-        Map<String, Object> body = restClient
+    @Override
+    public MarketValue fetchMarketValue(Instrument instrument, LocalDate from, LocalDate to) {
+        String symbol = symbolOf(instrument);
+        Map<String, Object> body = call(() -> restClient
                 .get()
                 .uri(
                         MARKET_VALUE_URL,
@@ -372,8 +441,8 @@ public class YahooFinanceQuoteClient {
                         to.plusDays(1).atStartOfDay(Zone.KST.zoneId()).toEpochSecond())
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-        return toMarketValue(stockCode, body);
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+        return toMarketValue(labelOf(instrument), body);
     }
 
     @SuppressWarnings("unchecked")
@@ -407,35 +476,4 @@ public class YahooFinanceQuoteClient {
     private static Double valueOrClose(Double value, Double close) {
         return value == null || value <= 0 ? close : value;
     }
-
-    /** today는 응답에 든 그날 일봉(시가·고가·저가·거래량). 없거나 값이 비면 null이다. */
-    public record Quote(BigDecimal currentPrice, BigDecimal previousClose, Instant marketTime, TodayBar today) {
-        public Quote(BigDecimal currentPrice, BigDecimal previousClose, Instant marketTime) {
-            this(currentPrice, previousClose, marketTime, null);
-        }
-    }
-
-    /** 오늘 일봉. 묶음 응답에서 온 것은 시가가 없다(open이 null). */
-    public record TodayBar(BigDecimal open, BigDecimal high, BigDecimal low, long volume) {}
-
-    public record DailyBar(
-            LocalDate date, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close, long volume) {}
-
-    public record MarketValue(LocalDate date, BigDecimal value) {}
-
-    public record IndexSession(LocalDate latestBarDate, Instant regularEnd) {}
-
-    /** 한 종목의 오늘 5분 가격(장 밖 포함, 시각 순)과 전일 종가, 세션 시각. */
-    public record ExtendedQuote(
-            String symbol, BigDecimal previousClose, SessionTimes sessions, List<PricePoint> prices, TodayBar today) {
-        public ExtendedQuote(String symbol, BigDecimal previousClose, SessionTimes sessions, List<PricePoint> prices) {
-            this(symbol, previousClose, sessions, prices, null);
-        }
-    }
-
-    /** 그날 프리마켓 시작, 정규장 시작·종료, 애프터마켓 종료 시각. */
-    public record SessionTimes(Instant preStart, Instant regularStart, Instant regularEnd, Instant postEnd) {}
-
-    /** 5분 칸의 시작 시각과 그 칸의 마지막 가격. */
-    public record PricePoint(Instant time, BigDecimal price) {}
 }

@@ -12,22 +12,24 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.util.KstClock;
-import kr.co.marketry.domain.stock.client.YahooFinanceQuoteClient;
+import kr.co.marketry.domain.stock.client.Instrument;
+import kr.co.marketry.domain.stock.client.QuoteSource;
+import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuote;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuoteId;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 일본 시세를 야후에서 받아 저장한다. 마지막 시세에 있는 종목을 그대로 받아 같은 종목 구성을 유지한다.
@@ -40,7 +42,6 @@ import org.springframework.web.client.RestClientResponseException;
 public class JapanQuoteCollector {
     static final String MARKET = "JAPAN";
     static final String INDEX_MARKET = "NIKKEI225";
-    private static final String INDEX_SYMBOL = "^N225";
     static final double MIN_SUCCESS_RATIO = 0.9;
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 225종목은 그 뒤 5회차(약 25분) 안에 다 받는다.
@@ -52,7 +53,7 @@ public class JapanQuoteCollector {
     private static final int PRICE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
-    private final YahooFinanceQuoteClient client;
+    private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
     private final OverseasIndexQuoteRepository indexQuotes;
     private final OverseasStockDailyRepository dailies;
@@ -60,20 +61,20 @@ public class JapanQuoteCollector {
 
     @Autowired
     public JapanQuoteCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             OverseasStockDailyRepository dailies) {
-        this(client, repository, indexQuotes, dailies, JapanQuoteCollector::sleep);
+        this(sources, repository, indexQuotes, dailies, JapanQuoteCollector::sleep);
     }
 
     JapanQuoteCollector(
-            YahooFinanceQuoteClient client,
+            QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             OverseasStockDailyRepository dailies,
             Consumer<Duration> sleeper) {
-        this.client = client;
+        this.client = sources.of(Country.JP);
         this.repository = repository;
         this.indexQuotes = indexQuotes;
         this.dailies = dailies;
@@ -150,7 +151,7 @@ public class JapanQuoteCollector {
     /** 실패하면 사유를 돌려주고, 저장에 성공하면 null을 돌려준다. */
     private String saveIndexQuote(LocalDateTime snapshotTime) {
         try {
-            YahooFinanceQuoteClient.Quote quote = client.fetchQuote(INDEX_SYMBOL);
+            QuoteSource.Quote quote = client.fetchQuote(Instrument.index(Country.JP));
             if (quote == null) {
                 log.warn("[일본지수] 지수 값을 받지 못했습니다: {}", snapshotTime);
                 return "지수 값을 받지 못함";
@@ -165,7 +166,7 @@ public class JapanQuoteCollector {
             return null;
         } catch (RuntimeException failure) {
             log.warn("[일본지수] 지수 저장 실패: {} {}", snapshotTime, failure.getMessage());
-            return "지수 저장 실패: " + failure.getClass().getSimpleName();
+            return "지수 저장 실패: " + QuoteFetchException.reasonOf(failure);
         }
     }
 
@@ -174,20 +175,21 @@ public class JapanQuoteCollector {
     private List<Fetched> fetchAll(List<OverseasStockQuote> lastQuotes) {
         List<Fetched> fetched = new ArrayList<>(lastQuotes.size());
         boolean limited = false;
-        for (int start = 0; start < lastQuotes.size(); start += YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS) {
-            List<OverseasStockQuote> batch = lastQuotes.subList(
-                    start, Math.min(lastQuotes.size(), start + YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS));
-            Map<String, YahooFinanceQuoteClient.Quote> quotes = Map.of();
+        for (int start = 0; start < lastQuotes.size(); start += client.maxBatchSize()) {
+            List<OverseasStockQuote> batch =
+                    lastQuotes.subList(start, Math.min(lastQuotes.size(), start + client.maxBatchSize()));
+            Map<String, QuoteSource.Quote> quotes = Map.of();
             if (limited == false) {
                 try {
-                    quotes = client.fetchTokyoQuotes(batch.stream()
-                            .map(last -> last.getId().getStockCode())
+                    quotes = client.fetchLatestQuotes(batch.stream()
+                            .map(last ->
+                                    Instrument.stock(Country.JP, last.getId().getStockCode()))
                             .toList());
-                } catch (RestClientResponseException failure) {
-                    limited = failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
+                } catch (QuoteFetchException failure) {
+                    limited = failure.rateLimited();
                     log.warn(
                             "[일본시세] 묶음 조회 실패: status={} | context : {}",
-                            failure.getStatusCode(),
+                            failure.status(),
                             batch.getFirst().getId().getStockCode());
                 } catch (RuntimeException failure) {
                     log.warn(
@@ -234,10 +236,10 @@ public class JapanQuoteCollector {
                 if (open == null && limited == false && openFetches < OPEN_FETCHES_PER_RUN) {
                     openFetches++;
                     try {
-                        open = todayOpenOf(client.fetchTokyoQuote(stockCode), collectionDate);
-                    } catch (RestClientResponseException failure) {
-                        limited = failure.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
-                        log.warn("[일본시세] 시가 조회 실패: status={} | context : {}", failure.getStatusCode(), stockCode);
+                        open = todayOpenOf(client.fetchQuote(Instrument.stock(Country.JP, stockCode)), collectionDate);
+                    } catch (QuoteFetchException failure) {
+                        limited = failure.rateLimited();
+                        log.warn("[일본시세] 시가 조회 실패: status={} | context : {}", failure.status(), stockCode);
                     } catch (RuntimeException failure) {
                         log.warn("[일본시세] 시가 조회 실패: {} | context : {}", failure.getMessage(), stockCode);
                     }
@@ -246,7 +248,7 @@ public class JapanQuoteCollector {
                 if (open == null) {
                     continue;
                 }
-                YahooFinanceQuoteClient.TodayBar today = item.quote().today();
+                QuoteSource.TodayBar today = item.quote().today();
                 candles.add(OverseasStockDaily.create(
                         MARKET,
                         stockCode,
@@ -268,7 +270,7 @@ public class JapanQuoteCollector {
      * 종목별 응답의 오늘 시가. 시세가 약 20분 늦게 와서 개장 직후에는 어제 일봉이 마지막 봉으로 올 수 있다. 체결 시각이 오늘이 아니면 쓰지 않고 다음
      * 회차에 다시 받는다. 시가는 한 번 저장하면 다시 받지 않으므로 어제 시가가 하루 종일 남지 않게 막는다.
      */
-    private static BigDecimal todayOpenOf(YahooFinanceQuoteClient.Quote quote, LocalDate collectionDate) {
+    private static BigDecimal todayOpenOf(QuoteSource.Quote quote, LocalDate collectionDate) {
         if (quote == null || quote.today() == null) {
             return null;
         }
@@ -378,7 +380,7 @@ public class JapanQuoteCollector {
         }
     }
 
-    private record Fetched(OverseasStockQuote last, YahooFinanceQuoteClient.Quote quote) {}
+    private record Fetched(OverseasStockQuote last, QuoteSource.Quote quote) {}
 
     /** 응답을 받은 종목이 기준보다 적어 저장을 건너뛴 이유 — 야후 요청이 막히거나 실패한 상태다. */
     static final String TOO_FEW_REASON = "받은 종목이 너무 적습니다";
