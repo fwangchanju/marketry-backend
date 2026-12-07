@@ -40,8 +40,8 @@ class TelegramImageLegacySettingServiceTest {
     void 렌더러_소유자_설정과_발행된_업종_제외_경로를_읽는다() {
         UserPreference owner = UserPreference.createEmpty(7L);
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
-        owner.overwrite("{\"heatmap.boxSizeMarketCapRatio\":45,\"heatmap.profile.marketry.sectorFilterEnabled\":false,"
-                + "\"heatmap.profile.marketry.excludedSectorKeys\":[\"" + stableKey + "\"]}");
+        owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.sectorFilterEnabled\":false,"
+                + "\"korea.marketry.excludedSectorKeys\":[\"" + stableKey + "\"],\"korea.mine.topPickCount\":3}");
         CustomSector parent = CustomSector.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(parent, "id", 10L);
         CustomSector child = CustomSector.createChild(8L, "지주", parent, stableKey);
@@ -54,9 +54,9 @@ class TelegramImageLegacySettingServiceTest {
         TelegramImageLegacySettingService.Response response = service.find();
 
         assertThat(response.preferences())
-                .containsEntry("heatmap.boxSizeMarketCapRatio", 45)
-                .containsEntry("heatmap.sectorFilterEnabled", false)
-                .containsEntry("heatmap.excludedSectorKeys", List.of(stableKey.toString()));
+                .containsEntry("korea.marketry.boxSizeMarketCapRatio", 45)
+                .containsEntry("korea.marketry.sectorFilterEnabled", false)
+                .doesNotContainKey("korea.mine.topPickCount");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융 > 지주"));
         assertThat(response.tiers()).extracting(CustomValueTierItem::label).containsExactly("대형주");
     }
@@ -65,7 +65,7 @@ class TelegramImageLegacySettingServiceTest {
     void 저장된_MARKETRY_기본값이_소유자_개인값보다_캡처에_우선한다() {
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
         UserPreference owner = UserPreference.createEmpty(7L);
-        owner.overwrite("{\"heatmap.boxSizeMarketCapRatio\":45,\"heatmap.profile.marketry.excludedSectorKeys\":[]}");
+        owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.excludedSectorKeys\":[]}");
         DefaultPreference defaults = DefaultPreference.create();
         defaults.update("{\"marketry\":{\"boxSizeMarketCapRatio\":80,\"excludedSectorKeys\":[\"" + stableKey + "\"]}}");
         CustomSector sector = CustomSector.createParent(8L, ClassificationMarket.KOREA, "금융");
@@ -78,8 +78,8 @@ class TelegramImageLegacySettingServiceTest {
 
         TelegramImageLegacySettingService.Response response = service.findForCapture();
 
-        assertThat(response.preferences()).containsEntry("heatmap.boxSizeMarketCapRatio", 80);
-        assertThat(response.preferences()).doesNotContainKey("heatmap.stockLabelModeIndex");
+        assertThat(response.preferences()).containsEntry("boxSizeMarketCapRatio", 80);
+        assertThat(response.preferences()).doesNotContainKey("stockLabelModeIndex");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융"));
         verify(preferences, never()).findById(7L);
     }

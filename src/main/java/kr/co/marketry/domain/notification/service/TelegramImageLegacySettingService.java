@@ -27,36 +27,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class TelegramImageLegacySettingService {
-    private static final Set<String> IMAGE_KEYS = Set.of(
-            "heatmap.tierRangeMinIndex",
-            "heatmap.tierRangeMaxIndex",
-            "heatmap.tierRangeMinValue",
-            "heatmap.tierRangeMaxValue",
-            "heatmap.profile.marketry.tierRangeMinIndex",
-            "heatmap.profile.marketry.tierRangeMaxIndex",
-            "heatmap.profile.marketry.tierRangeMinValue",
-            "heatmap.profile.marketry.tierRangeMaxValue",
-            "heatmap.profile.marketry.sectorFilterEnabled",
-            "heatmap.profile.marketry.sectorLevelEnabled",
-            "heatmap.profile.marketry.selectedMaxDepth",
-            "heatmap.profile.marketry.activeDepthMetric",
-            "heatmap.profile.marketry.depthMetricEnabled",
-            "heatmap.profile.marketry.depthMetricMinIndex",
-            "heatmap.profile.marketry.depthMetricMaxIndex",
-            "heatmap.boxSizeMarketCapRatio",
-            "heatmap.profile.marketry.boxSizeMarketCapRatio",
-            "heatmap.stockLabelModeIndex",
-            "heatmap.profile.marketry.stockLabelModeIndex",
-            "heatmap.stockLabelEnabled",
-            "heatmap.profile.marketry.stockLabelEnabled",
-            "heatmap.decimalPlacesIndex",
-            "heatmap.profile.marketry.decimalPlacesIndex",
-            "heatmap.strongIndustryColor",
-            "heatmap.profile.marketry.strongIndustryColor",
-            "heatmap.profile.marketry.topPickDepth",
-            "heatmap.profile.marketry.topPickCount",
-            "heatmap.profile.marketry.topPickEnabled",
-            "heatmap.profile.marketry.excludedSectorKeys");
+    /** 한국 MARKETRY 저장 이름의 앞머리(화면의 저장 이름 규칙 시장.모드.항목, 2026-12-07). */
+    private static final String MARKETRY_PREFIX = "korea.marketry.";
+
+    /** 텔레그램 이미지에 쓰는 항목 이름. 관리 기본값과 같은 항목 이름이다. */
+    private static final Set<String> IMAGE_ITEMS = Set.of(
+            "tierRangeMinIndex",
+            "tierRangeMaxIndex",
+            "tierRangeMinValue",
+            "tierRangeMaxValue",
+            "sectorFilterEnabled",
+            "sectorLevelEnabled",
+            "selectedMaxDepth",
+            "activeDepthMetric",
+            "depthMetricEnabled",
+            "depthMetricMinIndex",
+            "depthMetricMaxIndex",
+            "boxSizeMarketCapRatio",
+            "stockLabelModeIndex",
+            "stockLabelEnabled",
+            "decimalPlacesIndex",
+            "strongIndustryColor",
+            "topPickDepth",
+            "topPickCount",
+            "topPickEnabled");
+
     private final UserPreferenceRepository preferences;
     private final DefaultPreferenceRepository defaultPreferences;
     private final CustomSectorRepository sectors;
@@ -103,7 +98,7 @@ public class TelegramImageLegacySettingService {
         all.forEach(sector -> byId.put(sector.getId(), sector));
         Object configuredKeys = useDefaults
                 ? marketryDefaults.get("excludedSectorKeys")
-                : stored.get("heatmap.profile.marketry.excludedSectorKeys");
+                : stored.get(MARKETRY_PREFIX + "excludedSectorKeys");
         Set<String> excludedKeys = configuredKeys instanceof List<?> list
                 ? list.stream()
                         .filter(String.class::isInstance)
@@ -126,21 +121,16 @@ public class TelegramImageLegacySettingService {
                 .toList();
         List<CustomValueTierItem> ownerTiers =
                 ownerId == null ? tiers.getDefaultValueTiers() : tiers.getValueTiers(ownerId);
+        // 기본값(렌더러)은 항목 이름으로, 소유자 저장값(관리 화면)은 저장 이름(korea.marketry.항목) 그대로 돌려준다.
         Map<String, Object> imagePreferences = new HashMap<>();
         if (useDefaults) {
             marketryDefaults.forEach((key, value) -> {
-                String profileKey = "heatmap.profile.marketry." + key;
-                if (!IMAGE_KEYS.contains(profileKey) || "excludedSectorKeys".equals(key)) return;
-                imagePreferences.put("heatmap." + key, value);
+                if (IMAGE_ITEMS.contains(key)) imagePreferences.put(key, value);
             });
         } else {
-            IMAGE_KEYS.forEach(key -> {
-                if (stored.containsKey(key))
-                    imagePreferences.put(
-                            key.startsWith("heatmap.profile.marketry.")
-                                    ? "heatmap." + key.substring("heatmap.profile.marketry.".length())
-                                    : key,
-                            stored.get(key));
+            IMAGE_ITEMS.forEach(item -> {
+                String key = MARKETRY_PREFIX + item;
+                if (stored.containsKey(key)) imagePreferences.put(key, stored.get(key));
             });
         }
         return new Response(imagePreferences, excluded, ownerTiers);
