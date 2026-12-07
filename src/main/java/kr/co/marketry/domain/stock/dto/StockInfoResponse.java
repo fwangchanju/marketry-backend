@@ -21,5 +21,7 @@ public record StockInfoResponse(
             @JsonProperty("listCount") String listCount,
             @JsonProperty("lastPrice") String lastPrice,
             // NXT 거래 가능 여부 — "Y"만 가능이다(문서에 다른 값의 뜻은 없다).
-            @JsonProperty("nxtEnable") String nxtEnable) {}
+            @JsonProperty("nxtEnable") String nxtEnable,
+            // 투자 유의 구분 — 문서에 값의 뜻이 없어 받은 값을 그대로 저장하고 운영 값으로 뜻을 확인한다.
+            @JsonProperty("orderWarning") String orderWarning) {}
 }
