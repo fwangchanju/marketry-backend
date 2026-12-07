@@ -58,10 +58,10 @@ class UsaIntradayCollectorTest {
     }
 
     @Test
-    void 프리마켓_마지막_가격을_뉴욕_시각_5분_단위로_전일_종가_대비_등락률과_함께_저장한다() {
+    void 칸_시각_직전에_끝난_5분_봉의_값을_그_칸_끝_시각으로_전일_종가_대비_등락률과_함께_저장한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
-        // 08:05 EST 칸(13:05Z) 가격 103.4, 08:10 칸(13:10Z) 105
-        givenQuotes(quote("AAPL", "100", point("2026-11-12T13:05:00Z", "103.4"), point("2026-11-12T13:10:00Z", "105")));
+        // 뉴욕 08:12에 받는다. 08:05~08:10 봉(13:05Z 시작)이 끝나 105, 08:10에 시작한 봉(13:10Z)은 아직 진행 중이라 쓰지 않는다.
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T13:05:00Z", "105"), point("2026-11-12T13:10:00Z", "106")));
 
         UsaIntradayCollector.Result result = collector(IN_PRE_MARKET, "AAPL").collect();
 
@@ -102,7 +102,7 @@ class UsaIntradayCollectorTest {
         UsaIntradayCollector.Result before =
                 collector(Instant.parse("2026-11-12T08:59:00Z"), "AAPL").collect();
         UsaIntradayCollector.Result after =
-                collector(Instant.parse("2026-11-13T01:01:00Z"), "AAPL").collect();
+                collector(Instant.parse("2026-11-13T01:06:00Z"), "AAPL").collect();
 
         assertThat(before.saved()).isFalse();
         assertThat(after.saved()).isFalse();
@@ -110,10 +110,42 @@ class UsaIntradayCollectorTest {
     }
 
     @Test
-    void 정규장과_애프터마켓에도_가장_최근_5분_가격을_저장한다() {
+    void 애프터마켓_마지막_20시_칸에_19시55분_봉의_값을_저장한다() {
+        givenLast(LocalDateTime.of(2026, 11, 12, 19, 55), row("AAPL", "107.00", "1070000"));
+        // 19:50 봉(00:50Z) 107, 19:55~20:00 봉(00:55Z) 108. 뉴욕 20:02(한국 10:02)에 받는다.
+        givenQuotes(quote("AAPL", "100", point("2026-11-13T00:50:00Z", "107"), point("2026-11-13T00:55:00Z", "108")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-13T01:02:00Z"), "AAPL").collect();
+
+        assertThat(result.saved()).isTrue();
+        assertThat(result.snapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 20, 0));
+        assertThat(savedRows().getFirst().getCurrentPrice()).isEqualByComparingTo("108.00");
+    }
+
+    @Test
+    void 칸을_끝내는_봉이_아직_오지_않았으면_저장하지_않는다() {
+        givenLast(LocalDateTime.of(2026, 11, 12, 8, 5), row("AAPL", "105.00", "1050000"));
+        // 뉴욕 08:12인데 야후가 08:05 봉(13:05Z)까지 주지 않았다. 다음 회차가 빈 칸으로 채운다.
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T13:00:00Z", "104")));
+
+        UsaIntradayCollector.Result result = collector(IN_PRE_MARKET, "AAPL").collect();
+
+        assertThat(result.saved()).isFalse();
+        assertThat(result.reason()).isEqualTo("새 시세가 없습니다");
+        verify(repository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void 정규장과_애프터마켓에도_칸_시각_직전_봉의_값을_저장한다() {
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
-        // 정규장 10:30 EST 칸(15:30Z) 가격 110, 애프터마켓 16:05 칸(21:05Z) 가격 108
-        givenQuotes(quote("AAPL", "100", point("2026-11-12T15:30:00Z", "110"), point("2026-11-12T21:05:00Z", "108")));
+        // 정규장 10:30 봉(15:30Z) 110, 16:00~16:05 봉(21:00Z) 108, 16:05에 시작한 봉(21:05Z)은 진행 중 107
+        givenQuotes(quote(
+                "AAPL",
+                "100",
+                point("2026-11-12T15:30:00Z", "110"),
+                point("2026-11-12T21:00:00Z", "108"),
+                point("2026-11-12T21:05:00Z", "107")));
 
         UsaIntradayCollector.Result afterHours =
                 collector(Instant.parse("2026-11-12T21:08:00Z"), "AAPL").collect();
@@ -159,7 +191,7 @@ class UsaIntradayCollectorTest {
         when(repository.findFirstByIdMarketOrderByIdSnapshotTimeDesc("USA")).thenReturn(Optional.of(close));
         when(repository.findAllByIdMarketAndIdSnapshotTime("USA", LocalDateTime.of(2026, 11, 12, 15, 0)))
                 .thenReturn(List.of(fifteenHundred));
-        givenQuotes(quote("AAPL", "100", point("2026-11-12T20:05:00Z", "111")));
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T20:00:00Z", "111"), point("2026-11-12T20:05:00Z", "112")));
 
         UsaIntradayCollector.Result result =
                 collector(Instant.parse("2026-11-12T20:08:00Z"), "AAPL").collect();
@@ -246,6 +278,8 @@ class UsaIntradayCollectorTest {
         when(client.fetchQuote("^GSPC"))
                 .thenReturn(new YahooFinanceQuoteClient.Quote(
                         new BigDecimal("5100.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
+        // 오늘 정규장 거래 전이라 지수의 5분 값이 없으면 지금 값을 쓴다.
+        when(client.fetchExtendedQuotes(List.of("^GSPC"))).thenReturn(List.of(quote("^GSPC", "5000")));
 
         collector(IN_PRE_MARKET, "AAPL").collect();
 
@@ -254,6 +288,29 @@ class UsaIntradayCollectorTest {
         assertThat(captor.getValue().getId().getMarket()).isEqualTo("SP500");
         assertThat(captor.getValue().getId().getSnapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 8, 10));
         assertThat(captor.getValue().getChangeRate()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void 지수도_칸_시각_직전에_끝난_5분_봉의_값을_저장한다() {
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T15:30:00Z", "105"), point("2026-11-12T15:35:00Z", "106")));
+        when(client.fetchQuote("^GSPC"))
+                .thenReturn(new YahooFinanceQuoteClient.Quote(
+                        new BigDecimal("5160.00"), new BigDecimal("5000.00"), IN_PRE_MARKET));
+        when(client.fetchExtendedQuotes(List.of("^GSPC")))
+                .thenReturn(List.of(quote(
+                        "^GSPC",
+                        "5000",
+                        point("2026-11-12T15:30:00Z", "5150"),
+                        point("2026-11-12T15:35:00Z", "5160"))));
+
+        collector(Instant.parse("2026-11-12T15:37:00Z"), "AAPL").collect();
+
+        ArgumentCaptor<OverseasIndexQuote> captor = ArgumentCaptor.forClass(OverseasIndexQuote.class);
+        verify(indexQuotes).save(captor.capture());
+        assertThat(captor.getValue().getId().getSnapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 10, 35));
+        assertThat(captor.getValue().getCurrentValue()).isEqualByComparingTo("5150.00");
+        assertThat(captor.getValue().getChangeRate()).isEqualByComparingTo("3.00");
     }
 
     @Test
@@ -270,7 +327,7 @@ class UsaIntradayCollectorTest {
     void 프리마켓_등락률은_야후의_전일_종가가_아니라_저장된_어제_종가를_기준으로_한다() {
         // 11/11 16:00 종가 줄 100. 프리마켓 동안 야후는 전일 종가를 그저께 값(95)으로 준다(2026-12-03 NVDA 확인).
         givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
-        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:10:00Z", "105")));
+        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:05:00Z", "105")));
 
         collector(IN_PRE_MARKET, "AAPL").collect();
 
@@ -283,7 +340,7 @@ class UsaIntradayCollectorTest {
     void 저장된_어제_종가가_없으면_야후의_전일_종가를_쓴다() {
         // 직전 시세는 오늘 08:05 줄뿐이고 앞선 16:00 종가 줄은 없다.
         givenLast(LocalDateTime.of(2026, 11, 12, 8, 5), row("AAPL", "100.00", "1000000"));
-        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:10:00Z", "105")));
+        givenQuotes(quote("AAPL", "95", point("2026-11-12T13:05:00Z", "105")));
 
         collector(IN_PRE_MARKET, "AAPL").collect();
 
@@ -306,8 +363,8 @@ class UsaIntradayCollectorTest {
                         eq("USA"), eq("NEW"), any()))
                 .thenReturn(Optional.of(newClose));
         givenQuotes(
-                quote("AAPL", "100", point("2026-11-12T13:10:00Z", "105")),
-                quote("NEW", "50", point("2026-11-12T13:10:00Z", "55")));
+                quote("AAPL", "100", point("2026-11-12T13:05:00Z", "105")),
+                quote("NEW", "50", point("2026-11-12T13:05:00Z", "55")));
 
         UsaIntradayCollector.Result result =
                 collector(IN_PRE_MARKET, "AAPL", "NEW").collect();
@@ -340,8 +397,8 @@ class UsaIntradayCollectorTest {
                 .extracting(row -> row.getId().getSnapshotTime().toLocalTime().toString(), row -> row.getCurrentPrice()
                         .toPlainString())
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("08:10", "102.00"),
-                        org.assertj.core.groups.Tuple.tuple("08:15", "103.00"));
+                        org.assertj.core.groups.Tuple.tuple("08:10", "101.00"),
+                        org.assertj.core.groups.Tuple.tuple("08:15", "102.00"));
     }
 
     @Test

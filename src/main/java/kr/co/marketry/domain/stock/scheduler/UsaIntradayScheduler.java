@@ -11,8 +11,8 @@ import org.springframework.scheduling.annotation.Schedules;
 import org.springframework.stereotype.Component;
 
 /**
- * 미국 장중 시세 수집(프리마켓·정규장·애프터마켓): 월 17:02부터 토 09:57까지(한국 시각) 5분 간격. 프리마켓은 한국 시각으로 겨울 18:00, 서머타임 17:00에
- * 시작하고 애프터마켓은 겨울 10:00, 서머타임 09:00에 끝나서 넉넉히 부르고, 실제로 장 시간인지는 야후가 알려 주는 그날 세션 시각으로 수집기가
+ * 미국 장중 시세 수집(프리마켓·정규장·애프터마켓): 월 17:02부터 토 10:57까지(한국 시각) 5분 간격. 프리마켓은 한국 시각으로 겨울 18:00, 서머타임 17:00에
+ * 시작하고 애프터마켓은 겨울 10:00, 서머타임 09:00에 끝나서(마지막 20:00 칸은 그 2분 뒤 저장) 넉넉히 부르고, 실제로 장 시간인지는 야후가 알려 주는 그날 세션 시각으로 수집기가
  * 판단한다. 종가 수집(UsaQuoteScheduler)과 묶지 않는다. 야후 5분 칸이 채워지도록 정각보다 2분 늦게 부른다.
  */
 @Slf4j
@@ -38,7 +38,8 @@ public class UsaIntradayScheduler {
 
     @Schedules({
         @Scheduled(cron = "${usa-intraday.evening-cron:0 2/5 17-23 * * MON-FRI}", zone = "Asia/Seoul"),
-        @Scheduled(cron = "${usa-intraday.morning-cron:0 2/5 0-9 * * TUE-SAT}", zone = "Asia/Seoul")
+        // 10시대까지 도는 것은 겨울(뉴욕 20:00 = 한국 10:00) 애프터마켓 마지막 20:00 칸을 10:02에 저장하기 위해서다(2026-12-07).
+        @Scheduled(cron = "${usa-intraday.morning-cron:0 2/5 0-10 * * TUE-SAT}", zone = "Asia/Seoul")
     })
     public synchronized void collect() {
         if (collectEnabled == false) {
