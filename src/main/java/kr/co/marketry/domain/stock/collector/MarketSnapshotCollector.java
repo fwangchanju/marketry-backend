@@ -1,31 +1,20 @@
 package kr.co.marketry.domain.stock.collector;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.enums.Zone;
-import kr.co.marketry.common.exception.BadRequestException;
-import kr.co.marketry.common.exception.ErrorCode;
-import kr.co.marketry.common.util.StockCode;
-import kr.co.marketry.common.util.Strings;
-import kr.co.marketry.domain.stock.client.KiwoomApiClient;
-import kr.co.marketry.domain.stock.dto.SectorCurrentPriceRequest;
-import kr.co.marketry.domain.stock.dto.SectorCurrentPriceResponse;
-import kr.co.marketry.domain.stock.dto.SectorPriceListRequest;
-import kr.co.marketry.domain.stock.dto.SectorPriceListResponse;
+import kr.co.marketry.domain.stock.client.KoreaQuoteSource;
+import kr.co.marketry.domain.stock.client.KoreaQuoteSources;
 import kr.co.marketry.domain.stock.entity.MarketOverviewSnapshot;
 import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 import kr.co.marketry.domain.stock.entity.StockInfo;
-import kr.co.marketry.domain.stock.enums.ExchangeType;
-import kr.co.marketry.domain.stock.enums.StexType;
 import kr.co.marketry.domain.stock.enums.StockMarketCode;
 import kr.co.marketry.domain.stock.repository.MarketOverviewSnapshotRepository;
 import kr.co.marketry.domain.stock.repository.SectorPriceSnapshotRepository;
 import kr.co.marketry.domain.stock.service.SectorPriceCacheService;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
-import kr.co.marketry.domain.stock.util.KiwoomValueParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.retry.annotation.Backoff;
@@ -39,12 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class MarketSnapshotCollector {
 
     /**
-     * 시장 스냅샷 수집
-     * ka20001: 업종현재가요청 — 지수 요약
-     * ka20002: 업종별주가요청 — 종목별 시세
-     * ka10099: stockInfoCache — 저장 대상(코스피·코스닥 주권) 판정
+     * 시장 스냅샷 수집 — 지수 요약과 종목별 시세는 한국 시세 창구에서 받는다(출처는 설정값으로 고름).
+     * stockInfoCache — 저장 대상(코스피·코스닥 주권) 판정
      */
-    private final KiwoomApiClient kiwoomApiClient;
+    private final KoreaQuoteSources koreaQuoteSources;
 
     private final StockInfoCacheService stockInfoCacheService;
     private final MarketOverviewSnapshotRepository marketOverviewSnapshotRepository;
@@ -52,10 +39,10 @@ public class MarketSnapshotCollector {
     private final SectorPriceCacheService sectorPriceCacheService;
     private final TransactionTemplate transactionTemplate;
 
-    // 마켓별로 독립된 트랜잭션. 종목 가격(ka20002)이 실패하면 그대로 예외를 던져서(catch 안 함) 이후 마켓은 시도하지 않고,
+    // 마켓별로 독립된 트랜잭션. 종목 가격이 실패하면 그대로 예외를 던져서(catch 안 함) 이후 마켓은 시도하지 않고,
     // 호출부(CollectionScheduler.run())가 한 곳에서만 escalate한다.
-    // 지수 현재가(ka20001)는 실패해도 종목 가격은 먼저 저장하고, 모든 마켓을 돈 뒤 그 실패를 던져 재시도·알림이 되게 한다.
-    // 키움이 ka20001에만 내부 오류(return_code 7, [1631])를 반복해 지도 칸까지 비던 일 때문이다(2026-12-01 15:00·15:10·15:20).
+    // 지수 현재가는 실패해도 종목 가격은 먼저 저장하고, 모든 마켓을 돈 뒤 그 실패를 던져 재시도·알림이 되게 한다.
+    // 키움이 지수 현재가(ka20001)에만 내부 오류(return_code 7, [1631])를 반복해 지도 칸까지 비던 일 때문이다(2026-12-01 15:00·15:10·15:20).
     // 재시도 때는 이미 저장한 종목 가격을 건너뛰고 지수만 다시 받는다.
     @Retryable(retryFor = Exception.class, maxAttempts = 5, backoff = @Backoff(delay = 10000))
     public void collect(LocalDateTime snapshotTime) {
@@ -63,11 +50,8 @@ public class MarketSnapshotCollector {
 
         RuntimeException overviewFailure = null;
         for (Market market : Market.values()) {
-            String mrktTp = MrktTp.from(market);
-            String indsCd = IndsCd.from(market);
             try {
-                transactionTemplate.executeWithoutResult(
-                        status -> collectMarketOverview(market, mrktTp, indsCd, snapshotTime)); // ka20001
+                transactionTemplate.executeWithoutResult(status -> collectMarketOverview(market, snapshotTime));
             } catch (RuntimeException e) {
                 log.warn("지수 현재가 수집 실패, 종목 가격은 계속 수집: market={}, snapshotTime={}", market, snapshotTime);
                 if (overviewFailure == null) {
@@ -75,7 +59,7 @@ public class MarketSnapshotCollector {
                 }
             }
             transactionTemplate.executeWithoutResult(
-                    status -> collectSectorPrice(market, mrktTp, indsCd, snapshotTime, stockInfoCache)); // ka20002
+                    status -> collectSectorPrice(market, snapshotTime, stockInfoCache));
             warmSectorPriceCache(market, snapshotTime);
         }
         if (overviewFailure != null) {
@@ -96,114 +80,48 @@ public class MarketSnapshotCollector {
         }
     }
 
-    private void collectMarketOverview(Market market, String mrktTp, String indsCd, LocalDateTime snapshotTime) {
+    private void collectMarketOverview(Market market, LocalDateTime snapshotTime) {
         if (marketOverviewSnapshotRepository.existsByMarketTypeAndSnapshotTime(market, snapshotTime)) {
             return;
         }
-
-        var request = new SectorCurrentPriceRequest(mrktTp, indsCd);
-        SectorCurrentPriceResponse response =
-                kiwoomApiClient.postForSnapshot(request, SectorCurrentPriceResponse.class);
-        marketOverviewSnapshotRepository.save(toMarketOverviewEntity(market, snapshotTime, response));
-    }
-
-    private static MarketOverviewSnapshot toMarketOverviewEntity(
-            Market market, LocalDateTime snapshotTime, SectorCurrentPriceResponse response) {
-        return MarketOverviewSnapshot.create(
+        KoreaQuoteSource.MarketOverview overview = koreaQuoteSources.get().fetchMarketOverview(market);
+        marketOverviewSnapshotRepository.save(MarketOverviewSnapshot.create(
                 market,
                 snapshotTime,
-                KiwoomValueParser.parseBigDecimal(response.curPrc()).abs(),
-                KiwoomValueParser.parseBigDecimal(response.predPre()),
-                KiwoomValueParser.parseBigDecimal(response.fluRt()),
-                KiwoomValueParser.parseBigDecimal(response.trdePrica()),
-                Strings.trimToEmpty(response.mrktStatClsCode()),
-                KiwoomValueParser.parseInt(response.rising()),
-                KiwoomValueParser.parseInt(response.fall()),
-                KiwoomValueParser.parseInt(response.stdns()),
-                KiwoomValueParser.parseInt(response.upl()),
-                KiwoomValueParser.parseInt(response.lst()),
-                LocalDateTime.now(Zone.KST.zoneId()));
+                overview.indexValue(),
+                overview.changeValue(),
+                overview.changeRate(),
+                overview.tradeValue(),
+                overview.statusCode(),
+                overview.risingCount(),
+                overview.fallingCount(),
+                overview.unchangedCount(),
+                overview.upperLimitCount(),
+                overview.lowerLimitCount(),
+                LocalDateTime.now(Zone.KST.zoneId())));
     }
 
-    private void collectSectorPrice(
-            Market market,
-            String mrktTp,
-            String indsCd,
-            LocalDateTime snapshotTime,
-            Map<String, StockInfo> stockInfoCache) {
-
+    private void collectSectorPrice(Market market, LocalDateTime snapshotTime, Map<String, StockInfo> stockInfoCache) {
         if (sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(market, snapshotTime)) {
             return;
         }
-
-        String stexTp = StexType.KRX_NXT.code(); // KRX+NXT 합산
-        var request = new SectorPriceListRequest(mrktTp, indsCd, stexTp);
-        SectorPriceListResponse response = kiwoomApiClient.postForSnapshot(request, SectorPriceListResponse.class);
-
-        if (response.items() == null || response.items().isEmpty()) {
-            throw new BadRequestException(ErrorCode.KIWOOM_NO_DATA, request.apiId(), market, snapshotTime);
-        }
-
-        List<SectorPriceSnapshot> entities = new ArrayList<>();
-        for (SectorPriceListResponse.StockItem item : response.items()) {
-            // 화면은 코스피·코스닥 주권만 쓰므로 ELW·ETF 등과 stock_info에 없는 신규
-            // 상장 종목은 저장하지 않는다
-            StockInfo stockInfo = stockInfoCache.get(StockCode.removeSuffix(item.stkCd()));
-            if (stockInfo == null || !StockMarketCode.isOrdinaryShare(stockInfo.getMarketCode())) {
-                continue;
-            }
-            entities.add(toSectorPriceEntity(market, snapshotTime, item));
-        }
-        if (entities.isEmpty()) {
-            throw new BadRequestException(ErrorCode.KIWOOM_NO_DATA, request.apiId(), market, snapshotTime);
-        }
-        sectorPriceSnapshotRepository.saveAll(entities);
-    }
-
-    private static SectorPriceSnapshot toSectorPriceEntity(
-            Market market, LocalDateTime snapshotTime, SectorPriceListResponse.StockItem item) {
-        return SectorPriceSnapshot.create(
-                market,
-                snapshotTime,
-                StockCode.removeSuffix(item.stkCd()),
-                ExchangeType.from(item.stkCd()),
-                Strings.trimToEmpty(item.stkNm()),
-                KiwoomValueParser.parseBigDecimal(item.curPrc()).abs(),
-                KiwoomValueParser.parseBigDecimal(item.predPre()),
-                KiwoomValueParser.parseBigDecimal(item.fluRt()));
-    }
-
-    private enum MrktTp {
-        KOSPI("0"),
-        KOSDAQ("1"); // ka20001/ka20002 mrkt_tp
-        final String value;
-
-        MrktTp(String value) {
-            this.value = value;
-        }
-
-        static String from(Market market) {
-            return switch (market) {
-                case KOSPI -> KOSPI.value;
-                case KOSDAQ -> KOSDAQ.value;
-            };
-        }
-    }
-
-    private enum IndsCd {
-        KOSPI("001"),
-        KOSDAQ("101"); // ka20001/ka20002 inds_cd
-        final String value;
-
-        IndsCd(String value) {
-            this.value = value;
-        }
-
-        static String from(Market market) {
-            return switch (market) {
-                case KOSPI -> KOSPI.value;
-                case KOSDAQ -> KOSDAQ.value;
-            };
-        }
+        // 화면은 코스피·코스닥 주권만 쓰므로 ELW·ETF 등과 stock_info에 없는 신규 상장 종목은 저장하지 않는다
+        List<KoreaQuoteSource.StockPrice> prices = koreaQuoteSources
+                .get()
+                .fetchMarketPrices(market, snapshotTime, stockCode -> {
+                    StockInfo stockInfo = stockInfoCache.get(stockCode);
+                    return stockInfo != null && StockMarketCode.isOrdinaryShare(stockInfo.getMarketCode());
+                });
+        sectorPriceSnapshotRepository.saveAll(prices.stream()
+                .map(price -> SectorPriceSnapshot.create(
+                        market,
+                        snapshotTime,
+                        price.stockCode(),
+                        price.exchangeType(),
+                        price.stockName(),
+                        price.currentPrice(),
+                        price.changeValue(),
+                        price.changeRate()))
+                .toList());
     }
 }

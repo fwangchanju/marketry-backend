@@ -32,7 +32,7 @@ public class QuoteSources {
     /** 시험용: 모든 시장에 같은 출처. */
     public static QuoteSources of(QuoteSource source) {
         String name = source.sourceName();
-        return new QuoteSources(List.of(source), new QuoteSourceProperties(name, name, name));
+        return new QuoteSources(List.of(source), new QuoteSourceProperties(name, name, name, null));
     }
 
     public QuoteSource of(Country country) {
