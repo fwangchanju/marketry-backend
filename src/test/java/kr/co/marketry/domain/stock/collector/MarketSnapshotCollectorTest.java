@@ -19,6 +19,8 @@ import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.domain.stock.client.KiwoomApiClient;
+import kr.co.marketry.domain.stock.client.KiwoomKoreaQuoteSource;
+import kr.co.marketry.domain.stock.client.KoreaQuoteSources;
 import kr.co.marketry.domain.stock.dto.SectorCurrentPriceRequest;
 import kr.co.marketry.domain.stock.dto.SectorCurrentPriceResponse;
 import kr.co.marketry.domain.stock.dto.SectorPriceListRequest;
@@ -56,8 +58,9 @@ class MarketSnapshotCollectorTest {
     // executeWithoutResult는 void라 stub 없이도 mock이 아무 것도 안 한다 — collectForMarket이 실행되지
     // 않으므로 kiwoomApiClient 등 나머지 mock은 스텁할 필요가 없다.
     private final TransactionTemplate transactionTemplate = Mockito.mock(TransactionTemplate.class);
+    // 키움 연결 코드는 진짜를 쓰고 그 아래 키움 호출만 가짜로 둔다(출처 분리 전과 같은 응답으로 같은 저장값을 확인).
     private final MarketSnapshotCollector collector = new MarketSnapshotCollector(
-            kiwoomApiClient,
+            KoreaQuoteSources.of(new KiwoomKoreaQuoteSource(kiwoomApiClient)),
             stockInfoCacheService,
             marketOverviewSnapshotRepository,
             sectorPriceSnapshotRepository,

@@ -18,9 +18,9 @@ class QuoteSourcesTest {
         QuoteSource second = source("second", 50);
 
         QuoteSources before =
-                new QuoteSources(List.of(first, second), new QuoteSourceProperties("first", "first", "first"));
+                new QuoteSources(List.of(first, second), new QuoteSourceProperties("first", "first", "first", null));
         QuoteSources after =
-                new QuoteSources(List.of(first, second), new QuoteSourceProperties("second", "first", "second"));
+                new QuoteSources(List.of(first, second), new QuoteSourceProperties("second", "first", "second", null));
 
         assertThat(before.of(Country.JP)).isSameAs(first);
         assertThat(after.of(Country.JP)).isSameAs(second);
@@ -31,15 +31,15 @@ class QuoteSourcesTest {
     @Test
     void 설정에_적힌_출처가_없으면_시작하지_않는다() {
         assertThatThrownBy(() -> new QuoteSources(
-                        List.of(source("first", 20)), new QuoteSourceProperties("first", "none", "first")))
+                        List.of(source("first", 20)), new QuoteSourceProperties("first", "none", "first", null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("marketry.quote-source.us");
     }
 
     @Test
     void 묶음_크기가_1보다_작은_출처는_받지_않는다() {
-        assertThatThrownBy(() ->
-                        new QuoteSources(List.of(source("zero", 0)), new QuoteSourceProperties("zero", "zero", "zero")))
+        assertThatThrownBy(() -> new QuoteSources(
+                        List.of(source("zero", 0)), new QuoteSourceProperties("zero", "zero", "zero", null)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
