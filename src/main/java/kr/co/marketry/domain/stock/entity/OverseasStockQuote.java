@@ -5,6 +5,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import lombok.Getter;
 
 @Entity
@@ -33,6 +34,15 @@ public class OverseasStockQuote {
 
     public void changeMarketValue(BigDecimal totalMarketValue) {
         this.totalMarketValue = totalMarketValue;
+    }
+
+    /** 감자·분할 등으로 주식 수가 바뀌었을 때 그 앞의 가격을 지금 기준으로 고친다. 등락률은 그대로다. */
+    public void adjustPrice(BigDecimal factor, boolean adjustMarketValue) {
+        this.currentPrice = currentPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        this.lastPrice = lastPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        if (adjustMarketValue) {
+            this.totalMarketValue = totalMarketValue.multiply(factor).setScale(0, RoundingMode.HALF_UP);
+        }
     }
 
     public void markCloseVerified() {

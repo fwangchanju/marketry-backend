@@ -30,6 +30,7 @@ public class StockChartQueryService {
     public static final int MAX_DAYS = 3650;
     private static final String JAPAN_MARKET = "JAPAN";
     private static final String USA_MARKET = "USA";
+    private static final String TAIWAN_MARKET = "TAIWAN";
     // 장중 임시 봉은 정규장(한국 KRX·일본 도쿄 모두 09:00~15:30, 한국 시각) 5분 시세로만 만든다. 한국 시간외·NXT 값은 쓰지 않는다.
     private static final LocalTime REGULAR_OPEN = LocalTime.of(9, 0);
     private static final LocalTime REGULAR_CLOSE = LocalTime.of(15, 30);
@@ -150,6 +151,11 @@ public class StockChartQueryService {
     /** 최근 days일 안의 미국 종목 일봉을 오래된 날부터 준다. */
     public List<StockDailyCandle> getUsaDailyCandles(String stockCode, int days) {
         return getOverseasDailyCandles(USA_MARKET, stockCode, days);
+    }
+
+    /** 최근 days일 안의 대만 종목 일봉을 오래된 날부터 준다. */
+    public List<StockDailyCandle> getTaiwanDailyCandles(String stockCode, int days) {
+        return getOverseasDailyCandles(TAIWAN_MARKET, stockCode, days);
     }
 
     private List<StockDailyCandle> getOverseasDailyCandles(String market, String stockCode, int days) {

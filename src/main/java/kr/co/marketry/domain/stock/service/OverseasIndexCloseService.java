@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class OverseasIndexCloseService {
-    private static final Set<String> INDEX_MARKETS = Set.of("NIKKEI225", "SP500");
+    private static final Set<String> INDEX_MARKETS = Set.of("NIKKEI225", "SP500", "TAIEX");
 
     private final MarketIndexDailyRepository repository;
 

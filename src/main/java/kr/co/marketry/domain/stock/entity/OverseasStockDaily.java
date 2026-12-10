@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.EqualsAndHashCode;
@@ -59,6 +60,17 @@ public class OverseasStockDaily {
         entity.volume = volume;
         entity.createdAt = collectedAt;
         return entity;
+    }
+
+    /** 감자·분할 등으로 주식 수가 바뀌었을 때 그 앞의 가격과 거래량을 지금 기준으로 고친다. */
+    public void adjustPrice(BigDecimal factor) {
+        this.openPrice = openPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        this.highPrice = highPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        this.lowPrice = lowPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        this.closePrice = closePrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        this.volume = BigDecimal.valueOf(volume)
+                .divide(factor, 0, RoundingMode.HALF_UP)
+                .longValue();
     }
 
     @Embeddable

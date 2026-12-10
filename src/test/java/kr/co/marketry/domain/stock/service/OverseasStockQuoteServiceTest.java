@@ -69,8 +69,8 @@ class OverseasStockQuoteServiceTest {
 
     @Test
     void 지원하지_않는_시장은_거부한다() {
-        assertThatThrownBy(() -> service.findQuotes("TAIWAN", null)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.findSnapshotTimes("TAIWAN")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.findQuotes("CHINA", null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.findSnapshotTimes("CHINA")).isInstanceOf(BadRequestException.class);
     }
 
     @Test

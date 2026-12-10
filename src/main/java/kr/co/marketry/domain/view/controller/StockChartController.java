@@ -34,4 +34,10 @@ public class StockChartController {
             @PathVariable String stockCode, @RequestParam(defaultValue = "365") int days) {
         return stockChartQueryService.getUsaDailyCandles(stockCode, days);
     }
+
+    @GetMapping("/taiwan/{stockCode}/daily-candles")
+    public List<StockDailyCandle> getTaiwanDailyCandles(
+            @PathVariable String stockCode, @RequestParam(defaultValue = "365") int days) {
+        return stockChartQueryService.getTaiwanDailyCandles(stockCode, days);
+    }
 }
