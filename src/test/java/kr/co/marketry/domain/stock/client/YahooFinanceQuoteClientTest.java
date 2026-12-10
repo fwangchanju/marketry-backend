@@ -336,6 +336,8 @@ class YahooFinanceQuoteClientTest {
                 .isEqualTo("KRW=X");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.JP)))
                 .isEqualTo("JPYKRW=X");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.TW)))
+                .isEqualTo("TWDKRW=X");
     }
 
     @Test

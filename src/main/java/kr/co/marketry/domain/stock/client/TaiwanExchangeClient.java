@@ -17,9 +17,12 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -28,6 +31,7 @@ import org.springframework.web.client.RestClient;
  *
  * <p>응답이 비정상이면 예외를 던져 호출부가 그날을 저장하지 않고 다음에 다시 받게 한다.
  */
+@Slf4j
 @Component
 public class TaiwanExchangeClient {
     private static final String USER_AGENT = "Mozilla/5.0";
@@ -41,6 +45,7 @@ public class TaiwanExchangeClient {
     private static final String CASH_AND_STOCK_TWSE = "權息";
     private static final String CASH_ONLY_TPEX = "除息";
     private static final int FACTOR_SCALE = 10;
+    private static final int MAX_ATTEMPTS = 3;
     // 거래소 감자 표에 빠져 있는 건. 8101은 5주를 1주로 합치고 거래를 다시 열었다.
     private static final List<PriceEvent> MISSING_EVENTS =
             List.of(new PriceEvent(LocalDate.of(2024, 11, 19), "8101", new BigDecimal("9.50"), BigDecimal.valueOf(5)));
@@ -52,7 +57,7 @@ public class TaiwanExchangeClient {
     private final Duration callInterval;
 
     public TaiwanExchangeClient(
-            RestClient restClient,
+            @Qualifier("taiwanRestClient") RestClient restClient,
             ObjectMapper objectMapper,
             @Value("${taiwan-quote.twse-url:https://www.twse.com.tw}") String twseUrl,
             @Value("${taiwan-quote.tpex-url:https://www.tpex.org.tw}") String tpexUrl,
@@ -338,7 +343,21 @@ public class TaiwanExchangeClient {
         throw new IllegalStateException("대만 거래소 응답에 표가 없습니다");
     }
 
+    /** 응답이 늦거나 연결이 끊기면 잠시 쉬고 다시 부른다. */
     private JsonNode fetch(String url) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return fetchOnce(url);
+            } catch (ResourceAccessException e) {
+                if (attempt == MAX_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("[대만 거래소] 응답 없음, 다시 부름 | context : {}|{}", attempt, e.getMessage());
+            }
+        }
+    }
+
+    private JsonNode fetchOnce(String url) {
         try {
             Thread.sleep(callInterval);
         } catch (InterruptedException e) {

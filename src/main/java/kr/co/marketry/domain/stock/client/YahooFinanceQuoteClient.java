@@ -29,7 +29,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 야후 파이낸스에서 일본·미국 시세와 환율을 받는 연결 코드. 우리 표기({@link Instrument})와 야후 표기(도쿄 종목 접미사 .T, 지수 ^N225·^GSPC,
- * 환율 KRW=X·JPYKRW=X)를 서로 바꾸는 일은 이 클래스 안에서만 한다.
+ * 환율 KRW=X·JPYKRW=X·TWDKRW=X)를 서로 바꾸는 일은 이 클래스 안에서만 한다.
  *
  * <p>공식 데이터 제공 API가 아니라서 주소나 응답 모양이 바뀌거나 막힐 수 있다. 응답이 비정상이면 예외를 던져 호출부가
  * 기존 시세를 유지하게 한다.
@@ -88,6 +88,7 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 switch (instrument.country()) {
                     case US -> "KRW=X";
                     case JP -> "JPYKRW=X";
+                    case TW -> "TWDKRW=X";
                     default -> throw unsupported(instrument);
                 };
         };
