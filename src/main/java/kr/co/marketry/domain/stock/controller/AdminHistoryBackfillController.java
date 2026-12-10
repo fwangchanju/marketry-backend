@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService.Status;
 import kr.co.marketry.domain.stock.service.JapanHistoryBackfillService;
+import kr.co.marketry.domain.stock.service.TaiwanHistoryBackfillService;
 import kr.co.marketry.domain.stock.service.UsaHistoryBackfillService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -21,6 +22,7 @@ public class AdminHistoryBackfillController {
     private final HistoryBackfillService service;
     private final JapanHistoryBackfillService japanService;
     private final UsaHistoryBackfillService usaService;
+    private final TaiwanHistoryBackfillService taiwanService;
 
     @GetMapping
     public Status status() {
@@ -53,6 +55,18 @@ public class AdminHistoryBackfillController {
             return usaService.start(from, to);
         }
         return usaService.startSymbol(from, to, symbol);
+    }
+
+    @GetMapping("/taiwan")
+    public TaiwanHistoryBackfillService.Status taiwanStatus() {
+        return taiwanService.status();
+    }
+
+    @PostMapping("/taiwan")
+    public TaiwanHistoryBackfillService.Status startTaiwan(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return taiwanService.start(from, to);
     }
 
     @PostMapping("/{job}")

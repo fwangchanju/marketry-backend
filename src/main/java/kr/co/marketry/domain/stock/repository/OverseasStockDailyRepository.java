@@ -9,5 +9,7 @@ public interface OverseasStockDailyRepository extends JpaRepository<OverseasStoc
     List<OverseasStockDaily> findByIdMarketAndIdStockCodeAndIdTradeDateGreaterThanEqualOrderByIdTradeDateAsc(
             String market, String stockCode, LocalDate startDate);
 
+    List<OverseasStockDaily> findAllByIdMarketAndIdStockCode(String market, String stockCode);
+
     List<OverseasStockDaily> findAllByIdMarketAndIdTradeDate(String market, LocalDate tradeDate);
 }
