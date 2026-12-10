@@ -28,6 +28,7 @@ import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
 import kr.co.marketry.domain.custom.repository.CustomStockAliasRepository;
 import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
 import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
+import kr.co.marketry.domain.stock.collector.TaiwanStocks;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
 import kr.co.marketry.domain.stock.entity.StockInfo;
 import kr.co.marketry.domain.stock.repository.IndustryInfoRepository;
@@ -70,7 +71,10 @@ class CustomStockSectorServiceTest {
             sectorRepository,
             stockInfoCacheService,
             new ClassifiableStocks(
-                    stockInfoCacheService, Mockito.mock(StockInfoRepository.class), new UsaConstituents()),
+                    stockInfoCacheService,
+                    Mockito.mock(StockInfoRepository.class),
+                    new UsaConstituents(),
+                    new TaiwanStocks()),
             sectorPriceSnapshotService,
             valueTierService,
             new StockIndustryNameResolver(industryInfoRepository, Mockito.mock(StockIndustryOverrideRepository.class)),
@@ -319,5 +323,31 @@ class CustomStockSectorServiceTest {
                                 new ClassificationUploadRequest.Assignment(List.of("거래 정지"), List.of("7203"))))))
                 .isInstanceOf(kr.co.marketry.common.exception.BadRequestException.class);
         Mockito.verifyNoInteractions(suspendedClassification);
+    }
+
+    @Test
+    void 대만_종목은_일본_코드와_겹치지_않게_나라_표시를_붙여_저장하고_읽을_때_뗀다() {
+        CustomSector taiwan = CustomSector.createParent(USER_ID, ClassificationMarket.TAIWAN, "소재");
+        ReflectionTestUtils.setField(taiwan, "id", 91L);
+        when(sectorRepository.findByIdAndUserIdAndMarket(91L, USER_ID, ClassificationMarket.TAIWAN))
+                .thenReturn(Optional.of(taiwan));
+        when(stockSectorRepository.findAllByIdUserIdAndMarket(USER_ID, ClassificationMarket.TAIWAN))
+                .thenReturn(List.of(CustomStockSector.create(USER_ID, ClassificationMarket.TAIWAN, "1605", 91L)));
+
+        service.assign(ClassificationMarket.TAIWAN, "1605", 91L);
+        service.unassign(ClassificationMarket.TAIWAN, "1605");
+        service.bulkUnassign(ClassificationMarket.TAIWAN, List.of("2330"));
+
+        verify(jdbcTemplate)
+                .update(contains("INSERT INTO custom_stock_sector"), eq(USER_ID), eq("TAIWAN"), eq("1605.TW"), eq(91L));
+        verify(stockSectorRepository)
+                .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.TAIWAN, List.of("1605.TW"));
+        verify(stockSectorRepository)
+                .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.TAIWAN, List.of("2330.TW"));
+        assertThat(service.getAssignments(ClassificationMarket.TAIWAN)).containsExactly(Map.entry("1605", 91L));
+        assertThat(CustomStockSector.create(USER_ID, ClassificationMarket.JAPAN, "1605", 1L)
+                        .getId()
+                        .getStockCode())
+                .isEqualTo("1605");
     }
 }

@@ -47,7 +47,7 @@ public class CustomStockSector implements Persistable<CustomStockSectorId> {
 
     public static CustomStockSector create(Long userId, ClassificationMarket market, String stockCode, Long sectorId) {
         var entity = new CustomStockSector();
-        entity.id = new CustomStockSectorId(userId, stockCode);
+        entity.id = new CustomStockSectorId(userId, market.toStoredStockCode(stockCode));
         entity.market = market;
         entity.sectorId = sectorId;
         LocalDateTime now = LocalDateTime.now(Zone.KST.zoneId());
@@ -61,7 +61,7 @@ public class CustomStockSector implements Persistable<CustomStockSectorId> {
     }
 
     public String getStockCode() {
-        return id.getStockCode();
+        return market.fromStoredStockCode(id.getStockCode());
     }
 
     public void reassign(Long sectorId) {

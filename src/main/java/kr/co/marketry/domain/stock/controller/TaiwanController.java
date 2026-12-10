@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import kr.co.marketry.domain.custom.enums.ClassificationMarket;
+import kr.co.marketry.domain.custom.service.PublishedClassificationService;
 import kr.co.marketry.domain.custom.service.PublishedClassificationService.Category;
 import kr.co.marketry.domain.custom.service.PublishedClassificationService.Classification;
 import kr.co.marketry.domain.stock.collector.TaiwanStocks;
@@ -27,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 대만 화면의 조회 전용 API다. 분류는 회원이 고치지 않는 값이고, MARKETRY 분류(기본)와 거래소 업종(source=EXCHANGE) 두 가지다. */
+/** 대만 화면의 조회 전용 API다. 분류는 MARKETRY 분류(기본)와 거래소 업종(source=EXCHANGE) 두 가지다. MARKETRY는 관리자가 내 기준에서 올린 분류이고, 아직 올린 적이 없으면 종목 목록에 적힌 처음 분류를 준다. */
 @RestController
 @RequestMapping("/api/taiwan")
 @RequiredArgsConstructor
@@ -37,6 +39,7 @@ public class TaiwanController {
 
     private final OverseasStockQuoteService quoteService;
     private final TaiwanStocks stocks;
+    private final PublishedClassificationService publishedClassifications;
     private final OverseasIndexCloseService indexCloseService;
     private final OverseasIndexQuoteService indexQuoteService;
 
@@ -73,6 +76,13 @@ public class TaiwanController {
 
     @GetMapping("/classifications")
     public Map<String, Classification> findClassifications(@RequestParam(defaultValue = "MARKETRY") Source source) {
+        if (source == Source.MARKETRY) {
+            Map<String, Classification> published =
+                    publishedClassifications.findClassifications(ClassificationMarket.TAIWAN);
+            if (!published.isEmpty()) {
+                return published;
+            }
+        }
         return stocks.all().stream().collect(Collectors.toMap(TaiwanStocks.Stock::code, stock -> {
             List<String> path = pathOf(stock, source);
             return new Classification(
@@ -82,6 +92,12 @@ public class TaiwanController {
 
     @GetMapping("/categories")
     public List<Category> findCategories(@RequestParam(defaultValue = "MARKETRY") Source source) {
+        if (source == Source.MARKETRY) {
+            List<Category> published = publishedClassifications.findCategories(ClassificationMarket.TAIWAN);
+            if (!published.isEmpty()) {
+                return published;
+            }
+        }
         // 앞 단계가 먼저 오게 정렬해야 부모의 번호를 먼저 정할 수 있다.
         List<List<String>> paths = stocks.all().stream()
                 .map(stock -> pathOf(stock, source))
@@ -113,10 +129,12 @@ public class TaiwanController {
         EXCHANGE
     }
 
-    // 두 분류 모두 회원이 업데이트하지 않으므로 업데이트 시각이 없다.
+    // 설정창 맨 아래 "업데이트" 시각 — MARKETRY 분류를 마지막으로 올리거나 되돌린 시각(없으면 null).
     @GetMapping("/classification-published-at")
     public PublishedAt findClassificationPublishedAt() {
-        return new PublishedAt(null);
+        return new PublishedAt(publishedClassifications
+                .findPublishedAt(ClassificationMarket.TAIWAN)
+                .orElse(null));
     }
 
     public record PublishedAt(LocalDateTime publishedAt) {}

@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DelistedStockAssignmentService {
     private static final List<ClassificationMarket> MARKETS =
-            List.of(ClassificationMarket.JAPAN, ClassificationMarket.USA);
+            List.of(ClassificationMarket.JAPAN, ClassificationMarket.USA, ClassificationMarket.TAIWAN);
 
     private final CustomStockSectorRepository customStockSectorRepository;
     private final ClassifiableStocks classifiableStocks;

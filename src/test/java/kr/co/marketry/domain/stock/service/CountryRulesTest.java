@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import kr.co.marketry.common.exception.BadRequestException;
+import kr.co.marketry.domain.stock.collector.TaiwanStocks;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
 import org.junit.jupiter.api.Test;
 
@@ -40,8 +41,16 @@ class CountryRulesTest {
     }
 
     @Test
+    void 대만_전_종목이_대만_규칙을_통과한다() {
+        new TaiwanStocks().all().forEach(stock -> assertThat(CountryRules.TAIWAN.isValidStockCode(stock.code()))
+                .as(stock.code())
+                .isTrue());
+        assertThat(CountryRules.TAIWAN.isValidStockCode("285A")).isFalse();
+    }
+
+    @Test
     void 모르는_시장은_거부한다() {
-        assertThatThrownBy(() -> CountryRules.of("TAIWAN")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> CountryRules.of("CHINA")).isInstanceOf(BadRequestException.class);
         assertThat(CountryRules.of("USA")).isEqualTo(CountryRules.USA);
     }
 }
