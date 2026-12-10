@@ -87,7 +87,7 @@ public class CustomStockSectorService {
                 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id, stock_code)
                 DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
-                """, userId, market.name(), stockCode, sectorId);
+                """, userId, market.name(), market.toStoredStockCode(stockCode), sectorId);
         jdbcTemplate.update(
                 "UPDATE users SET first_custom_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_custom_classification_at IS NULL",
                 userId);
@@ -116,7 +116,7 @@ public class CustomStockSectorService {
                     """, validStockCodes, validStockCodes.size(), (statement, stockCode) -> {
                 statement.setLong(1, userId);
                 statement.setString(2, market.name());
-                statement.setString(3, stockCode);
+                statement.setString(3, market.toStoredStockCode(stockCode));
                 statement.setLong(4, sectorId);
             });
             jdbcTemplate.update(
@@ -133,7 +133,8 @@ public class CustomStockSectorService {
     public void unassign(ClassificationMarket market, String stockCode) {
         Long userId = CurrentUser.requireId();
         requireNotLocked(market, userId, stockCode);
-        if (customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(userId, market, List.of(stockCode))
+        if (customStockSectorRepository.deleteByIdUserIdAndMarketAndIdStockCodeIn(
+                        userId, market, List.of(market.toStoredStockCode(stockCode)))
                 > 0) {
             // 지운 배정은 시각을 남기지 못하므로 "마지막 수정 시각"을 따로 올린다.
             customSectorRepository.markEdited(userId, market);
@@ -146,6 +147,7 @@ public class CustomStockSectorService {
         Set<String> lockedStockCodes = findLockedStockCodes(market, userId, stockCodes);
         List<String> removable = stockCodes.stream()
                 .filter(stockCode -> !lockedStockCodes.contains(stockCode))
+                .map(market::toStoredStockCode)
                 .distinct()
                 .toList();
         if (!removable.isEmpty()
@@ -265,7 +267,7 @@ public class CustomStockSectorService {
                     """, assignmentRows, assignmentRows.size(), (statement, assignment) -> {
                 statement.setLong(1, userId);
                 statement.setString(2, market.name());
-                statement.setString(3, assignment.stockCode());
+                statement.setString(3, market.toStoredStockCode(assignment.stockCode()));
                 statement.setLong(4, assignment.sectorId());
             });
             jdbcTemplate.update(

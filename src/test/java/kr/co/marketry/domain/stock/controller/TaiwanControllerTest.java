@@ -8,7 +8,11 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import kr.co.marketry.domain.custom.enums.ClassificationMarket;
+import kr.co.marketry.domain.custom.service.PublishedClassificationService;
 import kr.co.marketry.domain.custom.service.PublishedClassificationService.Category;
+import kr.co.marketry.domain.custom.service.PublishedClassificationService.Classification;
 import kr.co.marketry.domain.stock.collector.TaiwanStocks;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
 import kr.co.marketry.domain.stock.service.OverseasIndexQuoteService;
@@ -18,11 +22,13 @@ import org.junit.jupiter.api.Test;
 
 class TaiwanControllerTest {
     private final OverseasStockQuoteService quotes = mock(OverseasStockQuoteService.class);
+    private final PublishedClassificationService published = mock(PublishedClassificationService.class);
     private final TaiwanController controller = new TaiwanController(
             quotes,
             new TaiwanStocks(new ByteArrayInputStream(
                     "code,market,name,industry,shares,a,b,c,ko\n2330,TWSE,TSMC,반도체,100,반도체,파운드리,,티에스엠씨\n6488,TPEX,GWC,반도체,100,반도체,반도체 소재,웨이퍼,글로벌웨이퍼스\n2882,TWSE,CATHAY FHC,금융,100,금융,,,캐세이금융\n"
                             .getBytes(StandardCharsets.UTF_8))),
+            published,
             mock(OverseasIndexCloseService.class),
             mock(OverseasIndexQuoteService.class));
 
@@ -72,5 +78,18 @@ class TaiwanControllerTest {
                 controller.findClassifications(TaiwanController.Source.MARKETRY).get("6488");
         assertThat(classification.industry()).isEqualTo("반도체 소재");
         assertThat(classification.subIndustry()).isEqualTo("웨이퍼");
+    }
+
+    @Test
+    void 관리자가_올린_분류가_있으면_MARKETRY는_그것을_주고_거래소_업종은_그대로다() {
+        Category category = new Category(7L, null, "새 업종", null, null);
+        Classification classification = new Classification("새 업종", null, null);
+        when(published.findCategories(ClassificationMarket.TAIWAN)).thenReturn(List.of(category));
+        when(published.findClassifications(ClassificationMarket.TAIWAN)).thenReturn(Map.of("2330", classification));
+
+        assertThat(controller.findCategories(TaiwanController.Source.MARKETRY)).containsExactly(category);
+        assertThat(controller.findClassifications(TaiwanController.Source.MARKETRY))
+                .containsExactly(Map.entry("2330", classification));
+        assertThat(controller.findCategories(TaiwanController.Source.EXCHANGE)).hasSize(2);
     }
 }

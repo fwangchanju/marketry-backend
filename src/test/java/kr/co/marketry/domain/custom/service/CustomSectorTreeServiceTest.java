@@ -26,6 +26,7 @@ import kr.co.marketry.domain.custom.repository.CustomStockAliasRepository;
 import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
 import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
 import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
+import kr.co.marketry.domain.stock.collector.TaiwanStocks;
 import kr.co.marketry.domain.stock.collector.UsaConstituents;
 import kr.co.marketry.domain.stock.repository.StockInfoRepository;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
@@ -59,7 +60,10 @@ class CustomSectorTreeServiceTest {
             valueTierRepository,
             userPreferenceRepository,
             new ClassifiableStocks(
-                    Mockito.mock(StockInfoCacheService.class), stockInfoRepository, new UsaConstituents()),
+                    Mockito.mock(StockInfoCacheService.class),
+                    stockInfoRepository,
+                    new UsaConstituents(),
+                    new TaiwanStocks()),
             protectedSectorService,
             suspendedClassification,
             objectMapper);

@@ -57,6 +57,7 @@ class ProtectedSectorServiceTest {
         verify(jdbcTemplate).update(anyString(), eq(USER_ID), eq("JAPAN"), eq("신규 편입"));
         verify(jdbcTemplate, times(2)).update(anyString(), eq(USER_ID), anyString(), anyString());
         assertThat(ClassificationMarket.KOREA.isProtectedName("신규 편입")).isFalse();
+        assertThat(ClassificationMarket.TAIWAN.protectedSectorNames()).containsExactly("미분류", "신규 상장");
         assertThat(ClassificationMarket.USA.isProtectedName("거래 정지")).isFalse();
         assertThat(ClassificationMarket.USA.isReservedName("거래 정지")).isTrue();
     }

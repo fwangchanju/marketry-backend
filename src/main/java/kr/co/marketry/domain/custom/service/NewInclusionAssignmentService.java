@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import kr.co.marketry.domain.custom.entity.OverseasConstituent;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.enums.ProtectedSector;
 import kr.co.marketry.domain.custom.repository.OverseasConstituentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 일본·미국 지수에 새로 편입된 종목을 "신규 편입" 업종에 넣는다(한국의 신규 상장과 같은 역할, 2026-12-06 사용자 결정).
+ * 대만은 전 종목을 다루므로 새로 상장한 종목을 "신규 상장" 업종에 넣는다.
  *
  * <p>종목 목록은 배포로만 바뀌므로 서버가 켜질 때 한 번 돈다. 이미 본 종목(overseas_constituent)과 지금 목록을 비교해 처음 보는 종목만 넣는다.
  * 대상은 그 시장에 배정이 하나라도 있는 사용자(내 기준을 쓰는 회원·MARKETRY 발행 계정)다. 이미 배정이 있는 종목은 건드리지 않는다.
@@ -27,8 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NewInclusionAssignmentService {
     private static final List<ClassificationMarket> MARKETS =
-            List.of(ClassificationMarket.JAPAN, ClassificationMarket.USA);
-    private static final String SECTOR_NAME = ProtectedSector.NEW_INCLUSION.getSectorName();
+            List.of(ClassificationMarket.JAPAN, ClassificationMarket.USA, ClassificationMarket.TAIWAN);
 
     private final ClassifiableStocks classifiableStocks;
     private final OverseasConstituentRepository overseasConstituentRepository;
@@ -76,7 +75,7 @@ public class NewInclusionAssignmentService {
                 FROM custom_stock_sector assigned
                 WHERE assigned.market = ?
                 ON CONFLICT DO NOTHING
-                """, market.name(), SECTOR_NAME, market.name());
+                """, market.name(), market.newStockSectorName(), market.name());
         // INSERT ... SELECT + unnest — (대상 사용자 × 편입 종목)을 문장 하나로 배정한다. 이미 배정이 있으면 그대로 둔다.
         int assigned = jdbcTemplate.update("""
                 INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
@@ -86,9 +85,17 @@ public class NewInclusionAssignmentService {
                 WHERE sector.market = ? AND sector.parent_id IS NULL AND sector.name = ?
                 ON CONFLICT (user_id, stock_code) DO NOTHING
                 """, (PreparedStatementSetter) statement -> {
-            statement.setArray(1, statement.getConnection().createArrayOf("varchar", added.toArray()));
+            statement.setArray(
+                    1,
+                    statement
+                            .getConnection()
+                            .createArrayOf(
+                                    "varchar",
+                                    added.stream()
+                                            .map(market::toStoredStockCode)
+                                            .toArray()));
             statement.setString(2, market.name());
-            statement.setString(3, SECTOR_NAME);
+            statement.setString(3, market.newStockSectorName());
         });
         log.info(
                 "[신규 편입] {} 편입 {}종목을 {}건 배정했다 | 종목={}",
