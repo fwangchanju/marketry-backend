@@ -4,5 +4,6 @@ public enum Country {
     KR,
     US,
     JP,
-    CN
+    CN,
+    TW
 }

@@ -53,7 +53,10 @@ public class TaiwanHistoryBackfillService {
                                 day -> status.updateAndGet(
                                         current -> new Status(true, from, to, current.savedDays() + 1, day, null)))
                         .reason();
-                break;
+                // 매일 수집이 먼저 돌고 있으면 끝날 때까지 기다린다.
+                if (TaiwanQuoteCollector.BUSY.equals(stopReason) == false || waitBeforeRetry() == false) {
+                    break;
+                }
             } catch (RuntimeException e) {
                 log.warn("[대만 과거 시세 실패] | context : {}", e.getMessage(), e);
                 failures = status.get().savedDays() > savedBefore ? 1 : failures + 1;
@@ -61,10 +64,7 @@ public class TaiwanHistoryBackfillService {
                 if (failures >= MAX_FAILURES_WITHOUT_PROGRESS) {
                     break;
                 }
-                try {
-                    pause(RETRY_INTERVAL);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
+                if (waitBeforeRetry() == false) {
                     break;
                 }
             }
@@ -72,6 +72,17 @@ public class TaiwanHistoryBackfillService {
         Status last = status.get();
         status.set(new Status(false, from, to, last.savedDays(), last.lastSavedDay(), stopReason));
         log.info("[대만 과거 시세 종료] | context : {}", status.get());
+    }
+
+    /** 중단 요청이 오면 false다. */
+    private boolean waitBeforeRetry() {
+        try {
+            pause(RETRY_INTERVAL);
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     void pause(Duration duration) throws InterruptedException {

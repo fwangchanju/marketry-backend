@@ -22,6 +22,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaiwanQuoteCollector {
+    public static final String BUSY = "다른 받기가 도는 중입니다";
+
     private final TaiwanExchangeClient client;
     private final TaiwanQuoteWriter writer;
     private final ReentrantLock lock = new ReentrantLock();
@@ -42,7 +44,7 @@ public class TaiwanQuoteCollector {
     /** from부터 to까지 받되 이미 저장한 날은 건너뛴다. 한 날이라도 실패하면 예외를 던지고, 다음에 부르면 그날부터 이어진다. */
     public Result collect(LocalDate from, LocalDate to, Consumer<LocalDate> onSaved) {
         if (lock.tryLock() == false) {
-            return Result.none("다른 받기가 도는 중입니다");
+            return Result.none(BUSY);
         }
         try {
             LocalDate start = writer.lastSavedDay()

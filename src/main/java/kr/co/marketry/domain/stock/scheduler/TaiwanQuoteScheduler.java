@@ -8,6 +8,7 @@ import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
 import kr.co.marketry.domain.stock.collector.TaiwanQuoteCollector;
+import kr.co.marketry.domain.stock.service.TaiwanHistoryBackfillService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,15 +26,18 @@ public class TaiwanQuoteScheduler {
     private static final String ALERT_SOURCE = "대만";
 
     private final TaiwanQuoteCollector collector;
+    private final TaiwanHistoryBackfillService backfillService;
     private final EscalationPublisher escalationPublisher;
     private final boolean collectEnabled;
     private LocalDate alertedDate;
 
     public TaiwanQuoteScheduler(
             TaiwanQuoteCollector collector,
+            TaiwanHistoryBackfillService backfillService,
             EscalationPublisher escalationPublisher,
             @Value("${taiwan-quote.enabled:false}") boolean collectEnabled) {
         this.collector = collector;
+        this.backfillService = backfillService;
         this.escalationPublisher = escalationPublisher;
         this.collectEnabled = collectEnabled;
     }
@@ -44,7 +48,8 @@ public class TaiwanQuoteScheduler {
     }
 
     void collect(LocalDateTime now) {
-        if (collectEnabled == false) {
+        // 과거 받기가 도는 동안(실패 뒤 쉬는 시간 포함)에는 끼어들지 않는다. 끝나면 다음 회차가 이어 받는다.
+        if (collectEnabled == false || backfillService.status().running()) {
             return;
         }
         try {

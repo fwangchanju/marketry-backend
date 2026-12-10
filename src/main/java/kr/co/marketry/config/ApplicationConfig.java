@@ -69,6 +69,14 @@ public class ApplicationConfig {
                 .build();
     }
 
+    // 대만 거래소는 응답이 10초를 넘길 때가 있다.
+    @Bean
+    public RestClient taiwanRestClient() {
+        return RestClient.builder()
+                .requestFactory(requestFactory(Duration.ofSeconds(30)))
+                .build();
+    }
+
     // page.goto 최대 30초 + 캡처 대상 준비 대기 30초(containers/renderer/server.js)를 감안한 값.
     @Bean
     public RestClient rendererRestClient() {

@@ -20,10 +20,11 @@ class ExchangeRateServiceTest {
     private final ExchangeRateService service = new ExchangeRateService(QuoteSources.of(yahooClient));
 
     @Test
-    void 미국은_달러_일본은_엔_환율을_시장별로_담는다() {
+    void 미국은_달러_일본은_엔_대만은_대만달러_환율을_시장별로_담는다() {
         // given
         when(yahooClient.fetchQuote(Instrument.exchangeRate(Country.US))).thenReturn(quote("1318.08"));
         when(yahooClient.fetchQuote(Instrument.exchangeRate(Country.JP))).thenReturn(quote("8.18"));
+        when(yahooClient.fetchQuote(Instrument.exchangeRate(Country.TW))).thenReturn(quote("39.94"));
 
         // when
         service.refresh();
@@ -31,6 +32,7 @@ class ExchangeRateServiceTest {
         // then
         assertThat(service.findRates().get("USA").krwRate()).isEqualByComparingTo("1318.08");
         assertThat(service.findRates().get("JAPAN").krwRate()).isEqualByComparingTo("8.18");
+        assertThat(service.findRates().get("TAIWAN").krwRate()).isEqualByComparingTo("39.94");
         assertThat(service.findRates().get("USA").rateTime()).isEqualTo(RATE_TIME);
     }
 

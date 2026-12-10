@@ -2,10 +2,16 @@ package kr.co.marketry.domain.stock.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +19,42 @@ import java.util.Map;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.DayPrice;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.PriceEvent;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
 class TaiwanExchangeClientTest {
     private static final LocalDate DAY = LocalDate.of(2024, 6, 21);
+
+    @Test
+    void 응답이_없으면_세_번까지_다시_부른다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        var url = requestTo(containsString("/MI_INDEX"));
+        server.expect(ExpectedCount.twice(), url).andRespond(withException(new IOException("Request cancelled")));
+        server.expect(url).andRespond(withSuccess("{\"stat\":\"No Data!\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(client(builder).fetchDayPrices(DAY)).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void 세_번_모두_응답이_없으면_실패한다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(ExpectedCount.times(3), requestTo(containsString("/MI_INDEX")))
+                .andRespond(withException(new IOException("Request cancelled")));
+
+        assertThatThrownBy(() -> client(builder).fetchDayPrices(DAY)).isInstanceOf(ResourceAccessException.class);
+        server.verify();
+    }
+
+    private static TaiwanExchangeClient client(RestClient.Builder builder) {
+        return new TaiwanExchangeClient(
+                builder.build(), new ObjectMapper(), "https://twse.test", "https://tpex.test", Duration.ZERO);
+    }
 
     @Test
     void 거래소_표에_빠진_감자는_그_기간에만_더한다() {

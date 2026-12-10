@@ -24,8 +24,10 @@ import org.springframework.stereotype.Service;
 public class ExchangeRateService {
 
     // 시장 이름(화면 API 키) → 환율 대상. 값은 그 화폐 1단위 당 원이다(엔은 1엔 당 원).
-    private static final Map<String, Instrument> RATE_BY_MARKET =
-            Map.of("USA", Instrument.exchangeRate(Country.US), "JAPAN", Instrument.exchangeRate(Country.JP));
+    private static final Map<String, Instrument> RATE_BY_MARKET = Map.of(
+            "USA", Instrument.exchangeRate(Country.US),
+            "JAPAN", Instrument.exchangeRate(Country.JP),
+            "TAIWAN", Instrument.exchangeRate(Country.TW));
 
     private final QuoteSources sources;
     private final Map<String, ExchangeRate> rateByMarket = new ConcurrentHashMap<>();
