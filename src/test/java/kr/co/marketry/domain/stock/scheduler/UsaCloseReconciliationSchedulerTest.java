@@ -16,11 +16,11 @@ import org.springframework.context.ApplicationEventPublisher;
 
 class UsaCloseReconciliationSchedulerTest {
     @Test
-    void 뉴욕_저녁_여덟_시에는_그날_종가를_확인한다() {
+    void 한국_낮_열두_시에는_전날인_미국_거래일_종가를_확인한다() {
         var reconciler = mock(UsaCloseReconciler.class);
         var scheduler = new UsaCloseReconciliationScheduler(reconciler, mock(ApplicationEventPublisher.class));
 
-        scheduler.reconcileEvening(LocalDateTime.of(2026, 11, 27, 20, 0));
+        scheduler.reconcileNoon(LocalDateTime.of(2026, 11, 28, 12, 0));
 
         verify(reconciler).reconcile(LocalDate.of(2026, 11, 27));
     }
@@ -32,7 +32,7 @@ class UsaCloseReconciliationSchedulerTest {
         when(reconciler.reconcile(any())).thenReturn(new UsaCloseReconciler.Result(499, List.of("HUBB")));
         var scheduler = new UsaCloseReconciliationScheduler(reconciler, events);
 
-        scheduler.reconcileEvening(LocalDateTime.of(2026, 11, 27, 23, 40));
+        scheduler.reconcileNoon(LocalDateTime.of(2026, 11, 28, 13, 40));
 
         verify(events, never()).publishEvent((Object) any());
     }
@@ -44,7 +44,7 @@ class UsaCloseReconciliationSchedulerTest {
         when(reconciler.reconcile(any())).thenReturn(new UsaCloseReconciler.Result(499, List.of("HUBB")));
         var scheduler = new UsaCloseReconciliationScheduler(reconciler, events);
 
-        scheduler.reconcileEvening(LocalDateTime.of(2026, 11, 27, 23, 50));
+        scheduler.reconcileNoon(LocalDateTime.of(2026, 11, 28, 13, 50));
 
         verify(events, times(1)).publishEvent((Object) any());
     }
@@ -56,7 +56,7 @@ class UsaCloseReconciliationSchedulerTest {
         when(reconciler.reconcile(any())).thenReturn(new UsaCloseReconciler.Result(0, List.of()));
         var scheduler = new UsaCloseReconciliationScheduler(reconciler, events);
 
-        scheduler.reconcileEvening(LocalDateTime.of(2026, 11, 26, 23, 50));
+        scheduler.reconcileNoon(LocalDateTime.of(2026, 11, 27, 13, 50));
 
         verify(events, never()).publishEvent((Object) any());
     }
