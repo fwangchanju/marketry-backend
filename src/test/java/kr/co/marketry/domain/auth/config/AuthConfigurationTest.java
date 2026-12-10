@@ -100,21 +100,16 @@ class AuthConfigurationTest {
     }
 
     @Test
-    void 대만_조회는_관리자만_허용한다() throws Exception {
+    void 대만_조회는_비로그인도_허용한다() throws Exception {
         try (AnnotationConfigApplicationContext context =
                 new AnnotationConfigApplicationContext(SecurityTestConfig.class)) {
             FilterChainProxy filterChainProxy = new FilterChainProxy(context.getBean(SecurityFilterChain.class));
-            AppJwtService appJwtService = context.getBean(AppJwtService.class);
-            String userToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(1L, Role.USER));
-            String adminToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(2L, Role.ADMIN));
             for (String path : List.of("/api/taiwan/quotes", "/api/stocks/taiwan/2330/daily-candles")) {
                 assertThat(statusOfWithToken(filterChainProxy, "GET", path, null))
-                        .isEqualTo(401);
-                assertThat(statusOfWithToken(filterChainProxy, "GET", path, userToken))
-                        .isEqualTo(403);
-                assertThat(statusOfWithToken(filterChainProxy, "GET", path, adminToken))
                         .isEqualTo(200);
             }
+            assertThat(statusOfWithToken(filterChainProxy, "POST", "/api/taiwan/quotes", null))
+                    .isEqualTo(401);
         }
     }
 
