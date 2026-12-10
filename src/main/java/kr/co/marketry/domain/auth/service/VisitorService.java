@@ -80,6 +80,13 @@ public class VisitorService {
         }
     }
 
+    /** 사람이 쓰는 브라우저로 보이는지. 방문자 집계와 화면 열림 집계가 같은 기준을 쓴다. */
+    public static boolean isPerson(String userAgent) {
+        return userAgent != null
+                && userAgent.isBlank() == false
+                && BOT_PATTERN.matcher(userAgent).find() == false;
+    }
+
     /**
      * 로봇 이름. 구글(Googlebot 등)·네이버(Yeti)·다음(Daumoa)·빙(bingbot)은 회사 이름으로, 나머지는 걸린 낱말로 남긴다.
      * Googlebot은 "bot" 낱말에 먼저 걸려 예전에는 다른 로봇과 "bot"으로 섞였다(2026-12-06 사용자 지시로 구분).
