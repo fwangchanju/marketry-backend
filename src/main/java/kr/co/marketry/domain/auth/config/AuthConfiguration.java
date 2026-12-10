@@ -55,13 +55,10 @@ public class AuthConfiguration {
                         // 일본·미국 내 기준도 2026-12-06부터 로그인한 회원 모두가 쓴다(사용자 결정). 예전에는 관리자만 썼다.
                         .requestMatchers("/api/custom/**")
                         .authenticated()
-                        // 대만은 공개 전이라 관리자만 본다(2026-12-10 사용자 결정). 공개할 때는 화면의 isAdminOnlyMarketPath와 함께 연다.
-                        .requestMatchers("/api/taiwan/**", "/api/stocks/taiwan/**")
-                        .hasRole("ADMIN")
-                        // 일본·미국 조회(GET)는 2026-11-16부터 비로그인도 본다(사용자 결정, 전체 공개). 그 밖의 메서드는 로그인이 필요하다.
-                        .requestMatchers(HttpMethod.GET, "/api/japan/**", "/api/usa/**")
+                        // 일본·미국 조회(GET)는 2026-11-16부터, 대만은 2026-12-11부터 비로그인도 본다(사용자 결정, 전체 공개). 그 밖의 메서드는 로그인이 필요하다.
+                        .requestMatchers(HttpMethod.GET, "/api/japan/**", "/api/usa/**", "/api/taiwan/**")
                         .permitAll()
-                        .requestMatchers("/api/japan/**", "/api/usa/**")
+                        .requestMatchers("/api/japan/**", "/api/usa/**", "/api/taiwan/**")
                         .authenticated()
                         .requestMatchers("/api/profile", "/api/profile/**")
                         .authenticated()
