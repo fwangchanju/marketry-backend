@@ -18,7 +18,6 @@ import kr.co.marketry.domain.custom.entity.CustomSector;
 import kr.co.marketry.domain.custom.entity.CustomStockAlias;
 import kr.co.marketry.domain.custom.entity.CustomStockSector;
 import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
-import kr.co.marketry.domain.custom.entity.UserPreference;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
 import kr.co.marketry.domain.custom.repository.CustomScaleThresholdRepository;
 import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
@@ -159,6 +158,7 @@ public class CustomSectorTreeService {
         }
     }
 
+    /** 화면 설정은 되돌리지 않는다. 설정은 네 나라와 모든 모드가 함께 쓰므로 한국 분류를 되돌려도 지금 값을 남긴다. */
     private void restoreSettings(CustomSnapshotPayload snapshot, Long userId) {
         customStockAliasRepository.saveAll(snapshot.aliases().stream()
                 .map(alias -> CustomStockAlias.create(userId, alias.stockCode(), alias.alias()))
@@ -171,7 +171,6 @@ public class CustomSectorTreeService {
                 .map(threshold -> CustomValueTierThreshold.create(
                         userId, threshold.label(), threshold.thresholdValue(), threshold.excludedByDefault()))
                 .toList());
-        updatePreferences(userId, snapshot.preferences());
     }
 
     private Map<Long, CustomSector> restoreSectors(
@@ -237,14 +236,6 @@ public class CustomSectorTreeService {
         } catch (JsonProcessingException e) {
             throw new BadRequestException(ErrorCode.SECTOR_TREE_PARSE_FAILED, e);
         }
-    }
-
-    private void updatePreferences(Long userId, Map<String, Object> preferences) {
-        String payload = toJson(preferences == null ? Map.of() : preferences);
-        UserPreference preference =
-                userPreferenceRepository.findById(userId).orElseGet(() -> UserPreference.createEmpty(userId));
-        preference.overwrite(payload);
-        userPreferenceRepository.save(preference);
     }
 
     private String toJson(Object value) {

@@ -144,6 +144,16 @@ class CustomSectorTreeServiceTest {
     }
 
     @Test
+    void 한국_버전을_되돌려도_지금_화면_설정은_그대로_둔다() throws Exception {
+        String snapshotJson = objectMapper.writeValueAsString(new CustomSnapshotPayload(
+                2, List.of(), List.of(), List.of(), List.of(), List.of(), Map.of("shared.mine.maxDepth", 1)));
+
+        service.restore(snapshotJson, USER_ID, ClassificationMarket.KOREA, 99L);
+
+        Mockito.verifyNoInteractions(userPreferenceRepository);
+    }
+
+    @Test
     void 일본_버전은_업종과_종목만_담고_되돌릴_때_설정을_건드리지_않는다() throws Exception {
         CustomSector japan = CustomSector.createParent(USER_ID, ClassificationMarket.JAPAN, "자동차");
         ReflectionTestUtils.setField(japan, "id", 20L);

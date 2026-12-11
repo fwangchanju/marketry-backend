@@ -65,7 +65,7 @@ public enum ClassificationMarket {
                 : storedStockCode;
     }
 
-    /** 버전에 약칭·색상·시가총액 구간·화면 설정까지 담는 시장인지. 아니면 업종과 종목 배정만 담고 되돌린다. */
+    /** 버전에 약칭·색상·시가총액 구간까지 담아 되돌리는 시장인지. 아니면 업종과 종목 배정만 담고 되돌린다. */
     public boolean keepsSettingsInSnapshot() {
         return this == KOREA;
     }
