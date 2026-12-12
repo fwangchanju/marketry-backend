@@ -16,7 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DefaultPreferenceService {
-    private static final Set<String> PROFILES = Set.of("marketry", "exchange", "japan", "usa");
+    // MODE별 기본값(marketry·exchange·mine)과 MODE와 상관없는 공통 값(common). japan·usa는 옛 일본·미국 지도 기본값이다.
+    private static final Set<String> PROFILES = Set.of("marketry", "exchange", "mine", "common", "japan", "usa");
+    // 국가별로 따로 두는 시가총액 범위 — MODE 기본값 안에 "국가.tierRangeMinValue"처럼 둔다. 한국은 앞머리 없는 옛 이름 그대로다.
+    private static final Set<String> TIER_MARKETS = Set.of("taiwan", "japan", "usa");
+    private static final Set<String> TIER_VALUE_KEYS = Set.of("tierRangeMinValue", "tierRangeMaxValue");
+    // 공통 설정 탭의 값(종목 정보·종목 차트 여는 방식).
+    private static final Set<String> STOCK_CHART_TRIGGERS = Set.of("rightClick", "click", "doubleClick");
     // 일본 지도 기본값 — 일본 지도 설정의 값 이름 그대로 쓴다. 텔레그램 일본 이미지와 개인 설정이 없는 화면이 읽는다.
     private static final Set<String> JAPAN_KEYS = Set.of(
             "sectorLevelEnabled",
@@ -91,6 +97,21 @@ public class DefaultPreferenceService {
 
     private void validateProfile(String profile, Object value) {
         if (!(value instanceof Map<?, ?> settings)) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+        if (profile.equals("common")) {
+            for (Object key : settings.keySet()) {
+                if (!(key instanceof String name)) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+                Object item = settings.get(name);
+                boolean valid =
+                        switch (name) {
+                            case "stockChartTrigger" ->
+                                item instanceof String trigger && STOCK_CHART_TRIGGERS.contains(trigger);
+                            case "stockPopupOnHover" -> item instanceof Boolean;
+                            default -> false;
+                        };
+                if (!valid) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+            }
+            return;
+        }
         if (profile.equals("japan") || profile.equals("usa")) {
             for (Object key : settings.keySet()) {
                 if (!(key instanceof String name) || !JAPAN_KEYS.contains(name)) {
@@ -101,15 +122,32 @@ public class DefaultPreferenceService {
             return;
         }
         for (Object key : settings.keySet()) {
-            if (!(key instanceof String name) || !PROFILE_KEYS.contains(name)) {
+            if (!(key instanceof String name)) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+            String marketTierKey = marketTierKey(name);
+            if (marketTierKey != null) {
+                validateValue(marketTierKey, settings.get(name));
+                continue;
+            }
+            if (!PROFILE_KEYS.contains(name)) {
                 throw new BadRequestException(ErrorCode.INVALID_INPUT);
             }
-            if ((profile.equals("marketry") && name.equals("excludedSectorNames"))
+            // 그룹 제외는 기본값이 없다(내 기준은 자기 분류 데이터에 둔다).
+            if ((profile.equals("mine") && LIST_KEYS.contains(name))
+                    || (profile.equals("marketry") && name.equals("excludedSectorNames"))
                     || (profile.equals("exchange") && name.equals("excludedSectorKeys"))) {
                 throw new BadRequestException(ErrorCode.INVALID_INPUT);
             }
             validateValue(name, settings.get(name));
         }
+    }
+
+    // "japan.tierRangeMinValue" → "tierRangeMinValue". 국가별 시가총액 이름이 아니면 null.
+    private String marketTierKey(String name) {
+        int dot = name.indexOf('.');
+        if (dot < 0) return null;
+        String market = name.substring(0, dot);
+        String item = name.substring(dot + 1);
+        return TIER_MARKETS.contains(market) && TIER_VALUE_KEYS.contains(item) ? item : null;
     }
 
     private void validateValue(String key, Object value) {

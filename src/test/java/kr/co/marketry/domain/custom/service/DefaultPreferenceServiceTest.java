@@ -72,4 +72,50 @@ class DefaultPreferenceServiceTest {
         assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("maxDepth", 2))))
                 .isInstanceOf(BadRequestException.class);
     }
+
+    @Test
+    void 내_기준과_공통_설정과_국가별_시가총액을_저장한다() {
+        Map<String, Object> payload = Map.of(
+                "marketry",
+                        Map.of(
+                                "tierRangeMinValue",
+                                1_000_000_000_000L,
+                                "japan.tierRangeMinValue",
+                                0,
+                                "usa.tierRangeMaxValue",
+                                10_000_000_000L),
+                "mine",
+                        Map.of(
+                                "boxSizeMarketCapRatio",
+                                40,
+                                "taiwan.tierRangeMinValue",
+                                30_000_000_000L,
+                                "colorCustomOn",
+                                true),
+                "common", Map.of("stockChartTrigger", "doubleClick", "stockPopupOnHover", false));
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.save(any(DefaultPreference.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.update(payload)).isEqualTo(payload);
+    }
+
+    @Test
+    void 국가별_시가총액은_정해진_국가와_항목만_받는다() {
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("china.tierRangeMinValue", 0))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("japan.boxSizeMarketCapRatio", 40))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("japan.tierRangeMinValue", -1))))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void 내_기준에는_그룹_제외를_넣을_수_없고_공통_설정은_정해진_값만_받는다() {
+        assertThatThrownBy(() -> service.update(Map.of("mine", Map.of("excludedSectorKeys", java.util.List.of("k")))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("common", Map.of("stockChartTrigger", "hover"))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("common", Map.of("boxSizeMarketCapRatio", 40))))
+                .isInstanceOf(BadRequestException.class);
+    }
 }
