@@ -46,24 +46,10 @@ class DefaultPreferenceServiceTest {
     }
 
     @Test
-    void 일본_기본값은_일본_지도_설정_이름으로_저장한다() {
-        Map<String, Object> japan =
-                Map.of("topPickEnabled", true, "topPickDepth", 1, "topPickCount", 2, "maxDepth", 2, "decimalPlaces", 1);
-        when(repository.findById(1L)).thenReturn(Optional.empty());
-        when(repository.save(any(DefaultPreference.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        Map<String, Object> saved = service.update(Map.of("japan", japan));
-
-        assertThat(saved).isEqualTo(Map.of("japan", japan));
-    }
-
-    @Test
-    void 일본_기본값에_한국_전용_키나_모르는_키를_넣을_수_없다() {
-        assertThatThrownBy(() -> service.update(Map.of("japan", Map.of("excludedSectorKeys", java.util.List.of("k")))))
+    void 옛_일본_미국_기본값은_받지_않는다() {
+        assertThatThrownBy(() -> service.update(Map.of("japan", Map.of("topPickCount", 2))))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.update(Map.of("japan", Map.of("unknown", 1))))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.update(Map.of("japan", Map.of("topPickCount", 4))))
+        assertThatThrownBy(() -> service.update(Map.of("usa", Map.of("topPickCount", 2))))
                 .isInstanceOf(BadRequestException.class);
     }
 
