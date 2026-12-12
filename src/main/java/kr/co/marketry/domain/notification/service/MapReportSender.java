@@ -37,14 +37,14 @@ public class MapReportSender {
     private static final String KOREA_HEADER = "#코스피 #코스닥";
     private static final String KOREA_CLOSE_HEADER = "#코스피 #코스닥 #마감";
     private static final String KOREA_AFTER_HOURS_HEADER = "#코스피 #코스닥 #애프터마켓";
-    private static final String JAPAN_HEADER = "#니케이 (20분 지연)";
-    private static final String JAPAN_CLOSE_HEADER = "#니케이 #마감 (20분 지연)";
+    private static final String JAPAN_HEADER = "#닛케이 (20분 지연)";
+    private static final String JAPAN_CLOSE_HEADER = "#닛케이 #마감 (20분 지연)";
     // 일본 정규장 마감 시각. 이 시각의 시세가 종가라 #마감을 붙인다.
     private static final LocalTime JAPAN_CLOSE_TIME = LocalTime.of(15, 30);
     private static final String KOREA_MAP_ERROR_SOURCE = "국내 지도";
     private static final String JAPAN_MAP_ERROR_SOURCE = "일본 지도";
     private static final String USA_MAP_ERROR_SOURCE = "미국 지도";
-    private static final String USA_HEADER = "#SNP500 #마감";
+    private static final String USA_HEADER = "#SP500 #마감";
     // 지도 모바일 캡처 판 안의 첫 화면 업종 헤더. 보내는 지도 이미지에 그려진 업종과 등락률을 그대로 캡션에 쓴다(국내·일본 공통).
     private static final String MAP_ROW_SELECTOR = "[data-captureid='map-mobile-capture'] [data-capture-row]";
 
