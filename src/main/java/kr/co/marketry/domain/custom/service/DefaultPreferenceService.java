@@ -16,28 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DefaultPreferenceService {
-    // MODE별 기본값(marketry·exchange·mine)과 MODE와 상관없는 공통 값(common). japan·usa는 옛 일본·미국 지도 기본값이다.
-    private static final Set<String> PROFILES = Set.of("marketry", "exchange", "mine", "common", "japan", "usa");
+    // MODE별 기본값(marketry·exchange·mine)과 MODE와 상관없는 공통 값(common). 옛 일본·미국 지도 기본값(japan·usa)은 2026-12-13에 지웠다.
+    private static final Set<String> PROFILES = Set.of("marketry", "exchange", "mine", "common");
     // 국가별로 따로 두는 시가총액 범위 — MODE 기본값 안에 "국가.tierRangeMinValue"처럼 둔다. 한국은 앞머리 없는 옛 이름 그대로다.
     private static final Set<String> TIER_MARKETS = Set.of("taiwan", "japan", "usa");
     private static final Set<String> TIER_VALUE_KEYS = Set.of("tierRangeMinValue", "tierRangeMaxValue");
     // 공통 설정 탭의 값(종목 정보·종목 차트 여는 방식).
     private static final Set<String> STOCK_CHART_TRIGGERS = Set.of("rightClick", "click", "doubleClick");
-    // 일본 지도 기본값 — 일본 지도 설정의 값 이름 그대로 쓴다. 텔레그램 일본 이미지와 개인 설정이 없는 화면이 읽는다.
-    private static final Set<String> JAPAN_KEYS = Set.of(
-            "sectorLevelEnabled",
-            "maxDepth",
-            "depthMetricEnabled",
-            "activeDepthMetric",
-            "depthMetricMinIndex",
-            "depthMetricMaxIndex",
-            "boxSizeMarketCapRatio",
-            "stockLabelEnabled",
-            "stockLabelModeIndex",
-            "decimalPlaces",
-            "topPickEnabled",
-            "topPickDepth",
-            "topPickCount");
     private static final Set<String> PROFILE_KEYS = Set.of(
             "avgChangeRateUseSimple",
             "boxSizeMarketCapRatio",
@@ -109,15 +94,6 @@ public class DefaultPreferenceService {
                             default -> false;
                         };
                 if (!valid) throw new BadRequestException(ErrorCode.INVALID_INPUT);
-            }
-            return;
-        }
-        if (profile.equals("japan") || profile.equals("usa")) {
-            for (Object key : settings.keySet()) {
-                if (!(key instanceof String name) || !JAPAN_KEYS.contains(name)) {
-                    throw new BadRequestException(ErrorCode.INVALID_INPUT);
-                }
-                validateValue(name, settings.get(name));
             }
             return;
         }
