@@ -96,6 +96,29 @@ class DefaultPreferenceServiceTest {
     }
 
     @Test
+    void 나라별_지도_태그를_MARKETRY와_거래소_기본값에_저장한다() {
+        Map<String, Object> payload = Map.of(
+                "marketry", Map.of("korea.sectorTags", Map.of("b8993daa-26f1-4c1d-b09c-a2b03b2d4709", 2)),
+                "exchange", Map.of("japan.sectorTags", Map.of("S1", 0, "S2", 4)));
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.save(any(DefaultPreference.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.update(payload)).isEqualTo(payload);
+    }
+
+    @Test
+    void 내_기준과_모르는_국가와_범위_밖_태그는_받지_않는다() {
+        assertThatThrownBy(() -> service.update(Map.of("mine", Map.of("korea.sectorTags", Map.of("k", 0)))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("china.sectorTags", Map.of("k", 0)))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("korea.sectorTags", Map.of("k", 5)))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("korea.sectorTags", java.util.List.of("k")))))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void 내_기준에는_그룹_제외를_넣을_수_없고_공통_설정은_정해진_값만_받는다() {
         assertThatThrownBy(() -> service.update(Map.of("mine", Map.of("excludedSectorKeys", java.util.List.of("k")))))
                 .isInstanceOf(BadRequestException.class);

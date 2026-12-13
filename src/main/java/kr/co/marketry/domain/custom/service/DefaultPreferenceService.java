@@ -21,6 +21,11 @@ public class DefaultPreferenceService {
     // 국가별로 따로 두는 시가총액 범위 — MODE 기본값 안에 "국가.tierRangeMinValue"처럼 둔다. 한국은 앞머리 없는 옛 이름 그대로다.
     private static final Set<String> TIER_MARKETS = Set.of("taiwan", "japan", "usa");
     private static final Set<String> TIER_VALUE_KEYS = Set.of("tierRangeMinValue", "tierRangeMaxValue");
+    // 지도 태그 — 업종 이름표와 태그 번호가 국가마다 달라 MODE 기본값 안에 "국가.sectorTags"로 국가별로 둔다.
+    // 기본값은 MARKETRY·거래소만 갖는다(내 기준은 각자 만든 분류에 붙인다). 태그 번호는 화면의 색 다섯 개(0~4)다.
+    private static final Set<String> TAG_MARKETS = Set.of("korea", "japan", "taiwan", "usa");
+    private static final String SECTOR_TAGS_KEY = "sectorTags";
+    private static final int SECTOR_TAG_COUNT = 5;
     // 공통 설정 탭의 값(종목 정보·종목 차트 여는 방식).
     private static final Set<String> STOCK_CHART_TRIGGERS = Set.of("rightClick", "click", "doubleClick");
     private static final Set<String> PROFILE_KEYS = Set.of(
@@ -104,6 +109,11 @@ public class DefaultPreferenceService {
                 validateValue(marketTierKey, settings.get(name));
                 continue;
             }
+            if (isMarketSectorTagsKey(name)) {
+                if (profile.equals("mine")) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+                validateSectorTags(settings.get(name));
+                continue;
+            }
             if (!PROFILE_KEYS.contains(name)) {
                 throw new BadRequestException(ErrorCode.INVALID_INPUT);
             }
@@ -124,6 +134,27 @@ public class DefaultPreferenceService {
         String market = name.substring(0, dot);
         String item = name.substring(dot + 1);
         return TIER_MARKETS.contains(market) && TIER_VALUE_KEYS.contains(item) ? item : null;
+    }
+
+    // "korea.sectorTags"처럼 국가별 태그 이름인지 확인한다.
+    private boolean isMarketSectorTagsKey(String name) {
+        int dot = name.indexOf('.');
+        if (dot < 0) return false;
+        return TAG_MARKETS.contains(name.substring(0, dot))
+                && name.substring(dot + 1).equals(SECTOR_TAGS_KEY);
+    }
+
+    // 업종 고정 이름표 → 태그 번호(0~4). 값은 화면의 태그 색 다섯 개 범위만 받는다.
+    private void validateSectorTags(Object value) {
+        if (!(value instanceof Map<?, ?> tags)) throw new BadRequestException(ErrorCode.INVALID_INPUT);
+        for (Map.Entry<?, ?> tag : tags.entrySet()) {
+            if (!(tag.getKey() instanceof String key) || key.isBlank()) {
+                throw new BadRequestException(ErrorCode.INVALID_INPUT);
+            }
+            if (!(tag.getValue() instanceof Integer number) || number < 0 || number >= SECTOR_TAG_COUNT) {
+                throw new BadRequestException(ErrorCode.INVALID_INPUT);
+            }
+        }
     }
 
     private void validateValue(String key, Object value) {

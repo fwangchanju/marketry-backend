@@ -30,6 +30,11 @@ public class TelegramImageLegacySettingService {
     /** 한국 MARKETRY 저장 이름의 앞머리(화면의 저장 이름 규칙 시장.모드.항목, 2026-12-07). */
     private static final String MARKETRY_PREFIX = "korea.marketry.";
 
+    /** 지도 태그 — 기본값에는 국가 이름을 붙여 두고, 발송값에는 다른 항목처럼 이름만 쓴다. */
+    private static final String DEFAULT_SECTOR_TAGS_KEY = "korea.sectorTags";
+
+    private static final String SECTOR_TAGS_ITEM = "sectorTags";
+
     /** 텔레그램 이미지에 쓰는 항목 이름. 관리 기본값과 같은 항목 이름이다. */
     private static final Set<String> IMAGE_ITEMS = Set.of(
             "tierRangeMinIndex",
@@ -133,6 +138,11 @@ public class TelegramImageLegacySettingService {
                 if (stored.containsKey(key)) imagePreferences.put(key, stored.get(key));
             });
         }
+        // 지도 태그는 기본값에 "korea.sectorTags"로 두고 발송값에는 다른 항목처럼 이름만 "sectorTags"로 보낸다.
+        Object sectorTags = useDefaults
+                ? marketryDefaults.get(DEFAULT_SECTOR_TAGS_KEY)
+                : stored.get(MARKETRY_PREFIX + SECTOR_TAGS_ITEM);
+        if (sectorTags != null) imagePreferences.put(SECTOR_TAGS_ITEM, sectorTags);
         return new Response(imagePreferences, excluded, ownerTiers);
     }
 
