@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
@@ -82,5 +83,18 @@ class TelegramImageLegacySettingServiceTest {
         assertThat(response.preferences()).doesNotContainKey("stockLabelModeIndex");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융"));
         verify(preferences, never()).findById(7L);
+    }
+
+    @Test
+    void 캡처_발송값에_한국_MARKETRY_지도_태그를_넣는다() {
+        DefaultPreference defaults = DefaultPreference.create();
+        defaults.update("{\"marketry\":{\"korea.sectorTags\":{\"S1\":2}}}");
+        when(defaultPreferences.findById(1L)).thenReturn(Optional.of(defaults));
+        when(sectors.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of());
+        when(tiers.getValueTiers(7L)).thenReturn(List.of());
+
+        TelegramImageLegacySettingService.Response response = service.findForCapture();
+
+        assertThat(response.preferences()).containsEntry("sectorTags", Map.of("S1", 2));
     }
 }
