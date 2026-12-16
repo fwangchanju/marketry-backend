@@ -16,6 +16,7 @@ import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
 import kr.co.marketry.domain.notification.schedule.TelegramSendSchedule;
+import kr.co.marketry.domain.notification.service.MapReportSender.CloseMap;
 import kr.co.marketry.domain.notification.service.TelegramReportDispatcher;
 import kr.co.marketry.domain.stock.collector.UsaQuoteCollector;
 import kr.co.marketry.domain.stock.collector.UsaQuoteCollector.Result;
@@ -53,7 +54,7 @@ class UsaQuoteSchedulerTest {
         scheduler.collect(at(6, 5));
         scheduler.collect(at(6, 10));
 
-        verify(dispatcher, times(1)).sendUsa();
+        verify(dispatcher, times(1)).sendClose(CloseMap.USA);
     }
 
     @Test
@@ -64,7 +65,7 @@ class UsaQuoteSchedulerTest {
 
         scheduler.collect(at(6, 5));
 
-        verify(dispatcher, never()).sendUsa();
+        verify(dispatcher, never()).sendClose(CloseMap.USA);
     }
 
     @Test
@@ -74,7 +75,7 @@ class UsaQuoteSchedulerTest {
 
         scheduler.collect(at(5, 30));
 
-        verify(dispatcher, never()).sendUsa();
+        verify(dispatcher, never()).sendClose(CloseMap.USA);
     }
 
     @Test

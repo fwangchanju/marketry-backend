@@ -9,6 +9,7 @@ import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
 import kr.co.marketry.domain.notification.schedule.TelegramSendSchedule;
+import kr.co.marketry.domain.notification.service.MapReportSender.CloseMap;
 import kr.co.marketry.domain.notification.service.TelegramReportDispatcher;
 import kr.co.marketry.domain.stock.collector.UsaQuoteCollector;
 import lombok.extern.slf4j.Slf4j;
@@ -95,7 +96,7 @@ public class UsaQuoteScheduler {
     private void sendUsaMap() {
         try {
             if (telegramSendSchedule.sendEnabled()) {
-                telegramReportDispatcher.sendUsa();
+                telegramReportDispatcher.sendClose(CloseMap.USA);
             }
         } catch (RuntimeException failure) {
             log.warn("[미국시세] 미국 지도 발송 실패", failure);

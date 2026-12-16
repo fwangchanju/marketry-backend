@@ -43,8 +43,6 @@ public class MapReportSender {
     private static final LocalTime JAPAN_CLOSE_TIME = LocalTime.of(15, 30);
     private static final String KOREA_MAP_ERROR_SOURCE = "국내 지도";
     private static final String JAPAN_MAP_ERROR_SOURCE = "일본 지도";
-    private static final String USA_MAP_ERROR_SOURCE = "미국 지도";
-    private static final String USA_HEADER = "#SP500 #마감";
     // 지도 모바일 캡처 판 안의 첫 화면 업종 헤더. 보내는 지도 이미지에 그려진 업종과 등락률을 그대로 캡션에 쓴다(국내·일본 공통).
     private static final String MAP_ROW_SELECTOR = "[data-captureid='map-mobile-capture'] [data-capture-row]";
 
@@ -110,26 +108,53 @@ public class MapReportSender {
         return sendJapanMap(markedCapture) ? JapanSendResult.SENT : JapanSendResult.TELEGRAM_SEND_FAILED;
     }
 
-    public UsaSendResult sendLatestUsaOnce() {
+    /** 관리자 테스트 발송 — 미국·대만의 가장 최근 종가 지도를 한 장 보낸다. */
+    public CloseSendResult sendLatestCloseOnce(CloseMap map) {
         OverseasStockQuoteService.QuoteSnapshot snapshot;
         try {
-            snapshot = overseasStockQuoteService.findQuotes("USA", null);
+            snapshot = overseasStockQuoteService.findQuotes(map.name(), null);
         } catch (Exception e) {
-            log.warn("[홈리포트] 미국 최신 시세 조회 실패 | context : {}", e.getClass().getSimpleName());
-            escalationPublisher.report(
-                    USA_MAP_ERROR_SOURCE, EscalateException.wrap(ErrorCode.MAP_QUOTE_LOOKUP_FAILED, e));
-            return UsaSendResult.QUOTE_LOOKUP_FAILED;
+            log.warn(
+                    "[홈리포트] {} 최신 시세 조회 실패 | context : {}",
+                    map.label,
+                    e.getClass().getSimpleName());
+            escalationPublisher.report(map.errorSource(), EscalateException.wrap(ErrorCode.MAP_QUOTE_LOOKUP_FAILED, e));
+            return CloseSendResult.QUOTE_LOOKUP_FAILED;
         }
-        if (snapshot.snapshotTime() == null) return UsaSendResult.NO_QUOTES;
+        if (snapshot.snapshotTime() == null) return CloseSendResult.NO_QUOTES;
 
-        Optional<CapturedUsaMap> captured = captureUsaMap();
-        if (captured.isEmpty()) return UsaSendResult.MAP_CAPTURE_FAILED;
-        CapturedUsaMap testCapture = captured.get();
-        CapturedUsaMap markedCapture = new CapturedUsaMap(testCapture.images(), withTestMarker(testCapture.caption()));
-        return sendUsaMap(markedCapture) ? UsaSendResult.SENT : UsaSendResult.TELEGRAM_SEND_FAILED;
+        Optional<CapturedCloseMap> captured = captureCloseMap(map);
+        if (captured.isEmpty()) return CloseSendResult.MAP_CAPTURE_FAILED;
+        CapturedCloseMap marked = new CapturedCloseMap(
+                captured.get().images(), withTestMarker(captured.get().caption()));
+        return sendCloseMap(map, marked) ? CloseSendResult.SENT : CloseSendResult.TELEGRAM_SEND_FAILED;
     }
 
-    public enum UsaSendResult {
+    /** 하루 한 번 종가 지도만 보내는 시장. 이름은 시세 저장에 쓰는 시장 값과 같다. */
+    public enum CloseMap {
+        USA("미국", RenderTarget.USA_MAP_MOBILE, "#SP500 #마감"),
+        TAIWAN("대만", RenderTarget.TAIWAN_MAP_MOBILE, "#대만가권 #마감");
+
+        private final String label;
+        private final RenderTarget target;
+        private final String header;
+
+        CloseMap(String label, RenderTarget target, String header) {
+            this.label = label;
+            this.target = target;
+            this.header = header;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        private String errorSource() {
+            return label + " 지도";
+        }
+    }
+
+    public enum CloseSendResult {
         SENT,
         NO_QUOTES,
         QUOTE_LOOKUP_FAILED,
@@ -232,28 +257,28 @@ public class MapReportSender {
         }
     }
 
-    /** 미국 종가를 저장한 직후 미국 지도를 한 번 보낸다(UsaQuoteScheduler가 저장한 회차에서만 부른다). */
-    public void sendUsa() {
-        captureUsaMap().ifPresent(this::sendUsaMap);
+    /** 종가를 저장한 직후 그 시장의 지도를 한 번 보낸다(UsaQuoteScheduler·TaiwanQuoteScheduler가 저장한 회차에서만 부른다). */
+    public void sendClose(CloseMap map) {
+        captureCloseMap(map).ifPresent(captured -> sendCloseMap(map, captured));
     }
 
-    private Optional<CapturedUsaMap> captureUsaMap() {
+    private Optional<CapturedCloseMap> captureCloseMap(CloseMap map) {
         CaptureResult captured;
         try {
             captured = screenshotClient.captureWithRows(
-                    RenderTarget.USA_MAP_MOBILE.path(Optional.of(RenderBasis.CLOSE)),
-                    RenderTarget.USA_MAP_MOBILE.selector(),
-                    MAP_ROW_SELECTOR);
+                    map.target.path(Optional.of(RenderBasis.CLOSE)), map.target.selector(), MAP_ROW_SELECTOR);
         } catch (Exception e) {
             escalationPublisher.report(
-                    USA_MAP_ERROR_SOURCE, EscalateException.wrap(ErrorCode.SCREENSHOT_CAPTURE_FAILED, e));
-            log.warn("[홈리포트] 미국 지도 캡처 실패로 미국 발송 생략 | context : {}", e.getClass().getSimpleName());
+                    map.errorSource(), EscalateException.wrap(ErrorCode.SCREENSHOT_CAPTURE_FAILED, e));
+            log.warn(
+                    "[홈리포트] {} 지도 캡처 실패로 발송 생략 | context : {}",
+                    map.label,
+                    e.getClass().getSimpleName());
             return Optional.empty();
         }
         if (captured.images().isEmpty()) {
-            escalationPublisher.report(
-                    USA_MAP_ERROR_SOURCE, new EscalateException(ErrorCode.SCREENSHOT_CAPTURE_FAILED));
-            log.warn("[홈리포트] 미국 지도 캡처 결과가 비어 있어 미국 발송 생략");
+            escalationPublisher.report(map.errorSource(), new EscalateException(ErrorCode.SCREENSHOT_CAPTURE_FAILED));
+            log.warn("[홈리포트] {} 지도 캡처 결과가 비어 있어 발송 생략", map.label);
             return Optional.empty();
         }
         try {
@@ -261,31 +286,35 @@ public class MapReportSender {
                     sectorRankingTextBuilder.buildCaptionFromRenderedRows(captured.rows(), CAPTION_SECTOR_COUNT);
             if (topSectors == null || topSectors.isBlank()) {
                 escalationPublisher.report(
-                        USA_MAP_ERROR_SOURCE, new EscalateException(ErrorCode.MAP_CAPTION_BUILD_FAILED));
-                log.warn("[홈리포트] 미국 대분류 TOP2를 읽지 못해 미국 지도 발송 생략");
+                        map.errorSource(), new EscalateException(ErrorCode.MAP_CAPTION_BUILD_FAILED));
+                log.warn("[홈리포트] {} 대분류 TOP2를 읽지 못해 지도 발송 생략", map.label);
                 return Optional.empty();
             }
-            return Optional.of(new CapturedUsaMap(captured.images(), USA_HEADER + "\n" + topSectors));
+            return Optional.of(new CapturedCloseMap(captured.images(), map.header + "\n" + topSectors));
         } catch (Exception e) {
             escalationPublisher.report(
-                    USA_MAP_ERROR_SOURCE, EscalateException.wrap(ErrorCode.MAP_CAPTION_BUILD_FAILED, e));
+                    map.errorSource(), EscalateException.wrap(ErrorCode.MAP_CAPTION_BUILD_FAILED, e));
             log.warn(
-                    "[홈리포트] 미국 지도 캡션 처리 실패로 미국 발송 생략 | context : {}",
+                    "[홈리포트] {} 지도 캡션 처리 실패로 발송 생략 | context : {}",
+                    map.label,
                     e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
 
-    private boolean sendUsaMap(CapturedUsaMap captured) {
+    private boolean sendCloseMap(CloseMap map, CapturedCloseMap captured) {
         try {
             telegramClient.sendPhoto(
                     telegramProperties.chatId(), captured.images().get(0), captured.caption());
-            log.info("홈 리포트 발송 완료: 미국 시장 지도 1장");
+            log.info("홈 리포트 발송 완료: {} 시장 지도 1장", map.label);
             return true;
         } catch (Exception e) {
-            log.warn("[홈리포트] 미국 지도 텔레그램 발송 실패 | context : {}", e.getClass().getSimpleName());
+            log.warn(
+                    "[홈리포트] {} 지도 텔레그램 발송 실패 | context : {}",
+                    map.label,
+                    e.getClass().getSimpleName());
             escalationPublisher.report(
-                    USA_MAP_ERROR_SOURCE, EscalateException.wrap(ErrorCode.TELEGRAM_IMAGE_SEND_FAILED, e));
+                    map.errorSource(), EscalateException.wrap(ErrorCode.TELEGRAM_IMAGE_SEND_FAILED, e));
             return false;
         }
     }
@@ -342,7 +371,7 @@ public class MapReportSender {
 
     private record CapturedJapanMap(List<byte[]> images, String caption) {}
 
-    private record CapturedUsaMap(List<byte[]> images, String caption) {}
+    private record CapturedCloseMap(List<byte[]> images, String caption) {}
 
     // 마지막 종가 구간의 스냅샷에는 마감 태그를, 메인 마켓이 끝나 애프터 마켓 별도 등락률로 찍는 회차에는 애프터마켓 태그를 더한다.
     private String koreaHeader(Optional<RenderBasis> basis, LocalDateTime dataTime) {

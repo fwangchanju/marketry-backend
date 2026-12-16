@@ -17,8 +17,8 @@ public class TelegramReportDispatcher {
         return mapReportSender.send(dataTime);
     }
 
-    public void sendUsa() {
-        mapReportSender.sendUsa();
+    public void sendClose(MapReportSender.CloseMap map) {
+        mapReportSender.sendClose(map);
     }
 
     public void sendJapanIfNew(LocalDateTime dataTime) {
@@ -33,8 +33,8 @@ public class TelegramReportDispatcher {
         return mapReportSender.sendLatestJapan();
     }
 
-    public MapReportSender.UsaSendResult sendLatestUsaOnce() {
-        return mapReportSender.sendLatestUsaOnce();
+    public MapReportSender.CloseSendResult sendLatestCloseOnce(MapReportSender.CloseMap map) {
+        return mapReportSender.sendLatestCloseOnce(map);
     }
 
     public MapReportSender.JapanSendResult sendLatestJapanOnce() {

@@ -2,6 +2,7 @@ package kr.co.marketry.domain.notification.controller;
 
 import kr.co.marketry.domain.notification.dto.TelegramSendSettingRequest;
 import kr.co.marketry.domain.notification.dto.TelegramSendSettingResponse;
+import kr.co.marketry.domain.notification.service.MapReportSender.CloseMap;
 import kr.co.marketry.domain.notification.service.TelegramReportDispatcher;
 import kr.co.marketry.domain.notification.service.TelegramSendSettingService;
 import lombok.RequiredArgsConstructor;
@@ -67,15 +68,29 @@ public class AdminTelegramSettingController {
 
     @PostMapping("/send-usa-once")
     public ResponseEntity<?> sendUsaOnce() {
-        return switch (telegramReportDispatcher.sendLatestUsaOnce()) {
+        return sendCloseOnce(CloseMap.USA);
+    }
+
+    @PostMapping("/send-taiwan-once")
+    public ResponseEntity<?> sendTaiwanOnce() {
+        return sendCloseOnce(CloseMap.TAIWAN);
+    }
+
+    private ResponseEntity<?> sendCloseOnce(CloseMap map) {
+        String market = map.name();
+        String label = map.label();
+        return switch (telegramReportDispatcher.sendLatestCloseOnce(map)) {
             case SENT -> ResponseEntity.noContent().build();
-            case NO_QUOTES -> sendFailure(HttpStatus.CONFLICT, "NO_USA_QUOTES", "발송할 미국 시세가 없습니다.");
+            case NO_QUOTES ->
+                sendFailure(HttpStatus.CONFLICT, "NO_" + market + "_QUOTES", "발송할 " + label + " 시세가 없습니다.");
             case QUOTE_LOOKUP_FAILED ->
-                sendFailure(HttpStatus.INTERNAL_SERVER_ERROR, "USA_QUOTE_LOOKUP_FAILED", "미국 시세 조회에 실패했습니다.");
+                sendFailure(
+                        HttpStatus.INTERNAL_SERVER_ERROR, market + "_QUOTE_LOOKUP_FAILED", label + " 시세 조회에 실패했습니다.");
             case MAP_CAPTURE_FAILED ->
-                sendFailure(HttpStatus.FAILED_DEPENDENCY, "USA_MAP_CAPTURE_FAILED", "미국 지도 캡처에 실패했습니다.");
+                sendFailure(HttpStatus.FAILED_DEPENDENCY, market + "_MAP_CAPTURE_FAILED", label + " 지도 캡처에 실패했습니다.");
             case TELEGRAM_SEND_FAILED ->
-                sendFailure(HttpStatus.FAILED_DEPENDENCY, "USA_TELEGRAM_SEND_FAILED", "미국 지도 텔레그램 전송에 실패했습니다.");
+                sendFailure(
+                        HttpStatus.FAILED_DEPENDENCY, market + "_TELEGRAM_SEND_FAILED", label + " 지도 텔레그램 전송에 실패했습니다.");
         };
     }
 
