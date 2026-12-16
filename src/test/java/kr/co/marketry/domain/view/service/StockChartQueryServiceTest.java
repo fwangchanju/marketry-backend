@@ -226,6 +226,71 @@ class StockChartQueryServiceTest {
                         eq("JAPAN"), any(), any());
     }
 
+    private static OverseasStockQuote usaQuote(String time, String price) {
+        return OverseasStockQuote.create(
+                new OverseasStockQuoteId("USA", "AAPL", LocalDateTime.parse(time)),
+                new BigDecimal(price),
+                new BigDecimal("332.67"),
+                BigDecimal.ZERO,
+                BigDecimal.ONE);
+    }
+
+    private void givenUsaDaily(String date) {
+        BigDecimal close = new BigDecimal("332.67");
+        when(overseasRepository.findByIdMarketAndIdStockCodeAndIdTradeDateGreaterThanEqualOrderByIdTradeDateAsc(
+                        eq("USA"), eq("AAPL"), any()))
+                .thenReturn(List.of(OverseasStockDaily.create(
+                        "USA",
+                        "AAPL",
+                        LocalDate.parse(date),
+                        close,
+                        close,
+                        close,
+                        close,
+                        100,
+                        LocalDateTime.of(2026, 12, 15, 6, 30))));
+    }
+
+    private void givenUsaQuotes(OverseasStockQuote... quotes) {
+        when(quoteRepository.findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter(eq("USA"), eq("AAPL"), any()))
+                .thenReturn(List.of(quotes));
+    }
+
+    @Test
+    void 미국은_일봉이_저장되기_전_정규장_5분_시세로_임시_봉을_붙인다() {
+        givenUsaDaily("2026-12-14");
+        givenUsaQuotes(
+                usaQuote("2026-12-15T09:25", "999"), // 프리마켓 값은 쓰지 않는다
+                usaQuote("2026-12-15T09:30", "332"),
+                usaQuote("2026-12-15T11:00", "334"),
+                usaQuote("2026-12-15T15:35", "327"), // 한국·일본 마감(15:30) 뒤도 미국은 정규장이다
+                usaQuote("2026-12-15T16:00", "328"),
+                usaQuote("2026-12-15T16:05", "1")); // 애프터마켓 값은 쓰지 않는다
+
+        List<StockDailyCandle> candles = service.getUsaDailyCandles("AAPL", 30);
+
+        StockDailyCandle today = candles.getLast();
+        assertThat(candles).hasSize(2);
+        assertThat(today.date()).isEqualTo(LocalDate.of(2026, 12, 15));
+        assertThat(today.provisional()).isTrue();
+        assertThat(today.open()).isEqualByComparingTo("332");
+        assertThat(today.high()).isEqualByComparingTo("334");
+        assertThat(today.low()).isEqualByComparingTo("327");
+        assertThat(today.close()).isEqualByComparingTo("328");
+        assertThat(today.volume()).isZero();
+    }
+
+    @Test
+    void 미국은_프리마켓이거나_그날_일봉이_있으면_임시_봉을_붙이지_않는다() {
+        givenUsaDaily("2026-12-15");
+        givenUsaQuotes(usaQuote("2026-12-15T10:00", "330"), usaQuote("2026-12-16T08:00", "335"));
+
+        List<StockDailyCandle> candles = service.getUsaDailyCandles("AAPL", 30);
+
+        assertThat(candles).hasSize(1);
+        assertThat(candles.getLast().provisional()).isFalse();
+    }
+
     @Test
     void 일본_장중_일봉은_종가_확인_전까지_임시_봉으로_표시한다() {
         var today = java.time.LocalDate.of(2026, 11, 26);
