@@ -22,6 +22,7 @@ import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.repository.SectorPriceSnapshotRepository;
 import kr.co.marketry.domain.stock.repository.StockDailyPriceRepository;
+import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.StockDailyCandle;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,8 +33,9 @@ class StockChartQueryServiceTest {
     private final OverseasStockDailyRepository overseasRepository = mock(OverseasStockDailyRepository.class);
     private final SectorPriceSnapshotRepository snapshotRepository = mock(SectorPriceSnapshotRepository.class);
     private final OverseasStockQuoteRepository quoteRepository = mock(OverseasStockQuoteRepository.class);
-    private final StockChartQueryService service =
-            new StockChartQueryService(repository, overseasRepository, snapshotRepository, quoteRepository);
+    private final PriceAdjustmentService adjustments = mock(PriceAdjustmentService.class);
+    private final StockChartQueryService service = new StockChartQueryService(
+            repository, overseasRepository, snapshotRepository, quoteRepository, adjustments);
 
     private static StockChartQueryService.IntradayPrice at(String time, String price) {
         return new StockChartQueryService.IntradayPrice(LocalDateTime.parse(time), new BigDecimal(price));
@@ -224,6 +226,61 @@ class StockChartQueryServiceTest {
         verify(overseasRepository, org.mockito.Mockito.never())
                 .findByIdMarketAndIdStockCodeAndIdTradeDateGreaterThanEqualOrderByIdTradeDateAsc(
                         eq("JAPAN"), any(), any());
+    }
+
+    @Test
+    void 분할_앞의_가격은_비율만큼_낮추고_거래량은_늘린다() {
+        when(repository.findByStockCodeAndExchangeTypeAndTradeDateGreaterThanEqualOrderByTradeDateAsc(
+                        eq("005930"), eq(ExchangeType.KRX), any()))
+                .thenReturn(List.of(
+                        price("2026-04-07", "820000", "821000", "767000", "788000", 122309),
+                        price("2026-04-13", "171200", "188300", "171200", "179200", 2572650)));
+        when(adjustments.eventsOf("005930"))
+                .thenReturn(
+                        List.of(new PriceAdjustmentService.Event(LocalDate.of(2026, 4, 13), new BigDecimal("0.2"))));
+
+        List<StockDailyCandle> candles = service.getDailyCandles("005930", 365);
+
+        assertThat(candles.getFirst().close()).isEqualByComparingTo("157600");
+        assertThat(candles.getFirst().high()).isEqualByComparingTo("164200");
+        assertThat(candles.getFirst().volume()).isEqualTo(611545);
+        assertThat(candles.getLast().close()).isEqualByComparingTo("179200");
+        assertThat(candles.getLast().volume()).isEqualTo(2572650);
+    }
+
+    @Test
+    void 분할이_여러_번이면_비율을_이어서_곱한다() {
+        List<StockDailyCandle> candles = StockChartQueryService.adjustForSplits(
+                List.of(candle("2026-01-02", "1000"), candle("2026-02-02", "500"), candle("2026-03-02", "100")),
+                List.of(
+                        new PriceAdjustmentService.Event(LocalDate.of(2026, 2, 2), new BigDecimal("0.5")),
+                        new PriceAdjustmentService.Event(LocalDate.of(2026, 3, 2), new BigDecimal("0.2"))));
+
+        assertThat(candles).extracting(candle -> candle.close().intValueExact()).containsExactly(100, 100, 100);
+    }
+
+    private static kr.co.marketry.domain.stock.entity.SectorPriceSnapshot snapshot(String price, String change) {
+        return kr.co.marketry.domain.stock.entity.SectorPriceSnapshot.create(
+                kr.co.marketry.common.enums.Market.KOSPI,
+                LocalDateTime.of(2026, 4, 13, 10, 0),
+                "010120",
+                ExchangeType.SOR,
+                "LS ELECTRIC",
+                new BigDecimal(price),
+                new BigDecimal(change),
+                BigDecimal.ZERO);
+    }
+
+    @Test
+    void 분할_당일_장중에는_5분_시세의_기준가로_앞의_봉을_맞춘다() {
+        List<StockDailyCandle> before = List.of(candle("2026-04-10", "788000"));
+
+        assertThat(StockChartQueryService.adjustForTodaySplit(before, snapshot("179200", "21600"))
+                        .getFirst()
+                        .close())
+                .isEqualByComparingTo("157600");
+        assertThat(StockChartQueryService.adjustForTodaySplit(before, snapshot("800000", "12000")))
+                .isEqualTo(before);
     }
 
     private static OverseasStockQuote usaQuote(String time, String price) {

@@ -41,6 +41,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 
 class UsaIntradayCollectorTest {
+    private final kr.co.marketry.domain.stock.service.OverseasSplitAdjuster splitAdjuster =
+            org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class);
     // 2026-11-12(EST, UTC-5): 프리마켓 04:00 = 09:00Z, 정규장 09:30 = 14:30Z, 정규장 종료 16:00 = 21:00Z, 애프터마켓 종료 20:00 =
     // 01:00Z(다음 날)
     private static final SessionTimes SESSIONS = new SessionTimes(
@@ -475,6 +477,7 @@ class UsaIntradayCollectorTest {
                 repository,
                 indexQuotes,
                 constituents,
+                splitAdjuster,
                 duration -> {},
                 Clock.fixed(now, ZoneOffset.UTC));
     }

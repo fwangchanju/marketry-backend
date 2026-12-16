@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import kr.co.marketry.domain.stock.enums.ExchangeType;
 import kr.co.marketry.domain.stock.repository.StockDailyPriceRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,6 +44,17 @@ public class PriceAdjustmentService {
         return factors;
     }
 
+    /** 한 종목의 기준가가 바뀐 날과 비율을 오래된 날부터 준다. 그날보다 앞선 가격에 비율을 곱하면 그날 기준으로 이어진다. */
+    public List<Event> eventsOf(String stockCode) {
+        return events().getOrDefault(stockCode, List.of());
+    }
+
+    /** 전체를 훑는 데 몇 초가 걸려, 일봉이 새로 쌓인 뒤 처음 차트를 여는 사람이 기다리지 않게 미리 읽어 둔다. 바뀐 것이 없으면 날짜만 확인한다. */
+    @Scheduled(initialDelay = 1, fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
+    public void warmUp() {
+        events();
+    }
+
     private Map<String, List<Event>> events() {
         LocalDate latest = repository
                 .findLatestTradeDateBefore(ExchangeType.KRX, LocalDate.of(9999, 1, 1))
@@ -59,7 +72,7 @@ public class PriceAdjustmentService {
         return loaded;
     }
 
-    private record Event(LocalDate date, BigDecimal factor) {}
+    public record Event(LocalDate date, BigDecimal factor) {}
 
     private record Cached(LocalDate latest, Map<String, List<Event>> events) {}
 }

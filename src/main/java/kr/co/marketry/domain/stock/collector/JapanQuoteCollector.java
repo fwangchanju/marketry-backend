@@ -27,6 +27,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,7 @@ public class JapanQuoteCollector {
     private final OverseasStockQuoteRepository repository;
     private final OverseasIndexQuoteRepository indexQuotes;
     private final OverseasStockDailyRepository dailies;
+    private final OverseasSplitAdjuster splitAdjuster;
     private final Consumer<Duration> sleeper;
 
     @Autowired
@@ -64,8 +66,9 @@ public class JapanQuoteCollector {
             QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
-            OverseasStockDailyRepository dailies) {
-        this(sources, repository, indexQuotes, dailies, JapanQuoteCollector::sleep);
+            OverseasStockDailyRepository dailies,
+            OverseasSplitAdjuster splitAdjuster) {
+        this(sources, repository, indexQuotes, dailies, splitAdjuster, JapanQuoteCollector::sleep);
     }
 
     JapanQuoteCollector(
@@ -73,11 +76,13 @@ public class JapanQuoteCollector {
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             OverseasStockDailyRepository dailies,
+            OverseasSplitAdjuster splitAdjuster,
             Consumer<Duration> sleeper) {
         this.client = sources.of(Country.JP);
         this.repository = repository;
         this.indexQuotes = indexQuotes;
         this.dailies = dailies;
+        this.splitAdjuster = splitAdjuster;
         this.sleeper = sleeper;
     }
 
@@ -129,7 +134,19 @@ public class JapanQuoteCollector {
                     lastQuotes.size());
         }
 
-        List<OverseasStockQuote> quotes = toQuotes(fetched, previousCloseRows(collectionDate), snapshotTime);
+        Map<String, OverseasStockQuote> closeByCode = previousCloseRows(collectionDate);
+        if (adjustSplits(fetched, closeByCode, collectionDate)) {
+            closeByCode = previousCloseRows(collectionDate);
+            Map<String, OverseasStockQuote> reloaded = new HashMap<>();
+            repository
+                    .findAllByIdMarketAndIdSnapshotTime(MARKET, lastSnapshotTime)
+                    .forEach(quote -> reloaded.put(quote.getId().getStockCode(), quote));
+            fetched = fetched.stream()
+                    .map(item -> new Fetched(
+                            reloaded.getOrDefault(item.last().getId().getStockCode(), item.last()), item.quote()))
+                    .toList();
+        }
+        List<OverseasStockQuote> quotes = toQuotes(fetched, closeByCode, snapshotTime);
         repository.saveAll(quotes);
         saveTodayCandles(fetched, collectionDate, firstOfDay);
         String indexFailure = saveIndexQuote(snapshotTime);
@@ -327,6 +344,31 @@ public class JapanQuoteCollector {
             quotes.add(toQuote(item, closeByCode.get(item.last().getId().getStockCode()), snapshotTime));
         }
         return quotes;
+    }
+
+    /** 전일 종가와 크게 벌어진 종목만 일봉을 받아 분할인지 확인하고, 분할이면 앞의 저장값을 고친다. 고친 종목이 있으면 true다. */
+    private boolean adjustSplits(List<Fetched> fetched, Map<String, OverseasStockQuote> closeByCode, LocalDate day) {
+        boolean adjusted = false;
+        for (Fetched item : fetched) {
+            String stockCode = item.last().getId().getStockCode();
+            OverseasStockQuote close = closeByCode.get(stockCode);
+            if (close != null
+                    && item.quote() != null
+                    && OverseasSplitAdjuster.isJump(
+                            close.getCurrentPrice(), item.quote().currentPrice())) {
+                try {
+                    List<QuoteSource.DailyBar> bars = client.fetchDailyBars(
+                            Instrument.stock(Country.JP, stockCode),
+                            day.minusDays(OverseasSplitAdjuster.LOOKBACK_DAYS),
+                            day);
+                    adjusted |= splitAdjuster.adjustPast(MARKET, stockCode, day, bars);
+                } catch (RuntimeException failure) {
+                    log.warn("[일본시세] 분할 확인 실패: {} | context : {}", QuoteFetchException.reasonOf(failure), stockCode);
+                }
+                sleeper.accept(REQUEST_INTERVAL);
+            }
+        }
+        return adjusted;
     }
 
     /**

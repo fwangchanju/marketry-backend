@@ -1,6 +1,8 @@
 package kr.co.marketry.domain.view.service;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -12,12 +14,14 @@ import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
+import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 import kr.co.marketry.domain.stock.entity.StockDailyPrice;
 import kr.co.marketry.domain.stock.enums.ExchangeType;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.repository.SectorPriceSnapshotRepository;
 import kr.co.marketry.domain.stock.repository.StockDailyPriceRepository;
+import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.StockDailyCandle;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,15 +43,19 @@ public class StockChartQueryService {
     private static final LocalTime USA_REGULAR_CLOSE = LocalTime.of(16, 0);
     // 임시 봉을 찾을 5분 시세 범위 — 주말·휴일을 건너도 마지막 거래일이 들어오게 며칠 넉넉히 본다.
     private static final int INTRADAY_LOOKBACK_DAYS = 5;
+    private static final BigDecimal MIN_DAILY_RATIO = new BigDecimal("0.69");
+    private static final BigDecimal MAX_DAILY_RATIO = new BigDecimal("1.31");
 
     private final StockDailyPriceRepository stockDailyPriceRepository;
     private final OverseasStockDailyRepository overseasStockDailyRepository;
     private final SectorPriceSnapshotRepository sectorPriceSnapshotRepository;
     private final OverseasStockQuoteRepository overseasStockQuoteRepository;
+    private final PriceAdjustmentService priceAdjustmentService;
 
     /**
      * 최근 days일 안의 KRX 정규장 일봉을 오래된 날부터 준다. 거래정지일의 0 가격은 차트를 깨므로 뺀다. 아직 일봉이 저장되지 않은 최근
-     * 거래일(장중)은 5분 시세로 만든 임시 봉을 끝에 붙인다.
+     * 거래일(장중)은 5분 시세로 만든 임시 봉을 끝에 붙인다. 저장값은 원주가이고, 분할·병합·감자 앞의 가격과 거래량은 보여 줄 때 지금 기준으로
+     * 맞춘다(수정주가, 2026-12-16 사용자 결정).
      */
     public List<StockDailyCandle> getDailyCandles(String stockCode, int days) {
         LocalDate startDate = LocalDate.now(Zone.KST.zoneId()).minusDays(Math.min(days, MAX_DAYS));
@@ -58,10 +66,14 @@ public class StockChartQueryService {
                 .filter(price -> price.getClosePrice().signum() > 0)
                 .map(StockChartQueryService::toCandle)
                 .toList();
-        List<IntradayPrice> intraday = sectorPriceSnapshotRepository
-                .findByMarketTypeInAndStockCodeAndSnapshotTimeAfterOrderBySnapshotTimeAsc(
-                        List.of(Market.KOSPI, Market.KOSDAQ), stockCode, intradaySince())
-                .stream()
+        candles = adjustForSplits(candles, priceAdjustmentService.eventsOf(stockCode));
+        List<SectorPriceSnapshot> snapshots =
+                sectorPriceSnapshotRepository.findByMarketTypeInAndStockCodeAndSnapshotTimeAfterOrderBySnapshotTimeAsc(
+                        List.of(Market.KOSPI, Market.KOSDAQ), stockCode, intradaySince());
+        if (snapshots.isEmpty() == false) {
+            candles = adjustForTodaySplit(candles, snapshots.get(snapshots.size() - 1));
+        }
+        List<IntradayPrice> intraday = snapshots.stream()
                 .map(snapshot -> new IntradayPrice(snapshot.getSnapshotTime(), snapshot.getCurrentPrice()))
                 .toList();
         return withProvisional(candles, intraday, REGULAR_OPEN);
@@ -100,6 +112,60 @@ public class StockChartQueryService {
         result.add(new StockDailyCandle(
                 last.date(), last.open(), last.high(), last.low(), last.close(), last.volume(), true));
         return result;
+    }
+
+    /** 분할 등으로 기준가가 바뀐 날보다 앞선 봉의 가격에 비율을 곱하고 거래량은 나눈다. events는 오래된 날부터다. */
+    static List<StockDailyCandle> adjustForSplits(
+            List<StockDailyCandle> candles, List<PriceAdjustmentService.Event> events) {
+        if (events.isEmpty()) return candles;
+        List<StockDailyCandle> result = new ArrayList<>(candles);
+        BigDecimal factor = BigDecimal.ONE;
+        int event = events.size() - 1;
+        for (int index = candles.size() - 1; index >= 0; index--) {
+            StockDailyCandle candle = candles.get(index);
+            while (event >= 0 && events.get(event).date().isAfter(candle.date())) {
+                factor = factor.multiply(events.get(event).factor(), MathContext.DECIMAL64);
+                event--;
+            }
+            result.set(index, adjusted(candle, factor));
+        }
+        return result;
+    }
+
+    /**
+     * 분할 당일은 그날 일봉이 다음 날 새벽에 저장돼 비율을 아직 모른다. 5분 시세의 기준가(현재가 − 전일 대비)가 마지막 일봉 종가와 하루 제한폭(30%)
+     * 넘게 다르면 분할로 보고 앞의 봉을 맞춘다. 작은 차이는 일봉이 저장되면 맞춰진다.
+     */
+    static List<StockDailyCandle> adjustForTodaySplit(List<StockDailyCandle> candles, SectorPriceSnapshot latest) {
+        if (candles.isEmpty()) return candles;
+        StockDailyCandle last = candles.get(candles.size() - 1);
+        BigDecimal base = latest.getCurrentPrice().subtract(latest.getChangeValue());
+        if (latest.getSnapshotTime().toLocalDate().isAfter(last.date()) == false
+                || base.signum() <= 0
+                || last.close().signum() <= 0) {
+            return candles;
+        }
+        BigDecimal factor = base.divide(last.close(), MathContext.DECIMAL64);
+        if (factor.compareTo(MIN_DAILY_RATIO) >= 0 && factor.compareTo(MAX_DAILY_RATIO) <= 0) return candles;
+        return candles.stream().map(candle -> adjusted(candle, factor)).toList();
+    }
+
+    private static StockDailyCandle adjusted(StockDailyCandle candle, BigDecimal factor) {
+        if (factor.compareTo(BigDecimal.ONE) == 0) return candle;
+        return new StockDailyCandle(
+                candle.date(),
+                adjustedPrice(candle.open(), factor),
+                adjustedPrice(candle.high(), factor),
+                adjustedPrice(candle.low(), factor),
+                adjustedPrice(candle.close(), factor),
+                BigDecimal.valueOf(candle.volume())
+                        .divide(factor, 0, RoundingMode.HALF_UP)
+                        .longValue(),
+                candle.provisional());
+    }
+
+    private static BigDecimal adjustedPrice(BigDecimal price, BigDecimal factor) {
+        return price.multiply(factor).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static LocalDateTime intradaySince() {
