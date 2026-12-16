@@ -28,6 +28,7 @@ import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -65,6 +66,7 @@ public class UsaIntradayCollector {
     private final OverseasStockQuoteRepository repository;
     private final OverseasIndexQuoteRepository indexQuotes;
     private final UsaConstituents constituents;
+    private final OverseasSplitAdjuster splitAdjuster;
     private final Consumer<Duration> sleeper;
     private final Clock clock;
 
@@ -73,8 +75,16 @@ public class UsaIntradayCollector {
             QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
-            UsaConstituents constituents) {
-        this(sources, repository, indexQuotes, constituents, UsaIntradayCollector::sleep, Clock.systemUTC());
+            UsaConstituents constituents,
+            OverseasSplitAdjuster splitAdjuster) {
+        this(
+                sources,
+                repository,
+                indexQuotes,
+                constituents,
+                splitAdjuster,
+                UsaIntradayCollector::sleep,
+                Clock.systemUTC());
     }
 
     UsaIntradayCollector(
@@ -82,12 +92,14 @@ public class UsaIntradayCollector {
             OverseasStockQuoteRepository repository,
             OverseasIndexQuoteRepository indexQuotes,
             UsaConstituents constituents,
+            OverseasSplitAdjuster splitAdjuster,
             Consumer<Duration> sleeper,
             Clock clock) {
         this.client = sources.of(Country.US);
         this.repository = repository;
         this.indexQuotes = indexQuotes;
         this.constituents = constituents;
+        this.splitAdjuster = splitAdjuster;
         this.sleeper = sleeper;
         this.clock = clock;
     }
@@ -130,11 +142,14 @@ public class UsaIntradayCollector {
         if (snapshotTime.isAfter(lastSnapshotTime) == false) {
             return Result.skipped("새 시세가 없습니다");
         }
+        Map<String, OverseasStockQuote> closeByCode = previousCloseRows(snapshotTime.toLocalDate());
+        if (adjustSplits(fetched.quotes(), closeByCode, snapshotTime)) {
+            closeByCode = previousCloseRows(snapshotTime.toLocalDate());
+        }
         Map<String, OverseasStockQuote> lastByCode = new HashMap<>();
         for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(MARKET, lastSnapshotTime)) {
             lastByCode.put(quote.getId().getStockCode(), quote);
         }
-        Map<String, OverseasStockQuote> closeByCode = previousCloseRows(snapshotTime.toLocalDate());
         // 야후가 새 5분 봉을 늦게 주면 그 회차는 "새 시세가 없습니다"로 넘어가고 다음 회차가 한 칸을 건너뛴다(12/01 12:10·12/02 13:10 뉴욕).
         // 배포로 서버가 재시작할 때도 칸이 빈다. 응답에 5분마다의 가격이 다 들어 있으니 건너뛴 칸도 그 가격으로 함께 저장한다(2026-12-04).
         List<LocalDateTime> skipped = skippedSlots(lastSnapshotTime, snapshotTime);
@@ -290,6 +305,35 @@ public class UsaIntradayCollector {
             }
         }
         return found;
+    }
+
+    /** 전일 종가와 크게 벌어진 종목만 일봉을 받아 분할인지 확인하고, 분할이면 앞의 저장값을 고친다. 고친 종목이 있으면 true다. */
+    private boolean adjustSplits(
+            Map<String, ExtendedQuote> fetched,
+            Map<String, OverseasStockQuote> closeByCode,
+            LocalDateTime snapshotTime) {
+        LocalDate day = snapshotTime.toLocalDate();
+        boolean adjusted = false;
+        for (Map.Entry<String, ExtendedQuote> entry : fetched.entrySet()) {
+            String symbol = entry.getKey();
+            OverseasStockQuote close = closeByCode.get(symbol);
+            PricePoint point = slotPrice(entry.getValue(), snapshotTime);
+            if (close != null
+                    && point != null
+                    && OverseasSplitAdjuster.isJump(close.getCurrentPrice(), point.price())) {
+                try {
+                    List<QuoteSource.DailyBar> bars = client.fetchDailyBars(
+                            Instrument.stock(Country.US, symbol),
+                            day.minusDays(OverseasSplitAdjuster.LOOKBACK_DAYS),
+                            day);
+                    adjusted |= splitAdjuster.adjustPast(MARKET, symbol, day, bars);
+                } catch (RuntimeException failure) {
+                    log.warn("[미국장중] 분할 확인 실패: {} | context : {}", QuoteFetchException.reasonOf(failure), symbol);
+                }
+                sleeper.accept(REQUEST_INTERVAL);
+            }
+        }
+        return adjusted;
     }
 
     /**

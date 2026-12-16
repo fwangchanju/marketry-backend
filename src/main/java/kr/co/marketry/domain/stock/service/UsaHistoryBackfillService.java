@@ -222,14 +222,29 @@ public class UsaHistoryBackfillService {
         pause(CALL_INTERVAL);
         // 야후 시가총액 기록은 종목마다 마지막 갱신일이 다르다(2025-10-02에 멈춘 종목이 많다). 일봉과 같은 시작일부터 찾아서 가장 최근
         // 기록을 놓치지 않고, 그 기록의 날짜가 받은 일봉 안에 들어와 그날 종가로 환산할 수 있게 한다.
-        MarketValue marketValue =
-                client.fetchMarketValue(Instrument.stock(Country.US, symbol), from.minusDays(LOOKBACK_DAYS), to);
+        MarketValue marketValue = marketValueOf(symbol, from, to);
         pause(CALL_INTERVAL);
         BigDecimal baseClose = JapanHistoryBackfillService.closeOn(bars, marketValue.date());
         List<OverseasStockQuote> rows = toQuotes(symbol, bars, marketValue.value(), baseClose, from);
         quotes.saveAll(rows);
         dailies.saveAll(JapanHistoryBackfillService.toDailies(MARKET, symbol, bars, from, LocalDateTime.now(clock)));
         return rows.size();
+    }
+
+    /**
+     * 야후의 최신 시가총액. 최근에 분리 상장한 종목은 야후에 기록이 없어 과거를 전혀 받지 못했다(2026-12-16 SNDK). 그때는 우리가 저장한 가장
+     * 최근 종가 줄의 시가총액을 쓴다. 통신 실패는 그대로 실패로 둔다.
+     */
+    private MarketValue marketValueOf(String symbol, LocalDate from, LocalDate to) {
+        try {
+            return client.fetchMarketValue(Instrument.stock(Country.US, symbol), from.minusDays(LOOKBACK_DAYS), to);
+        } catch (IllegalStateException missing) {
+            return quotes.findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
+                            MARKET, symbol, to.atTime(CLOSE_TIME).plusMinutes(1))
+                    .map(quote ->
+                            new MarketValue(quote.getId().getSnapshotTime().toLocalDate(), quote.getTotalMarketValue()))
+                    .orElseThrow(() -> missing);
+        }
     }
 
     /** 시작일 앞의 값은 전일 종가로만 쓴다. 전일 종가가 없는 첫날(상장일)은 등락률을 알 수 없어 저장하지 않는다. */

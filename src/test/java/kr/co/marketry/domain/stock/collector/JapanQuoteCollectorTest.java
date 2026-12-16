@@ -59,7 +59,13 @@ class JapanQuoteCollectorTest {
         repository = mock(OverseasStockQuoteRepository.class);
         indexQuotes = mock(OverseasIndexQuoteRepository.class);
         dailies = mock(OverseasStockDailyRepository.class);
-        collector = new JapanQuoteCollector(QuoteSources.of(client), repository, indexQuotes, dailies, duration -> {});
+        collector = new JapanQuoteCollector(
+                QuoteSources.of(client),
+                repository,
+                indexQuotes,
+                dailies,
+                org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                duration -> {});
         // 묶음 요청에는 준비해 둔 종목만 돌려준다(준비하지 않은 종목은 응답에 없는 것).
         when(client.fetchLatestQuotes(anyList())).thenAnswer(call -> {
             Map<String, QuoteSource.Quote> result = new HashMap<>();

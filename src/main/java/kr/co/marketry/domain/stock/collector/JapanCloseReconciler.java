@@ -24,6 +24,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -40,6 +41,7 @@ public class JapanCloseReconciler {
     private final OverseasStockQuoteRepository repository;
     private final MarketIndexDailyRepository indexes;
     private final OverseasStockDailyRepository dailies;
+    private final OverseasSplitAdjuster splitAdjuster;
     private final Set<String> expectedStocks;
 
     @Autowired
@@ -47,8 +49,9 @@ public class JapanCloseReconciler {
             QuoteSources sources,
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
-            OverseasStockDailyRepository dailies) {
-        this(sources, repository, indexes, dailies, JapanMarketReference.constituentCodes());
+            OverseasStockDailyRepository dailies,
+            OverseasSplitAdjuster splitAdjuster) {
+        this(sources, repository, indexes, dailies, splitAdjuster, JapanMarketReference.constituentCodes());
     }
 
     JapanCloseReconciler(
@@ -56,11 +59,13 @@ public class JapanCloseReconciler {
             OverseasStockQuoteRepository repository,
             MarketIndexDailyRepository indexes,
             OverseasStockDailyRepository dailies,
+            OverseasSplitAdjuster splitAdjuster,
             Set<String> expectedStocks) {
         this.client = sources.of(Country.JP);
         this.repository = repository;
         this.indexes = indexes;
         this.dailies = dailies;
+        this.splitAdjuster = splitAdjuster;
         this.expectedStocks = expectedStocks;
     }
 
@@ -144,6 +149,7 @@ public class JapanCloseReconciler {
                                     .divide(prior, 2, RoundingMode.HALF_UP),
                             cap);
                     quote.markCloseVerified();
+                    adjustSplit(code, date, bars);
                     candles.add(OverseasStockDaily.create(
                             MARKET,
                             code,
@@ -190,6 +196,15 @@ public class JapanCloseReconciler {
         if (corrected.isEmpty()) return new Result(0, List.copyOf(pending.keySet()));
         repository.saveAll(corrected.values());
         return new Result(corrected.size(), List.copyOf(pending.keySet()));
+    }
+
+    /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
+    private void adjustSplit(String code, LocalDate date, List<DailyBar> bars) {
+        try {
+            splitAdjuster.adjustPast(MARKET, code, date, bars);
+        } catch (RuntimeException failure) {
+            log.warn("[일본 분할 보정 실패] 날짜={} 종목={} 오류={}", date, code, QuoteFetchException.reasonOf(failure));
+        }
     }
 
     /** 종목 차트에 쓸 일봉(시가·고가·저가·종가·거래량)을 저장한다. 실패해도 종가 보정은 막지 않는다. */

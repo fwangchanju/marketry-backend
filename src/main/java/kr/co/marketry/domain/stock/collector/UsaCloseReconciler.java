@@ -25,6 +25,7 @@ import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -52,6 +53,7 @@ public class UsaCloseReconciler {
     private final OverseasStockQuoteRepository repository;
     private final OverseasStockDailyRepository dailies;
     private final UsaConstituents constituents;
+    private final OverseasSplitAdjuster splitAdjuster;
     private final Consumer<Duration> sleeper;
 
     @Autowired
@@ -59,8 +61,9 @@ public class UsaCloseReconciler {
             QuoteSources sources,
             OverseasStockQuoteRepository repository,
             OverseasStockDailyRepository dailies,
-            UsaConstituents constituents) {
-        this(sources, repository, dailies, constituents, UsaCloseReconciler::sleep);
+            UsaConstituents constituents,
+            OverseasSplitAdjuster splitAdjuster) {
+        this(sources, repository, dailies, constituents, splitAdjuster, UsaCloseReconciler::sleep);
     }
 
     UsaCloseReconciler(
@@ -68,11 +71,13 @@ public class UsaCloseReconciler {
             OverseasStockQuoteRepository repository,
             OverseasStockDailyRepository dailies,
             UsaConstituents constituents,
+            OverseasSplitAdjuster splitAdjuster,
             Consumer<Duration> sleeper) {
         this.client = sources.of(Country.US);
         this.repository = repository;
         this.dailies = dailies;
         this.constituents = constituents;
+        this.splitAdjuster = splitAdjuster;
         this.sleeper = sleeper;
     }
 
@@ -131,6 +136,7 @@ public class UsaCloseReconciler {
                                     .multiply(price)
                                     .divide(base.getCurrentPrice(), 0, RoundingMode.HALF_UP));
                     quote.markCloseVerified();
+                    adjustSplit(symbol, date, bars);
                     candles.add(OverseasStockDaily.create(
                             MARKET,
                             symbol,
@@ -166,6 +172,15 @@ public class UsaCloseReconciler {
             repository.saveAll(corrected.values());
         }
         return new Result(corrected.size(), List.copyOf(pending));
+    }
+
+    /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
+    private void adjustSplit(String symbol, LocalDate date, List<DailyBar> bars) {
+        try {
+            splitAdjuster.adjustPast(MARKET, symbol, date, bars);
+        } catch (RuntimeException failure) {
+            log.warn("[미국 분할 보정 실패] 날짜={} 종목={} 오류={}", date, symbol, QuoteFetchException.reasonOf(failure));
+        }
     }
 
     /** 이 날짜 앞의 가장 최근 종가 줄 — 종가 저장 때 빠진 종목의 시가총액을 이어 붙일 기준이다. */

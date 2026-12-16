@@ -35,8 +35,13 @@ class JapanCloseReconcilerTest {
     private final OverseasStockQuoteRepository repository = mock(OverseasStockQuoteRepository.class);
     private final MarketIndexDailyRepository indexes = mock(MarketIndexDailyRepository.class);
     private final OverseasStockDailyRepository dailies = mock(OverseasStockDailyRepository.class);
-    private final JapanCloseReconciler reconciler =
-            new JapanCloseReconciler(QuoteSources.of(client), repository, indexes, dailies, Set.of("2914"));
+    private final JapanCloseReconciler reconciler = new JapanCloseReconciler(
+            QuoteSources.of(client),
+            repository,
+            indexes,
+            dailies,
+            org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+            Set.of("2914"));
     private final LocalDate date = LocalDate.of(2026, 11, 9);
 
     private DailyBar bar(LocalDate day, String close) {
@@ -61,8 +66,13 @@ class JapanCloseReconcilerTest {
     @Test
     void 기준_종목이_부족하면_정상_완료로_처리하지_않는다() {
         baseline();
-        var incomplete =
-                new JapanCloseReconciler(QuoteSources.of(client), repository, indexes, dailies, Set.of("2914", "7203"));
+        var incomplete = new JapanCloseReconciler(
+                QuoteSources.of(client),
+                repository,
+                indexes,
+                dailies,
+                org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                Set.of("2914", "7203"));
 
         var result = incomplete.reconcile(date);
 
@@ -73,7 +83,13 @@ class JapanCloseReconcilerTest {
     @Test
     void 개수가_같아도_종목코드가_다르면_보정하지_않는다() {
         baseline();
-        var different = new JapanCloseReconciler(QuoteSources.of(client), repository, indexes, dailies, Set.of("7203"));
+        var different = new JapanCloseReconciler(
+                QuoteSources.of(client),
+                repository,
+                indexes,
+                dailies,
+                org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                Set.of("7203"));
 
         var result = different.reconcile(date);
 
@@ -233,8 +249,13 @@ class JapanCloseReconcilerTest {
                 new BigDecimal("1000"));
         when(repository.findAllByIdMarketAndIdSnapshotTime("JAPAN", date.atTime(15, 30)))
                 .thenReturn(List.of(latest, other));
-        var twoStocks =
-                new JapanCloseReconciler(QuoteSources.of(client), repository, indexes, dailies, Set.of("2914", "7203"));
+        var twoStocks = new JapanCloseReconciler(
+                QuoteSources.of(client),
+                repository,
+                indexes,
+                dailies,
+                org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                Set.of("2914", "7203"));
         when(client.fetchDailyBars(eq(Instrument.stock(Country.JP, "2914")), any(), eq(date)))
                 .thenReturn(List.of(bar(date.minusDays(3), "6269"), bar(date, "5269")));
         when(client.fetchDailyBars(eq(Instrument.stock(Country.JP, "7203")), any(), eq(date)))
@@ -274,7 +295,12 @@ class JapanCloseReconcilerTest {
                 .thenThrow(new IllegalStateException());
 
         var result = new JapanCloseReconciler(
-                        QuoteSources.of(client), repository, indexes, dailies, Set.of("2914", "7203"))
+                        QuoteSources.of(client),
+                        repository,
+                        indexes,
+                        dailies,
+                        org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                        Set.of("2914", "7203"))
                 .reconcile(date);
 
         assertThat(result.failures()).containsExactly("7203");

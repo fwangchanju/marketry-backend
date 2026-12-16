@@ -47,7 +47,13 @@ class UsaCloseReconcilerTest {
         }
         UsaConstituents constituents =
                 new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
-        return new UsaCloseReconciler(QuoteSources.of(client), repository, dailies, constituents, duration -> {});
+        return new UsaCloseReconciler(
+                QuoteSources.of(client),
+                repository,
+                dailies,
+                constituents,
+                org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class),
+                duration -> {});
     }
 
     private static OverseasStockQuote row(

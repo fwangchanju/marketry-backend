@@ -132,6 +132,32 @@ class UsaHistoryBackfillServiceTest {
     }
 
     @Test
+    void 야후에_시가총액_기록이_없으면_저장된_종가_줄의_시가총액으로_환산한다() {
+        UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL");
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.US, "AAPL")), any(), any()))
+                .thenReturn(List.of(bar("2026-11-10", "50"), bar("2026-11-11", "100"), bar("2026-11-12", "200")));
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "AAPL")), any(), any()))
+                .thenThrow(new IllegalStateException("야후 시가총액 응답이 비정상입니다"));
+        when(quotes.findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
+                        eq("USA"), eq("AAPL"), any()))
+                .thenReturn(java.util.Optional.of(OverseasStockQuote.create(
+                        new kr.co.marketry.domain.stock.entity.OverseasStockQuoteId("USA", "AAPL", DAY.atTime(16, 0)),
+                        new BigDecimal("200"),
+                        new BigDecimal("100"),
+                        BigDecimal.ZERO,
+                        new BigDecimal("4000000"))));
+
+        service.run(LocalDate.of(2026, 11, 11), DAY, List.of("AAPL"));
+
+        assertThat(service.status().failed()).isZero();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OverseasStockQuote>> saved = ArgumentCaptor.forClass(List.class);
+        verify(quotes).saveAll(saved.capture());
+        assertThat(saved.getValue().getFirst().getTotalMarketValue()).isEqualByComparingTo("2000000");
+        assertThat(saved.getValue().getLast().getTotalMarketValue()).isEqualByComparingTo("4000000");
+    }
+
+    @Test
     void 종목마다_일봉을_저장하고_끝난_항목을_기록한다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "MSFT");
         givenBars("AAPL");

@@ -59,7 +59,8 @@ class JapanQuoteCollectorManualTest {
                         QuoteSources.of(new YahooFinanceQuoteClient(RestClient.create())),
                         repository,
                         mock(OverseasIndexQuoteRepository.class),
-                        mock(kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository.class))
+                        mock(kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository.class),
+                        org.mockito.Mockito.mock(kr.co.marketry.domain.stock.service.OverseasSplitAdjuster.class))
                 .collect();
 
         System.out.println("결과: " + result);
