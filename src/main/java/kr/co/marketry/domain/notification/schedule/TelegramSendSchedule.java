@@ -3,6 +3,7 @@ package kr.co.marketry.domain.notification.schedule;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.notification.dto.TelegramSendPlan;
 import kr.co.marketry.domain.notification.properties.TelegramProperties;
 import kr.co.marketry.domain.notification.service.TelegramSendSettingService;
@@ -67,9 +68,9 @@ public class TelegramSendSchedule {
         return japanDue(now, japanStartHour, plan.sendMinute(), plan.sendIntervalMinutes());
     }
 
-    /** 관리자 메시지 페이지의 발송 스위치. 꺼져 있으면 정기 리포트를 보내지 않는다(수집 실패 알림은 따로 간다). */
-    public boolean sendEnabled() {
-        return telegramSendSettingService.current().enabled();
+    /** 관리자 메시지 페이지의 발송 스위치. 전체나 그 나라가 꺼져 있으면 정기 리포트를 보내지 않는다(수집 실패 알림은 따로 간다). */
+    public boolean sendEnabled(Country country) {
+        return telegramSendSettingService.current().sends(country);
     }
 
     static boolean due(

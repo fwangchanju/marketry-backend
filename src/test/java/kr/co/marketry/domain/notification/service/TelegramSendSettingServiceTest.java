@@ -8,7 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.domain.notification.dto.TelegramSendPlan;
 import kr.co.marketry.domain.notification.dto.TelegramSendSettingRequest;
@@ -39,7 +42,9 @@ class TelegramSendSettingServiceTest {
 
         TelegramSendPlan plan = service.current();
 
-        assertThat(plan).isEqualTo(new TelegramSendPlan(false, 5, 30));
+        assertThat(plan)
+                .isEqualTo(
+                        new TelegramSendPlan(false, 5, 30, EnumSet.of(Country.KR, Country.JP, Country.TW, Country.US)));
     }
 
     @Test
@@ -50,7 +55,9 @@ class TelegramSendSettingServiceTest {
 
         TelegramSendPlan plan = service.current();
 
-        assertThat(plan).isEqualTo(new TelegramSendPlan(true, 15, 60));
+        assertThat(plan)
+                .isEqualTo(
+                        new TelegramSendPlan(true, 15, 60, EnumSet.of(Country.KR, Country.JP, Country.TW, Country.US)));
     }
 
     @Test
@@ -58,7 +65,7 @@ class TelegramSendSettingServiceTest {
         when(repository.findById(TelegramSendSetting.SINGLETON_ID)).thenReturn(Optional.empty());
         when(repository.save(any(TelegramSendSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TelegramSendSettingResponse response = service.update(new TelegramSendSettingRequest(true, 5, 30));
+        TelegramSendSettingResponse response = service.update(new TelegramSendSettingRequest(true, 5, 30, null));
 
         assertThat(response.enabled()).isTrue();
         assertThat(response.saved()).isTrue();
@@ -69,7 +76,7 @@ class TelegramSendSettingServiceTest {
 
     @Test
     void 수집_간격의_배수가_아닌_발송_간격은_저장하지_않는다() {
-        assertThatThrownBy(() -> service.update(new TelegramSendSettingRequest(true, 5, 12)))
+        assertThatThrownBy(() -> service.update(new TelegramSendSettingRequest(true, 5, 12, null)))
                 .isInstanceOf(BadRequestException.class);
 
         verify(repository, never()).save(any());
@@ -77,7 +84,7 @@ class TelegramSendSettingServiceTest {
 
     @Test
     void 수집_간격의_배수가_아닌_발송_시작_분은_저장하지_않는다() {
-        assertThatThrownBy(() -> service.update(new TelegramSendSettingRequest(true, 7, 30)))
+        assertThatThrownBy(() -> service.update(new TelegramSendSettingRequest(true, 7, 30, null)))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -92,5 +99,25 @@ class TelegramSendSettingServiceTest {
         assertThat(response.sectorSendMinute()).isEqualTo(5);
         assertThat(response.sectorSendIntervalMinutes()).isEqualTo(30);
         assertThat(response.updatedAt()).isNull();
+    }
+
+    @Test
+    void 고른_나라만_보내고_전체를_꺼도_고른_나라는_남는다() {
+        TelegramSendSetting setting = TelegramSendSetting.create();
+        when(repository.findById(TelegramSendSetting.SINGLETON_ID)).thenReturn(Optional.of(setting));
+        when(repository.save(any(TelegramSendSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.update(new TelegramSendSettingRequest(true, 5, 30, Set.of(Country.KR, Country.US)));
+
+        assertThat(service.current().sends(Country.KR)).isTrue();
+        assertThat(service.current().sends(Country.US)).isTrue();
+        assertThat(service.current().sends(Country.JP)).isFalse();
+        assertThat(service.current().sends(Country.TW)).isFalse();
+
+        // 나라를 보내지 않는 옛 화면이 전체만 꺼도 고른 나라는 그대로다.
+        TelegramSendSettingResponse response = service.update(new TelegramSendSettingRequest(false, 5, 30, null));
+
+        assertThat(service.current().sends(Country.KR)).isFalse();
+        assertThat(response.countries()).containsExactlyInAnyOrder(Country.KR, Country.US);
     }
 }
