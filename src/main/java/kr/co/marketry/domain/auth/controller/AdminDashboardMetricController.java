@@ -24,7 +24,7 @@ public class AdminDashboardMetricController {
 
     @GetMapping("/metrics")
     public ResponseEntity<AdminDashboardMetricResponse> summary(@RequestParam(defaultValue = "14") int days) {
-        if (!Set.of(7, 14, 30, 90).contains(days)) {
+        if (!Set.of(1, 7, 14, 30, 90).contains(days)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다.");
         }
         return ResponseEntity.ok()
