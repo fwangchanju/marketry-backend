@@ -127,12 +127,37 @@ class MapReportSenderTest {
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
         when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
-        sender.sendUsa();
+        sender.sendClose(MapReportSender.CloseMap.USA);
 
         verify(screenshotClient)
                 .captureWithRows(
                         "/map/usa?capture=mobile&basis=close", RenderTarget.USA_MAP_MOBILE.selector(), ROW_SELECTOR);
         verify(telegramClient).sendPhoto(any(), any(), any());
+    }
+
+    @Test
+    void 대만_지도는_종가_기준_화면으로_캡처하고_마감_태그를_붙여_보낸다() {
+        when(screenshotClient.captureWithRows(
+                        "/map/taiwan?capture=mobile&basis=close",
+                        RenderTarget.TAIWAN_MAP_MOBILE.selector(),
+                        ROW_SELECTOR))
+                .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
+        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+
+        sender.sendClose(MapReportSender.CloseMap.TAIWAN);
+
+        verify(telegramClient).sendPhoto("chat", MAP_IMAGE, "#대만가권 #마감\n캡션");
+    }
+
+    @Test
+    void 대만_테스트_발송은_시세가_없으면_캡처하지_않는다() {
+        when(overseasStockQuoteService.findQuotes("TAIWAN", null))
+                .thenReturn(new OverseasStockQuoteService.QuoteSnapshot(null, List.of()));
+
+        assertThat(sender.sendLatestCloseOnce(MapReportSender.CloseMap.TAIWAN))
+                .isEqualTo(MapReportSender.CloseSendResult.NO_QUOTES);
+
+        verify(screenshotClient, never()).captureWithRows(any(), any(), any());
     }
 
     @Test

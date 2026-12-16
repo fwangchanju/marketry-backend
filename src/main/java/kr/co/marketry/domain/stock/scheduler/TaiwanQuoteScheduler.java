@@ -7,6 +7,9 @@ import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
+import kr.co.marketry.domain.notification.schedule.TelegramSendSchedule;
+import kr.co.marketry.domain.notification.service.MapReportSender.CloseMap;
+import kr.co.marketry.domain.notification.service.TelegramReportDispatcher;
 import kr.co.marketry.domain.stock.collector.TaiwanQuoteCollector;
 import kr.co.marketry.domain.stock.service.TaiwanHistoryBackfillService;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * 대만 종가 수집: 월~금 16:00~22:50(한국 시각), 10분 간격으로 시도하고 하루에 한 번 저장한다. 장은 14:30에 끝나고 거래소 자료는 그 뒤에
  * 올라온다. 못 받은 날이 있으면 다음 회차에 이어서 받는다. 과거 시세를 한 번도 받지 않았으면 아무것도 하지 않는다.
+ * 종가를 저장한 회차에서 바로 대만 지도를 텔레그램으로 한 번 보낸다(관리자 메시지 페이지의 발송 스위치가 꺼져 있으면 보내지 않는다).
  */
 @Slf4j
 @Component
@@ -28,6 +32,8 @@ public class TaiwanQuoteScheduler {
     private final TaiwanQuoteCollector collector;
     private final TaiwanHistoryBackfillService backfillService;
     private final EscalationPublisher escalationPublisher;
+    private final TelegramReportDispatcher telegramReportDispatcher;
+    private final TelegramSendSchedule telegramSendSchedule;
     private final boolean collectEnabled;
     private LocalDate alertedDate;
 
@@ -35,10 +41,14 @@ public class TaiwanQuoteScheduler {
             TaiwanQuoteCollector collector,
             TaiwanHistoryBackfillService backfillService,
             EscalationPublisher escalationPublisher,
+            TelegramReportDispatcher telegramReportDispatcher,
+            TelegramSendSchedule telegramSendSchedule,
             @Value("${taiwan-quote.enabled:false}") boolean collectEnabled) {
         this.collector = collector;
         this.backfillService = backfillService;
         this.escalationPublisher = escalationPublisher;
+        this.telegramReportDispatcher = telegramReportDispatcher;
+        this.telegramSendSchedule = telegramSendSchedule;
         this.collectEnabled = collectEnabled;
     }
 
@@ -57,10 +67,24 @@ public class TaiwanQuoteScheduler {
             log.info("[대만시세] 저장={}, {}", result.savedDays(), result.reason());
             if (result.waiting()) {
                 alert(now, new IllegalStateException(result.reason()));
+            } else if (result.savedDays().isEmpty() == false) {
+                // 밀린 날을 여러 날 저장해도 지도는 가장 최근 종가로 한 장만 보낸다. 더 새 거래일을 기다리는 중이면 그날 저장 때 보낸다.
+                sendMap();
             }
         } catch (RuntimeException failure) {
             log.warn("[대만시세] 수집 실패", failure);
             alert(now, failure);
+        }
+    }
+
+    // 발송 실패는 발송기가 알린다. 여기서는 예상하지 못한 예외가 수집 실패로 기록되지 않게만 막는다.
+    private void sendMap() {
+        try {
+            if (telegramSendSchedule.sendEnabled()) {
+                telegramReportDispatcher.sendClose(CloseMap.TAIWAN);
+            }
+        } catch (RuntimeException failure) {
+            log.warn("[대만시세] 대만 지도 발송 실패", failure);
         }
     }
 
