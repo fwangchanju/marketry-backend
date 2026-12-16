@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
@@ -39,7 +40,7 @@ class UsaQuoteSchedulerTest {
         publisher = mock(EscalationPublisher.class);
         dispatcher = mock(TelegramReportDispatcher.class);
         sendSchedule = mock(TelegramSendSchedule.class);
-        when(sendSchedule.sendEnabled()).thenReturn(true);
+        when(sendSchedule.sendEnabled(Country.US)).thenReturn(true);
     }
 
     private UsaQuoteScheduler scheduler(boolean enabled) {
@@ -60,7 +61,7 @@ class UsaQuoteSchedulerTest {
     @Test
     void 발송_스위치가_꺼져_있으면_저장해도_보내지_않는다() {
         UsaQuoteScheduler scheduler = scheduler(true);
-        when(sendSchedule.sendEnabled()).thenReturn(false);
+        when(sendSchedule.sendEnabled(Country.US)).thenReturn(false);
         when(collector.collect()).thenReturn(result(Status.SAVED, null));
 
         scheduler.collect(at(6, 5));

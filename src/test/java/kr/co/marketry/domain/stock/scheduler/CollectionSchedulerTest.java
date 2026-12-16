@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.domain.notification.exception.TelegramSendException;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
@@ -53,7 +54,7 @@ class CollectionSchedulerTest {
 
     @BeforeEach
     void 정상_시간표() {
-        when(schedule.sendEnabled()).thenReturn(true);
+        when(schedule.sendEnabled(any())).thenReturn(true);
         when(timeService.resolveForCollection(any(LocalDate.class))).thenAnswer(invocation -> {
             LocalDate date = invocation.getArgument(0);
             return new CalendarDayTimes(
@@ -152,9 +153,35 @@ class CollectionSchedulerTest {
     }
 
     @Test
+    void 한국만_꺼져_있으면_일본_지도만_보낸다() {
+        LocalDateTime tick = DATE.atTime(9, 5);
+        when(schedule.sendEnabled(Country.KR)).thenReturn(false);
+        when(schedule.due(tick, true)).thenReturn(true);
+        when(schedule.japanDue(tick)).thenReturn(true);
+
+        scheduler.collectMarketData(tick);
+
+        verify(dispatcher, never()).sendReport(any());
+        verify(dispatcher).sendJapanIfNew(tick);
+    }
+
+    @Test
+    void 일본만_꺼져_있으면_한국_지도만_보낸다() {
+        LocalDateTime tick = DATE.atTime(9, 5);
+        when(schedule.sendEnabled(Country.JP)).thenReturn(false);
+        when(schedule.due(tick, true)).thenReturn(true);
+        when(schedule.japanDue(tick)).thenReturn(true);
+
+        scheduler.collectMarketData(tick);
+
+        verify(dispatcher).sendReport(tick);
+        verify(dispatcher, never()).sendJapanIfNew(any());
+    }
+
+    @Test
     void 발송_스위치가_꺼져_있으면_일본_지도도_보내지_않는다() {
         LocalDateTime tick = DATE.atTime(9, 5);
-        when(schedule.sendEnabled()).thenReturn(false);
+        when(schedule.sendEnabled(any())).thenReturn(false);
         when(schedule.japanDue(tick)).thenReturn(true);
 
         scheduler.collectMarketData(tick);
@@ -245,7 +272,7 @@ class CollectionSchedulerTest {
     @Test
     void 발송_스위치가_꺼져_있으면_국내_지도를_보내지_않는다() {
         LocalDateTime tick = DATE.atTime(8, 15);
-        when(schedule.sendEnabled()).thenReturn(false);
+        when(schedule.sendEnabled(any())).thenReturn(false);
         when(schedule.due(tick, true)).thenReturn(true);
 
         scheduler.collectMarketData(tick);
@@ -258,7 +285,7 @@ class CollectionSchedulerTest {
         doThrow(new RuntimeException("collection failed"))
                 .when(snapshotCollector)
                 .collect(DATE.atTime(20, 0));
-        when(schedule.sendEnabled()).thenReturn(false);
+        when(schedule.sendEnabled(any())).thenReturn(false);
         when(schedule.due(DATE.atTime(20, 10), false)).thenReturn(true);
 
         scheduler.collectMarketData(DATE.atTime(20, 0));

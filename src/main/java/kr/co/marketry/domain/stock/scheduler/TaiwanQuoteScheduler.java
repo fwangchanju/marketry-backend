@@ -3,6 +3,7 @@ package kr.co.marketry.domain.stock.scheduler;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.common.util.KstClock;
@@ -80,7 +81,7 @@ public class TaiwanQuoteScheduler {
     // 발송 실패는 발송기가 알린다. 여기서는 예상하지 못한 예외가 수집 실패로 기록되지 않게만 막는다.
     private void sendMap() {
         try {
-            if (telegramSendSchedule.sendEnabled()) {
+            if (telegramSendSchedule.sendEnabled(Country.TW)) {
                 telegramReportDispatcher.sendClose(CloseMap.TAIWAN);
             }
         } catch (RuntimeException failure) {

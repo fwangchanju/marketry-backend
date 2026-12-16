@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.common.util.KstClock;
@@ -95,7 +96,7 @@ public class UsaQuoteScheduler {
     // 발송 실패는 발송기가 알린다. 여기서는 예상하지 못한 예외가 수집 기록을 깨지 않게만 막는다.
     private void sendUsaMap() {
         try {
-            if (telegramSendSchedule.sendEnabled()) {
+            if (telegramSendSchedule.sendEnabled(Country.US)) {
                 telegramReportDispatcher.sendClose(CloseMap.USA);
             }
         } catch (RuntimeException failure) {

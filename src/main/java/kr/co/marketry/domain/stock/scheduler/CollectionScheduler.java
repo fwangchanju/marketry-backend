@@ -2,6 +2,7 @@ package kr.co.marketry.domain.stock.scheduler;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.exception.BusinessException;
 import kr.co.marketry.common.exception.ErrorCode;
@@ -84,7 +85,7 @@ public class CollectionScheduler {
     // 일본 지도는 국내 발송과 별개로 같은 발송 격자에서 따로 보낸다 — 국내가 지연 개장하거나 휴장하는 날(수능일 등)에도
     // 일본장은 평소대로 열리기 때문이다. 같은 시세는 발송기가 다시 보내지 않는다.
     private void sendJapanMapIfDue(LocalDateTime snapshotTime) {
-        if (telegramSendSchedule.japanDue(snapshotTime) && telegramSendSchedule.sendEnabled()) {
+        if (telegramSendSchedule.japanDue(snapshotTime) && telegramSendSchedule.sendEnabled(Country.JP)) {
             run("일본텔레그램발송", () -> telegramReportDispatcher.sendJapanIfNew(snapshotTime));
         }
     }
@@ -101,7 +102,7 @@ public class CollectionScheduler {
         if (telegramSendSchedule.due(snapshotTime, shouldCollect)) {
             if (collection.success() == false) {
                 run("데이터수집실패알림", () -> telegramCollectionFailureNotifier.notify(dataTime));
-            } else if (telegramSendSchedule.sendEnabled()) {
+            } else if (telegramSendSchedule.sendEnabled(Country.KR)) {
                 run("홈텔레그램발송", () -> telegramReportDispatcher.sendReport(dataTime));
             }
         }

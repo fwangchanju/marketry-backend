@@ -50,6 +50,9 @@ public class TelegramSendSettingService {
         TelegramSendSetting setting =
                 repository.findById(TelegramSendSetting.SINGLETON_ID).orElseGet(() -> TelegramSendSetting.create());
         setting.update(request.enabled(), request.sectorSendMinute(), request.sectorSendIntervalMinutes());
+        if (request.countries() != null) {
+            setting.updateCountries(request.countries());
+        }
         return toResponse(repository.save(setting));
     }
 
@@ -68,11 +71,18 @@ public class TelegramSendSettingService {
 
     private TelegramSendPlan toPlan(TelegramSendSetting setting) {
         return new TelegramSendPlan(
-                setting.isEnabled(), setting.getSectorSendMinute(), setting.getSectorSendIntervalMinutes());
+                setting.isEnabled(),
+                setting.getSectorSendMinute(),
+                setting.getSectorSendIntervalMinutes(),
+                setting.enabledCountries());
     }
 
     private TelegramSendPlan defaultPlan() {
-        return new TelegramSendPlan(false, telegramProperties.sendMinute(), telegramProperties.sendIntervalMinutes());
+        return new TelegramSendPlan(
+                false,
+                telegramProperties.sendMinute(),
+                telegramProperties.sendIntervalMinutes(),
+                TelegramSendSetting.create().enabledCountries());
     }
 
     private TelegramSendSettingResponse toResponse(TelegramSendSetting setting) {
@@ -84,6 +94,7 @@ public class TelegramSendSettingService {
                 plan.enabled(),
                 plan.sendMinute(),
                 plan.sendIntervalMinutes(),
+                plan.countries(),
                 setting != null,
                 setting == null ? null : setting.getUpdatedAt(),
                 collectIntervalMinutes,

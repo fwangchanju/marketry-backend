@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
 import kr.co.marketry.domain.notification.schedule.TelegramSendSchedule;
 import kr.co.marketry.domain.notification.service.MapReportSender.CloseMap;
@@ -35,7 +36,7 @@ class TaiwanQuoteSchedulerTest {
     @BeforeEach
     void setUp() {
         when(backfill.status()).thenReturn(status(false));
-        when(sendSchedule.sendEnabled()).thenReturn(true);
+        when(sendSchedule.sendEnabled(Country.TW)).thenReturn(true);
     }
 
     private TaiwanQuoteScheduler scheduler(boolean enabled) {
@@ -68,7 +69,7 @@ class TaiwanQuoteSchedulerTest {
 
     @Test
     void 발송_스위치가_꺼져_있으면_저장해도_보내지_않는다() {
-        when(sendSchedule.sendEnabled()).thenReturn(false);
+        when(sendSchedule.sendEnabled(Country.TW)).thenReturn(false);
         when(collector.collectNew()).thenReturn(saved(LocalDate.of(2026, 12, 10)));
 
         scheduler(true).collect(EARLY);
