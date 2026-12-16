@@ -24,6 +24,7 @@ import kr.co.marketry.domain.auth.dto.AdminMemberSummaryResponse;
 import kr.co.marketry.domain.auth.dto.AdminSignupDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorHourResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
 import kr.co.marketry.domain.auth.entity.UserAccount;
 import kr.co.marketry.domain.auth.entity.UserProfile;
@@ -50,6 +51,7 @@ public class AdminMemberService {
     private static final int MAX_DAILY_ACCESS_DAYS = 90;
     private static final int ACCESS_DAYS_WINDOW = 30;
     private static final int MAX_SIGNUP_DAYS = 180;
+    private static final int HOURS_PER_DAY = 24;
     private static final int MAX_SPECIAL_CHANGE = 100;
     private static final String NO_PROVIDER_FILTER = "NONE";
     private static final Set<String> MEMBER_ISSUER_FILTERS = Set.of(
@@ -314,6 +316,27 @@ public class AdminMemberService {
                         .findFirst()
                         .orElse(new AdminVisitorDeviceResponse(device, 0L)))
                 .toList();
+    }
+
+    /**
+     * 최근 N일(오늘 포함)의 비회원 방문을 그날 처음 들어온 시각(KST)별로 센다. 0시부터 23시까지 모두 나오고 방문이 없는 시각은 0이다.
+     * 시각을 기록하기 시작한 날(2026-12-16)부터만 세어진다.
+     */
+    @Transactional(readOnly = true)
+    public List<AdminVisitorHourResponse> getVisitorHours(LocalDate today, int days) {
+        if (days < 1 || days > MAX_SIGNUP_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다.");
+        }
+        long[] visitorsByHour = new long[HOURS_PER_DAY];
+        for (AdminVisitorHourResponse row :
+                visitorDailyRepository.countVisitorsByHour(today.minusDays(days - 1L), today)) {
+            visitorsByHour[row.hour()] = row.visitors();
+        }
+        List<AdminVisitorHourResponse> rows = new ArrayList<>();
+        for (int hour = 0; hour < HOURS_PER_DAY; hour++) {
+            rows.add(new AdminVisitorHourResponse(hour, visitorsByHour[hour]));
+        }
+        return rows;
     }
 
     /**

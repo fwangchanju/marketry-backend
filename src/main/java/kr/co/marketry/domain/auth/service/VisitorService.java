@@ -3,6 +3,7 @@ package kr.co.marketry.domain.auth.service;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
@@ -51,11 +52,15 @@ public class VisitorService {
 
     /** 비회원 요청이면 오늘의 방문자로 기록한다. 로봇으로 보이는 요청은 센 수에서 뺀다. 기록에 실패해도 요청은 막지 않는다. */
     public void record(HttpServletRequest request) {
+        record(request, LocalDateTime.now(Zone.KST.zoneId()));
+    }
+
+    void record(HttpServletRequest request, LocalDateTime now) {
         if ("1".equals(request.getHeader(IGNORE_HEADER))) {
             return;
         }
         String userAgent = request.getHeader("User-Agent");
-        LocalDate today = LocalDate.now(Zone.KST.zoneId());
+        LocalDate today = now.toLocalDate();
         if (userAgent == null || userAgent.isBlank()) {
             return;
         }
@@ -72,6 +77,7 @@ public class VisitorService {
         try {
             visitorDailyRepository.recordVisit(
                     today,
+                    now.getHour(),
                     key,
                     VisitorSource.from(request.getHeader(REFERRER_HEADER), request.getHeader(UTM_SOURCE_HEADER)),
                     VisitorDevice.from(request.getHeader(DEVICE_HEADER)));

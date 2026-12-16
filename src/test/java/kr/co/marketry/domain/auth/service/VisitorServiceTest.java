@@ -2,6 +2,7 @@ package kr.co.marketry.domain.auth.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
 import kr.co.marketry.domain.auth.properties.AuthProperties;
@@ -76,7 +78,7 @@ class VisitorServiceTest {
         service.record(person);
         service.record(headless);
 
-        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
+        verify(repository, never()).recordVisit(any(), anyInt(), anyString(), any(), any());
         verify(repository, never()).recordBotVisit(any(), anyString());
     }
 
@@ -92,9 +94,20 @@ class VisitorServiceTest {
         service.record(pc);
         service.record(unknown);
 
-        verify(repository).recordVisit(any(), anyString(), any(), eq(VisitorDevice.MOBILE));
-        verify(repository).recordVisit(any(), anyString(), any(), eq(VisitorDevice.PC));
-        verify(repository).recordVisit(any(), anyString(), any(), isNull());
+        verify(repository).recordVisit(any(), anyInt(), anyString(), any(), eq(VisitorDevice.MOBILE));
+        verify(repository).recordVisit(any(), anyInt(), anyString(), any(), eq(VisitorDevice.PC));
+        verify(repository).recordVisit(any(), anyInt(), anyString(), any(), isNull());
+    }
+
+    @Test
+    void 그날_처음_들어온_시각만_기록한다() {
+        service.record(request("1.2.3.4", BROWSER), LocalDateTime.of(2026, 12, 16, 9, 59));
+        service.record(request("1.2.3.4", BROWSER), LocalDateTime.of(2026, 12, 16, 15, 0));
+        service.record(request("1.2.3.4", BROWSER), LocalDateTime.of(2026, 12, 17, 0, 0));
+
+        verify(repository, times(2)).recordVisit(any(), anyInt(), anyString(), any(), any());
+        verify(repository).recordVisit(eq(LocalDate.of(2026, 12, 16)), eq(9), anyString(), any(), any());
+        verify(repository).recordVisit(eq(LocalDate.of(2026, 12, 17)), eq(0), anyString(), any(), any());
     }
 
     @Test
@@ -102,7 +115,7 @@ class VisitorServiceTest {
         service.record(request("1.2.3.4", BROWSER));
         service.record(request("1.2.3.4", BROWSER));
 
-        verify(repository, times(1)).recordVisit(any(), anyString(), any(), any());
+        verify(repository, times(1)).recordVisit(any(), anyInt(), anyString(), any(), any());
     }
 
     @Test
@@ -117,9 +130,9 @@ class VisitorServiceTest {
         service.record(tagged);
         service.record(direct);
 
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.NAVER), any());
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.GOOGLE), any());
-        verify(repository).recordVisit(any(), anyString(), eq(VisitorSource.DIRECT), any());
+        verify(repository).recordVisit(any(), anyInt(), anyString(), eq(VisitorSource.NAVER), any());
+        verify(repository).recordVisit(any(), anyInt(), anyString(), eq(VisitorSource.GOOGLE), any());
+        verify(repository).recordVisit(any(), anyInt(), anyString(), eq(VisitorSource.DIRECT), any());
     }
 
     @Test
@@ -128,7 +141,7 @@ class VisitorServiceTest {
         service.record(request("5.6.7.8", BROWSER));
         service.record(request("1.2.3.4", BROWSER + " Edg/1"));
 
-        verify(repository, times(3)).recordVisit(any(), anyString(), any(), any());
+        verify(repository, times(3)).recordVisit(any(), anyInt(), anyString(), any(), any());
     }
 
     @Test
@@ -137,7 +150,7 @@ class VisitorServiceTest {
         service.record(request("1.2.3.4", "curl/8.0"));
         service.record(request("1.2.3.4", null));
 
-        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
+        verify(repository, never()).recordVisit(any(), anyInt(), anyString(), any(), any());
     }
 
     @Test
@@ -146,7 +159,7 @@ class VisitorServiceTest {
         service.record(request("5.6.7.8", "Mozilla/5.0 (compatible; Yeti/1.1; +http://naver.me/spd)"));
         service.record(request("1.2.3.4", "daumoa/3.0"));
 
-        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
+        verify(repository, never()).recordVisit(any(), anyInt(), anyString(), any(), any());
         verify(repository, times(2)).recordBotVisit(any(), eq("naver"));
         verify(repository).recordBotVisit(any(), eq("daum"));
     }
@@ -168,11 +181,11 @@ class VisitorServiceTest {
     void 네이버와_다음_검색_로봇은_세지_않지만_네이버_앱_브라우저는_센다() {
         service.record(request("1.2.3.4", "Mozilla/5.0 (compatible; Yeti/1.1; +http://naver.me/spd)"));
         service.record(request("1.2.3.4", "daumoa/3.0"));
-        verify(repository, never()).recordVisit(any(), anyString(), any(), any());
+        verify(repository, never()).recordVisit(any(), anyInt(), anyString(), any(), any());
 
         service.record(request(
                 "1.2.3.4", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 NAVER(inapp; search; 2000; 14.0.0)"));
-        verify(repository).recordVisit(any(), anyString(), any(), any());
+        verify(repository).recordVisit(any(), anyInt(), anyString(), any(), any());
     }
 
     @Test
@@ -188,11 +201,11 @@ class VisitorServiceTest {
         doThrow(new IllegalStateException("db down"))
                 .doNothing()
                 .when(repository)
-                .recordVisit(any(), anyString(), any(), any());
+                .recordVisit(any(), anyInt(), anyString(), any(), any());
 
         service.record(request("1.2.3.4", BROWSER));
         service.record(request("1.2.3.4", BROWSER));
 
-        verify(repository, times(2)).recordVisit(any(), anyString(), any(), any());
+        verify(repository, times(2)).recordVisit(any(), anyInt(), anyString(), any(), any());
     }
 }

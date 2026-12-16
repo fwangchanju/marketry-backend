@@ -27,6 +27,7 @@ import kr.co.marketry.domain.auth.dto.AdminMemberSpecialResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberSummaryResponse;
 import kr.co.marketry.domain.auth.dto.AdminSignupDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDailyResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorHourResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
 import kr.co.marketry.domain.auth.entity.UserAccount;
 import kr.co.marketry.domain.auth.entity.UserProfile;
@@ -78,6 +79,27 @@ class AdminMemberServiceTest {
                 .extracting(AdminBotDayNameCountResponse::name)
                 .containsExactly("google", "headless");
         assertThatThrownBy(() -> service.getBotVisits(today, 0)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void 시간대별_방문은_0시부터_23시까지_나오고_방문이_없는_시각은_0이다() {
+        LocalDate today = LocalDate.of(2026, 12, 16);
+        when(visitorRepository.countVisitorsByHour(today.minusDays(6), today))
+                .thenReturn(List.of(
+                        new AdminVisitorHourResponse(23, 1L),
+                        new AdminVisitorHourResponse(0, 2L),
+                        new AdminVisitorHourResponse(9, 5L)));
+
+        var result = service.getVisitorHours(today, 7);
+
+        assertThat(result).hasSize(24);
+        assertThat(result)
+                .filteredOn(row -> row.visitors() > 0)
+                .containsExactly(
+                        new AdminVisitorHourResponse(0, 2L),
+                        new AdminVisitorHourResponse(9, 5L),
+                        new AdminVisitorHourResponse(23, 1L));
+        assertThatThrownBy(() -> service.getVisitorHours(today, 0)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
