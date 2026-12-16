@@ -11,6 +11,7 @@ import kr.co.marketry.domain.auth.dto.AdminBotDayNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotNameCountResponse;
 import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorHourResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
 import kr.co.marketry.domain.auth.enums.VisitorDevice;
 import kr.co.marketry.domain.auth.enums.VisitorSource;
@@ -74,12 +75,14 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
     }
 
     @Override
-    public void recordVisit(LocalDate visitDate, String visitorKey, VisitorSource source, VisitorDevice device) {
-        jdbcTemplate.update("""
-                INSERT INTO visitor_daily (visit_date, visitor_key, source, device)
-                VALUES (?, ?, ?, ?)
+    public void recordVisit(
+            LocalDate visitDate, int visitHour, String visitorKey, VisitorSource source, VisitorDevice device) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO visitor_daily (visit_date, visitor_key, source, device, visit_hour)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (visit_date, visitor_key) DO NOTHING
-                """, visitDate, visitorKey, source.name(), device == null ? null : device.name());
+                """, visitDate, visitorKey, source.name(), device == null ? null : device.name(), visitHour);
     }
 
     @Override
@@ -90,6 +93,17 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
                 .from(visitorDaily)
                 .where(visitorDaily.id.visitDate.between(from, to), visitorDaily.device.isNotNull())
                 .groupBy(visitorDaily.device)
+                .fetch();
+    }
+
+    @Override
+    public List<AdminVisitorHourResponse> countVisitorsByHour(LocalDate from, LocalDate to) {
+        return queryFactory
+                .select(Projections.constructor(
+                        AdminVisitorHourResponse.class, visitorDaily.visitHour, visitorDaily.id.visitorKey.count()))
+                .from(visitorDaily)
+                .where(visitorDaily.id.visitDate.between(from, to), visitorDaily.visitHour.isNotNull())
+                .groupBy(visitorDaily.visitHour)
                 .fetch();
     }
 

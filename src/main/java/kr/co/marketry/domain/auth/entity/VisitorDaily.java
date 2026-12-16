@@ -1,5 +1,6 @@
 package kr.co.marketry.domain.auth.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,6 +29,10 @@ public class VisitorDaily {
     /** 본 화면 종류(PC·MOBILE). 기록을 시작하기 전(2026-12-04)의 행과 알 수 없는 요청은 비어 있다. */
     @Enumerated(EnumType.STRING)
     private VisitorDevice device;
+
+    /** 그날 처음 들어온 시각(KST, 0~23시). 기록을 시작하기 전(2026-12-16)의 행은 비어 있다. */
+    @Column(name = "visit_hour")
+    private Integer visitHour;
 
     protected VisitorDaily() {}
 }

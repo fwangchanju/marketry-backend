@@ -14,6 +14,7 @@ import kr.co.marketry.domain.auth.dto.AdminMemberSummaryResponse;
 import kr.co.marketry.domain.auth.dto.AdminSignupDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDailyResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorDeviceResponse;
+import kr.co.marketry.domain.auth.dto.AdminVisitorHourResponse;
 import kr.co.marketry.domain.auth.dto.AdminVisitorSourceResponse;
 import kr.co.marketry.domain.auth.service.AdminMemberService;
 import lombok.RequiredArgsConstructor;
@@ -100,6 +101,14 @@ public class AdminMemberController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(adminMemberService.getVisitorDevices(KstClock.now().toLocalDate(), days));
+    }
+
+    // 최근 N일(기본 30일, 오늘 포함)의 비회원 방문을 그날 처음 들어온 시각(0~23시)별로 센다.
+    @GetMapping("/visitor-hours")
+    public ResponseEntity<List<AdminVisitorHourResponse>> visitorHours(@RequestParam(defaultValue = "30") int days) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(adminMemberService.getVisitorHours(KstClock.now().toLocalDate(), days));
     }
 
     // 최근 30일 중 접속한 날 수 구간별 회원 수.
