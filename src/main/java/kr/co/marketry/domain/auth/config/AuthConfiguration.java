@@ -42,7 +42,7 @@ public class AuthConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/**", "/actuator/health")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/metrics/client-events")
+                        .requestMatchers(HttpMethod.POST, "/api/metrics/client-events", "/api/metrics/login-events")
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()
