@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -161,5 +162,60 @@ class TreemapControllerTest {
 
         verify(treemapQueryService)
                 .getDefaultTreemap(eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false));
+    }
+
+    private static TreemapResponse filledResponse(LocalDateTime snapshotTime) {
+        return new TreemapResponse(snapshotTime, List.of(), null, null, null, 0);
+    }
+
+    @Test
+    void 지난_시각의_공용_분류_지도는_Cloudflare가_10분_보관하고_브라우저는_보관하지_않는다() throws Exception {
+        LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
+        when(treemapQueryService.getPublishedTreemap(
+                        MarketQuery.ALL_STOCK, snapshotTime, false, ChangeRateMode.DAILY, false))
+                .thenReturn(filledResponse(snapshotTime));
+
+        mockMvc.perform(get("/api/map?market=ALL_STOCK&source=MARKETRY&snapshotTime=2026-12-16T10:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=0, public, s-maxage=600"));
+    }
+
+    @Test
+    void 거래소_분류의_지난_시각_지도도_보관한다() throws Exception {
+        LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
+        when(treemapQueryService.getDefaultTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+                .thenReturn(filledResponse(snapshotTime));
+
+        mockMvc.perform(get("/api/map?market=KOSPI&source=KRX&snapshotTime=2026-12-16T10:00:00"))
+                .andExpect(header().string("Cache-Control", "max-age=0, public, s-maxage=600"));
+    }
+
+    @Test
+    void 내_분류_지도는_사람마다_달라_보관하지_않는다() throws Exception {
+        LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
+        when(treemapQueryService.getCustomTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+                .thenReturn(filledResponse(snapshotTime));
+
+        mockMvc.perform(get("/api/map?market=KOSPI&source=MINE&snapshotTime=2026-12-16T10:00:00"))
+                .andExpect(header().doesNotExist("Cache-Control"));
+    }
+
+    @Test
+    void 시각을_주지_않은_최신_지도는_보관하지_않는다() throws Exception {
+        when(treemapQueryService.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY, false))
+                .thenReturn(filledResponse(LocalDateTime.of(2026, 12, 17, 10, 0, 0)));
+
+        mockMvc.perform(get("/api/map?market=KOSPI&source=MARKETRY")).andExpect(header().doesNotExist("Cache-Control"));
+    }
+
+    @Test
+    void 그_시각_자료가_없는_빈_응답은_보관하지_않는다() throws Exception {
+        LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 9, 10, 0, 0);
+        when(treemapQueryService.getPublishedTreemap(
+                        MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+                .thenReturn(TreemapResponse.empty());
+
+        mockMvc.perform(get("/api/map?market=KOSPI&source=MARKETRY&snapshotTime=2026-12-09T10:00:00"))
+                .andExpect(header().doesNotExist("Cache-Control"));
     }
 }
