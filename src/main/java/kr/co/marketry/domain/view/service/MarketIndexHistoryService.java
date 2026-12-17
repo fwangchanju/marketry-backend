@@ -76,6 +76,19 @@ public class MarketIndexHistoryService {
         return items;
     }
 
+    /**
+     * 그날 5분마다 저장한 코스피·코스닥 지수를 시각 순서로 모두 준다. GRAPH 하루 재생이 칸마다 시장별 지도를 통째로 받지 않고
+     * 지수만 한 번에 받으려고 쓴다. 값은 같은 시각 지도 응답의 지수와 같은 저장 행이다.
+     */
+    public List<MarketOverviewItem> getIntradayHistory(LocalDate date) {
+        return repository
+                .findBySnapshotTimeGreaterThanEqualAndSnapshotTimeLessThanOrderBySnapshotTimeAsc(
+                        date.atStartOfDay(), date.plusDays(1).atStartOfDay())
+                .stream()
+                .map(MarketOverviewItem::from)
+                .toList();
+    }
+
     /** 시장 요약이 없는 날짜는 지수 일봉으로 채운다. 전날 값이 있어야 등락을 알 수 있어 달 시작 앞까지 함께 읽는다. */
     private List<MarketOverviewItem> dailyItemsWithoutSnapshot(
             YearMonth month, Map<LocalDate, Map<Market, MarketOverviewSnapshot>> closingByDate) {

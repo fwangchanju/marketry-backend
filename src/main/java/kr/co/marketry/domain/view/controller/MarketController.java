@@ -1,5 +1,6 @@
 package kr.co.marketry.domain.view.controller;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import kr.co.marketry.domain.view.dto.MarketOverviewItem;
@@ -25,6 +26,12 @@ public class MarketController {
     public List<MarketOverviewItem> getMarketIndexHistory(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
         return marketIndexHistoryService.getClosingHistory(month);
+    }
+
+    @GetMapping("/market-index-history/intraday")
+    public List<MarketOverviewItem> getMarketIndexIntraday(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return marketIndexHistoryService.getIntradayHistory(date);
     }
 
     @GetMapping("/summary")

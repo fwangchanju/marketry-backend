@@ -112,6 +112,23 @@ class MarketIndexHistoryServiceTest {
         assertThat(service.getClosingHistory(MONTH)).isEmpty();
     }
 
+    @Test
+    void 하루_재생용_지수는_그날_저장한_값을_시각_순서대로_모두_준다() {
+        when(repository.findBySnapshotTimeGreaterThanEqualAndSnapshotTimeLessThanOrderBySnapshotTimeAsc(
+                        DATE.atStartOfDay(), DATE.plusDays(1).atStartOfDay()))
+                .thenReturn(List.of(
+                        snapshot(Market.KOSPI, 9, 0, "100"),
+                        snapshot(Market.KOSDAQ, 9, 0, "50"),
+                        snapshot(Market.KOSPI, 9, 5, "101")));
+
+        var result = service.getIntradayHistory(DATE);
+
+        assertThat(result)
+                .extracting(item -> item.market() + " " + item.snapshotTime().toLocalTime())
+                .containsExactly("KOSPI 09:00", "KOSDAQ 09:00", "KOSPI 09:05");
+        assertThat(result.get(2).indexValue()).isEqualByComparingTo("101");
+    }
+
     private void givenSnapshots(List<MarketOverviewSnapshot> snapshots) {
         when(repository.findBySnapshotTimeGreaterThanEqualAndSnapshotTimeLessThanOrderBySnapshotTimeAsc(
                         MONTH.atDay(1).atStartOfDay(),
