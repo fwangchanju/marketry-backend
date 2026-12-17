@@ -19,13 +19,15 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 대만 종가 수집: 월~금 16:00~22:50(한국 시각), 10분 간격으로 시도하고 하루에 한 번 저장한다. 장은 14:30에 끝나고 거래소 자료는 그 뒤에
+ * 대만 종가 수집: 월~금 15:20~22:50(한국 시각), 10분 간격으로 시도하고 하루에 한 번 저장한다. 장은 14:30에 끝나고 거래소 자료는 그 뒤에
  * 올라온다. 못 받은 날이 있으면 다음 회차에 이어서 받는다. 과거 시세를 한 번도 받지 않았으면 아무것도 하지 않는다.
  * 종가를 저장한 회차에서 바로 대만 지도를 텔레그램으로 한 번 보낸다(관리자 메시지 페이지의 발송 스위치가 꺼져 있으면 보내지 않는다).
  */
 @Slf4j
 @Component
 public class TaiwanQuoteScheduler {
+    // 12/17 측정에서 상장 종목은 14:50, 장외 종목은 15:10에 올라왔다. 장외까지 받도록 15:20부터 시도한다.
+    private static final LocalTime COLLECT_FROM = LocalTime.of(15, 20);
     // 자료가 올라오는 시각이 날마다 달라 이 시각부터만 알린다.
     private static final LocalTime ALERT_FROM = LocalTime.of(18, 30);
     private static final String ALERT_SOURCE = "대만";
@@ -53,14 +55,16 @@ public class TaiwanQuoteScheduler {
         this.collectEnabled = collectEnabled;
     }
 
-    @Scheduled(cron = "${taiwan-quote.cron:0 0/10 16-22 * * MON-FRI}", zone = "Asia/Seoul")
+    @Scheduled(cron = "${taiwan-quote.cron:0 0/10 15-22 * * MON-FRI}", zone = "Asia/Seoul")
     public void collect() {
         collect(KstClock.now());
     }
 
     void collect(LocalDateTime now) {
         // 과거 받기가 도는 동안(실패 뒤 쉬는 시간 포함)에는 끼어들지 않는다. 끝나면 다음 회차가 이어 받는다.
-        if (collectEnabled == false || backfillService.status().running()) {
+        if (collectEnabled == false
+                || now.toLocalTime().isBefore(COLLECT_FROM)
+                || backfillService.status().running()) {
             return;
         }
         try {

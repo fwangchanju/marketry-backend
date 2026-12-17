@@ -58,6 +58,15 @@ class TaiwanQuoteSchedulerTest {
     }
 
     @Test
+    void 오후_3시_20분_전에는_수집하지_않는다() {
+        var scheduler = scheduler(true);
+
+        scheduler.collect(LocalDateTime.of(2026, 12, 10, 15, 10));
+
+        verifyNoInteractions(collector, dispatcher, publisher);
+    }
+
+    @Test
     void 밀린_날만_저장하고_오늘_시세를_기다리는_중이면_보내지_않는다() {
         when(collector.collectNew())
                 .thenReturn(new TaiwanQuoteCollector.Result(List.of(LocalDate.of(2026, 12, 9)), "아직", true));
