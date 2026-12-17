@@ -357,8 +357,15 @@ public class CustomStockSectorService {
         BigDecimal totalMarketValue = null;
         String marketValueTier = null;
         if (priceSnapshot != null) {
-            totalMarketValue = priceSnapshot.getCurrentPrice().multiply(BigDecimal.valueOf(stock.getListCount()));
-            marketValueTier = customValueTierThresholdService.resolveTier(sortedTiers, totalMarketValue);
+            BigDecimal listCount = BigDecimal.valueOf(stock.getListCount());
+            totalMarketValue = priceSnapshot.getCurrentPrice().multiply(listCount);
+            // 구간은 지도와 같게 전일 종가 기준 시가총액으로 정한다. 표에 보이는 시가총액은 지금 값 그대로다.
+            BigDecimal changeValue = priceSnapshot.getChangeValue();
+            BigDecimal lastPrice =
+                    changeValue == null ? null : priceSnapshot.getCurrentPrice().subtract(changeValue);
+            marketValueTier = customValueTierThresholdService.resolveTier(
+                    sortedTiers,
+                    CustomValueTierThresholdService.baseMarketValue(lastPrice, listCount, totalMarketValue));
         }
         return new StockSectorListItem(
                 stock.getStockCode(),

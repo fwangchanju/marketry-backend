@@ -772,6 +772,40 @@ class TreemapQueryServiceTest {
     }
 
     @Test
+    void getCustomTreemap_박스_시가총액은_전일_종가_기준이고_지금_시가총액은_따로_준다() {
+        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
+        when(treemapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
+        when(treemapStockSectorRepository.findAll())
+                .thenReturn(
+                        List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
+        when(stockInfoCacheService.getCache())
+                .thenReturn(Map.of("005930", stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN)));
+        when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
+                        Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
+                .thenReturn(Optional.of(snapshotTime));
+        when(sectorPriceCacheService.getCache(Market.KOSPI, snapshotTime))
+                .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.valueOf(20))));
+
+        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+
+        var item = response.items().get(0).items().get(0);
+        assertThat(item.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(1000));
+        assertThat(item.currentMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(2000));
+        assertThat(response.items().get(0).totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(1000));
+    }
+
+    @Test
+    void baseMarketValue_전일_종가가_없으면_지금_시가총액을_쓴다() {
+        BigDecimal current = BigDecimal.valueOf(2000);
+        assertThat(CustomValueTierThresholdService.baseMarketValue(null, BigDecimal.valueOf(100), current))
+                .isEqualByComparingTo(current);
+        assertThat(CustomValueTierThresholdService.baseMarketValue(BigDecimal.ZERO, BigDecimal.valueOf(100), current))
+                .isEqualByComparingTo(current);
+        assertThat(CustomValueTierThresholdService.baseMarketValue(BigDecimal.TEN, BigDecimal.valueOf(100), current))
+                .isEqualByComparingTo(BigDecimal.valueOf(1000));
+    }
+
+    @Test
     void getCustomTreemap_섹터가_하나도_없으면_빈_리스트를_반환한다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
@@ -1105,11 +1139,11 @@ class TreemapQueryServiceTest {
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S3", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S4", 1L)));
         stubStockCache(
-                stock("BIG", Market.KOSPI),
-                stock("S1", Market.KOSPI),
-                stock("S2", Market.KOSPI),
-                stock("S3", Market.KOSPI),
-                stock("S4", Market.KOSPI));
+                stock("BIG", Market.KOSPI, 10_000),
+                stock("S1", Market.KOSPI, 2_500),
+                stock("S2", Market.KOSPI, 2_500),
+                stock("S3", Market.KOSPI, 2_500),
+                stock("S4", Market.KOSPI, 2_500));
         stubPrices(
                 Market.KOSPI,
                 snapshotTime,
@@ -1223,7 +1257,7 @@ class TreemapQueryServiceTest {
                 List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L)));
-        stubStockCache(stock("A1", Market.KOSPI), stock("A2", Market.KOSDAQ));
+        stubStockCache(stock("A1", Market.KOSPI, 10_000), stock("A2", Market.KOSDAQ, 40_000));
         // KOSPI 시총 10,000에 +10%p, KOSDAQ 시총 40,000에 -2%p — 단순 평균이면 (10-2)/2=+4가 되지만,
         // KOSDAQ 쪽 시총 비중이 훨씬 커서 원시값을 합산한 뒤 나누면 +0.4가 맞다.
         stubPrices(
@@ -1411,10 +1445,11 @@ class TreemapQueryServiceTest {
                 List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "SMALL", 1L)));
-        stubStockCache(stock("BIG", Market.KOSPI), stock("SMALL", Market.KOSPI));
-        // now:    시총 90,000 +30% / 10,000 +10%  → 가중 +28%, 산술 +20%
-        // before: 시총 80,000 +10% / 20,000   0%  → 가중  +8%, 산술  +5%
-        // → 가중 델타는 +20%p, 산술 델타는 +15%p로 서로 다르다.
+        // 무게는 전일 종가 기준 시가총액이라 두 시각 모두 90,000 / 10,000이다.
+        stubStockCache(stock("BIG", Market.KOSPI, 90_000), stock("SMALL", Market.KOSPI, 10_000));
+        // now:    +30% / +10%  → 가중 +28%, 산술 +20%
+        // before: +10% /   0%  → 가중  +9%, 산술  +5%
+        // → 가중 델타는 +19%p, 산술 델타는 +15%p로 서로 다르다.
         stubPrices(
                 Market.KOSPI,
                 snapshotTime,
@@ -1431,7 +1466,7 @@ class TreemapQueryServiceTest {
         List<SectorRankingSummary> simple =
                 service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.SIMPLE, false);
 
-        assertThat(weighted.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(20));
+        assertThat(weighted.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(19));
         assertThat(simple.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(15));
     }
 
@@ -1497,6 +1532,12 @@ class TreemapQueryServiceTest {
      * 시가총액으로 쓴다(currentPrice * listCount = currentPrice). */
     private StockInfo stock(String stockCode, Market market) {
         return StockInfo.create(stockCode, stockCode, market, "0", null, 1L, BigDecimal.TEN, false);
+    }
+
+    /** 박스 시가총액(전일 종가 × 주식 수)을 정해 두는 종목 — 주식 수가 1이라 baseMarketValue가 그대로 시가총액이 된다. */
+    private StockInfo stock(String stockCode, Market market, long baseMarketValue) {
+        return StockInfo.create(
+                stockCode, stockCode, market, "0", null, 1L, BigDecimal.valueOf(baseMarketValue), false);
     }
 
     /** market은 stubPrices가 이미 (market, time) 단위로 캐시를 스텁하는 키라 여기서는 안 쓴다 —

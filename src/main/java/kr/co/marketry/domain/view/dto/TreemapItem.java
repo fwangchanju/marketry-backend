@@ -12,7 +12,11 @@ public record TreemapItem(
         String alias,
         BigDecimal currentPrice,
         BigDecimal lastPrice,
+        // 박스 크기·그룹 순서·가중 평균·시가총액 구간을 정하는 기준 시가총액 — 전일 종가 × 상장 주식 수.
+        // 장중에 가격이 움직여도 박스 크기와 구간이 흔들리지 않게 한다.
         BigDecimal totalMarketValue,
         String marketValueTier,
         BigDecimal changeRate,
-        LocalDateTime snapshotTime) {}
+        LocalDateTime snapshotTime,
+        // 종목 팝업에 보여 주는 지금 시가총액 — 현재가 × 상장 주식 수.
+        BigDecimal currentMarketValue) {}
