@@ -3,6 +3,7 @@ package kr.co.marketry.domain.auth.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -82,6 +83,48 @@ class SocialAuthControllerTest {
                 .andExpect(
                         header().string("Location", containsString("/account?tab=login&loginError=cancelled#social")));
         verify(authService, never()).loginWithSocialProvider(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("구글 화면에서 취소하면 오류 글자 대신 원래 화면으로 돌려보낸다")
+    void googleCancellationRedirectsBackWithCancelledMarker() throws Exception {
+        String returnCookie =
+                Base64.getUrlEncoder().withoutPadding().encodeToString("/map/korea".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(get("/api/auth/google/callback")
+                        .param("error", "access_denied")
+                        .param("state", "state")
+                        .cookie(new Cookie("mm_oauth_return", returnCookie), new Cookie("mm_oauth_state", "state")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", containsString("/map/korea?loginError=cancelled")));
+        verify(authService, never()).loginWithGoogle(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("구글 상태 불일치는 인증 요청 없이 일반 실패 안내로 돌려보낸다")
+    void googleInvalidStateRedirectsGenericFailure() throws Exception {
+        mockMvc.perform(get("/api/auth/google/callback")
+                        .param("code", "authorization-code")
+                        .param("state", "wrong")
+                        .cookie(new Cookie("mm_oauth_state", "expected"), new Cookie("mm_oauth_verifier", "verifier")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", containsString("loginError=oauth_failed")));
+        verify(authService, never()).loginWithGoogle(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("구글 상태가 맞으면 로그인하고 원래 화면으로 돌려보낸다")
+    void googleValidStateLogsIn() throws Exception {
+        when(authService.loginWithGoogle(eq("code"), eq("verifier"), any()))
+                .thenReturn(new IssuedTokens("access", "refresh"));
+
+        mockMvc.perform(get("/api/auth/google/callback")
+                        .param("code", "code")
+                        .param("state", "state")
+                        .cookie(new Cookie("mm_oauth_state", "state"), new Cookie("mm_oauth_verifier", "verifier")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.not(containsString("loginError"))));
+        verify(authService).loginWithGoogle(eq("code"), eq("verifier"), any());
     }
 
     @Test

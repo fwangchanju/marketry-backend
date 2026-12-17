@@ -90,29 +90,42 @@ public class AuthController {
         return new RedirectView(authorizationUrl);
     }
 
+    // 구글 화면에서 취소하면 code 없이 error=access_denied로 돌아온다. 예전에는 code가 필수라 400 글자만 보였다(2026-12-17 운영 재현).
+    // 네이버·카카오처럼 원래 화면으로 돌려보내고 loginError로 알린다.
     @GetMapping("/google/callback")
     public RedirectView completeGoogleLogin(
-            @RequestParam String code,
-            @RequestParam String state,
+            @RequestParam(required = false) String code,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String error,
             HttpServletRequest request,
             HttpServletResponse response) {
         String expectedState = cookie(request, STATE_COOKIE);
         String verifier = cookie(request, VERIFIER_COOKIE);
-        if (expectedState == null
-                || verifier == null
-                || verifier.isBlank()
-                || !MessageDigest.isEqual(
-                        expectedState.getBytes(StandardCharsets.UTF_8), state.getBytes(StandardCharsets.UTF_8))) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth state 검증에 실패했습니다.");
-        }
-
+        String returnTo = decodedReturnTo(cookie(request, RETURN_TO_COOKIE));
         authCookies.expire(response, STATE_COOKIE, "/api/auth/google");
         authCookies.expire(response, VERIFIER_COOKIE, "/api/auth/google");
-        String returnTo = decodedReturnTo(cookie(request, RETURN_TO_COOKIE));
         authCookies.expire(response, RETURN_TO_COOKIE, "/api/auth/google");
-        IssuedTokens tokens = authService.loginWithGoogle(code, verifier, callbackUri());
-        authCookies.setSessionCookies(response, tokens);
-        return new RedirectView(authProperties.getFrontendUrl() + returnTo);
+        String result = isCancellation(error) ? "cancelled" : "oauth_failed";
+        if (error == null
+                && code != null
+                && !code.isBlank()
+                && state != null
+                && expectedState != null
+                && verifier != null
+                && !verifier.isBlank()
+                && MessageDigest.isEqual(
+                        expectedState.getBytes(StandardCharsets.UTF_8), state.getBytes(StandardCharsets.UTF_8))) {
+            try {
+                IssuedTokens tokens = authService.loginWithGoogle(code, verifier, callbackUri());
+                authCookies.setSessionCookies(response, tokens);
+                return new RedirectView(authProperties.getFrontendUrl() + returnTo);
+            } catch (EmailRequiredException e) {
+                result = "email_required";
+            } catch (ResponseStatusException e) {
+                // 구글 응답 내용에는 인증 코드가 섞일 수 있어 일반 실패로만 알린다.
+            }
+        }
+        return loginErrorRedirect(returnTo, result);
     }
 
     @GetMapping("/social/providers")
@@ -219,6 +232,10 @@ public class AuthController {
                 // Provider response details can contain authorization codes or tokens; keep the redirect generic.
             }
         }
+        return loginErrorRedirect(returnTo, result);
+    }
+
+    private RedirectView loginErrorRedirect(String returnTo, String result) {
         String redirectUri = UriComponentsBuilder.fromUriString(returnTo)
                 .replaceQueryParam("loginError", result)
                 .encode()
