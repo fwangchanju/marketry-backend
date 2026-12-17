@@ -54,7 +54,39 @@ class UsaControllerTest {
         QuoteSnapshot snapshot = new QuoteSnapshot(time, List.of());
         when(quotes.findQuotes("USA", time)).thenReturn(snapshot);
 
-        assertThat(controller.findQuotes(principal, time)).isEqualTo(snapshot);
+        assertThat(controller.findQuotes(principal, time).getBody()).isEqualTo(snapshot);
+    }
+
+    @Test
+    void 지난_시각_시세는_서버_앞이_10분_보관하게_한다() {
+        LocalDateTime time = LocalDateTime.of(2026, 11, 12, 10, 0);
+        QuoteSnapshot snapshot = new QuoteSnapshot(time, List.of(quote()));
+        when(quotes.findQuotes("USA", time)).thenReturn(snapshot);
+
+        assertThat(controller.findQuotes(principal, time).getHeaders().getCacheControl())
+                .isEqualTo("max-age=0, public, s-maxage=600");
+    }
+
+    @Test
+    void 최신_시세와_빈_시세는_보관하지_않는다() {
+        LocalDateTime time = LocalDateTime.of(2026, 11, 12, 10, 0);
+        when(quotes.findQuotes("USA", null)).thenReturn(new QuoteSnapshot(time, List.of(quote())));
+        when(quotes.findQuotes("USA", time)).thenReturn(new QuoteSnapshot(time, List.of()));
+
+        assertThat(controller.findQuotes(principal, null).getHeaders().getCacheControl())
+                .isNull();
+        assertThat(controller.findQuotes(principal, time).getHeaders().getCacheControl())
+                .isNull();
+    }
+
+    private static OverseasStockQuoteService.Quote quote() {
+        return new OverseasStockQuoteService.Quote(
+                "AAPL",
+                java.math.BigDecimal.TEN,
+                java.math.BigDecimal.ONE,
+                java.math.BigDecimal.ONE,
+                java.math.BigDecimal.TEN,
+                true);
     }
 
     @Test
