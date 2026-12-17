@@ -33,7 +33,8 @@ class AdminApiLocationTest {
             "/api/stocks",
             "/api/banners",
             "/api/default-preferences",
-            "/api/metrics/client-events");
+            "/api/metrics/client-events",
+            "/api/metrics/login-events");
 
     // 시세·요약 조회처럼 /api 바로 아래에 개별 주소를 두는 컨트롤러는 "/api" 그대로일 때만 인정한다(/api/xxx로 시작한다고 모두 통과시키지 않는다).
     private static final String ROOT_API = "/api";
