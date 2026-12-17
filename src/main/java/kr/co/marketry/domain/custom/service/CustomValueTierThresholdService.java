@@ -83,4 +83,11 @@ public class CustomValueTierThresholdService {
         }
         return label;
     }
+
+    /** 박스 크기와 시가총액 구간의 기준 — 전일 종가 × 상장 주식 수. 전일 종가가 없거나 0 이하(신규 상장 첫날 등)면 지금 시가총액을 쓴다. */
+    public static BigDecimal baseMarketValue(
+            BigDecimal lastPrice, BigDecimal listCount, BigDecimal currentMarketValue) {
+        if (lastPrice == null || lastPrice.signum() <= 0) return currentMarketValue;
+        return lastPrice.multiply(listCount);
+    }
 }

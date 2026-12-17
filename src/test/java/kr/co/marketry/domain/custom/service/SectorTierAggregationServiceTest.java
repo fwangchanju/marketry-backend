@@ -197,6 +197,7 @@ class SectorTierAggregationServiceTest {
                 BigDecimal.valueOf(totalMarketValue),
                 tierLabel,
                 changeRate,
-                LocalDateTime.of(2026, 7, 31, 10, 0));
+                LocalDateTime.of(2026, 7, 31, 10, 0),
+                BigDecimal.valueOf(totalMarketValue));
     }
 }

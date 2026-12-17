@@ -941,18 +941,23 @@ public class TreemapQueryService {
             List<CustomValueTierThreshold> sortedTiers) {
         BigDecimal currentPrice = cachedPrice.currentPrice();
         BigDecimal changeRate = cachedPrice.changeRate();
-        BigDecimal totalMarketValue = currentPrice.multiply(BigDecimal.valueOf(stockInfo.getListCount()));
+        BigDecimal lastPrice = cachedPrice.lastPrice() == null ? stockInfo.getLastPrice() : cachedPrice.lastPrice();
+        BigDecimal listCount = BigDecimal.valueOf(stockInfo.getListCount());
+        BigDecimal currentMarketValue = currentPrice.multiply(listCount);
+        BigDecimal baseMarketValue =
+                CustomValueTierThresholdService.baseMarketValue(lastPrice, listCount, currentMarketValue);
 
         return new TreemapItem(
                 stockInfo.getStockCode(),
                 stockInfo.getStockName(),
                 alias,
                 currentPrice,
-                cachedPrice.lastPrice() == null ? stockInfo.getLastPrice() : cachedPrice.lastPrice(),
-                totalMarketValue,
-                customValueTierThresholdService.resolveTier(sortedTiers, totalMarketValue),
+                lastPrice,
+                baseMarketValue,
+                customValueTierThresholdService.resolveTier(sortedTiers, baseMarketValue),
                 changeRate,
-                cachedPrice.snapshotTime());
+                cachedPrice.snapshotTime(),
+                currentMarketValue);
     }
 
     private Long customDataUserId() {
