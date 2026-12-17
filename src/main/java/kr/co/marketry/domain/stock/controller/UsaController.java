@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import kr.co.marketry.common.util.SharedSnapshotResponse;
 import kr.co.marketry.domain.auth.service.AuthenticatedUserPrincipal;
 import kr.co.marketry.domain.custom.enums.ClassificationMarket;
 import kr.co.marketry.domain.custom.service.PublishedClassificationService;
@@ -19,6 +20,7 @@ import kr.co.marketry.domain.stock.service.OverseasStockQuoteService.QuoteSnapsh
 import kr.co.marketry.domain.stock.service.UsaStockKoreanNameService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,11 +43,16 @@ public class UsaController {
     private final UsaStockKoreanNameService nameService;
 
     @GetMapping("/quotes")
-    public QuoteSnapshot findQuotes(
+    public ResponseEntity<QuoteSnapshot> findQuotes(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                     LocalDateTime snapshotTime) {
-        return quoteService.findQuotes(MARKET, snapshotTime);
+        QuoteSnapshot snapshot = quoteService.findQuotes(MARKET, snapshotTime);
+        // 지난 시각을 지정한 응답은 누구에게나 같아서 서버 앞이 보관해도 된다(하루 재생이 같은 시각을 여러 사람이 받는다).
+        boolean shared = snapshotTime != null
+                && snapshot.snapshotTime() != null
+                && !snapshot.quotes().isEmpty();
+        return SharedSnapshotResponse.of(snapshot, shared);
     }
 
     @GetMapping("/quotes/snapshots")
