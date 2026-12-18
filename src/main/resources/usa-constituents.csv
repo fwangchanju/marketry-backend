@@ -12,7 +12,6 @@ APD,Air Products,1985-04-30
 ABNB,Airbnb,2023-09-18
 AKAM,Akamai Technologies,2007-07-12
 ALB,Albemarle,2016-07-01
-ARE,Alexandria Real Estate Equities,2017-03-20
 ALGN,Align Technology,2017-06-19
 ALLE,Allegion,2013-12-02
 LNT,Alliant Energy,2016-07-01
@@ -95,6 +94,7 @@ CF,CF Industries,2008-08-27
 CRL,Charles River Laboratories,2021-05-14
 SCHW,Charles Schwab,1997-06-02
 CHTR,Charter Communications,2016-09-08
+LNG,Cheniere Energy,2026-12-21
 CVX,Chevron,1957-03-04
 CMG,Chipotle Mexican Grill,2011-04-28
 CB,Chubb,2010-07-15
@@ -317,7 +317,6 @@ MPWR,Monolithic Power Systems,2021-02-12
 MNST,Monster Beverage,2012-06-28
 MCO,Moody's,1998-07-01
 MS,Morgan Stanley,1993-07-29
-MOS,Mosaic,2011-09-26
 MSI,Motorola Solutions,1957-03-04
 MSCI,MSCI,2018-04-04
 NDAQ,Nasdaq,2008-10-22
@@ -390,6 +389,7 @@ RVTY,Revvity,1985-05-31
 HOOD,Robinhood Markets,2025-09-22
 RKT,Rocket Companies,2026-12-04
 ROK,Rockwell Automation,2000-03-12
+ROIV,Roivant Sciences,2026-12-21
 ROL,Rollins,2018-10-01
 ROP,Roper Technologies,2009-12-23
 ROST,Ross Stores,2009-12-21
