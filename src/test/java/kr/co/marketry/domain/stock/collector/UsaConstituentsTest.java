@@ -21,6 +21,21 @@ class UsaConstituentsTest {
     }
 
     @Test
+    void 정기_변경으로_Alexandria와_Mosaic_대신_Cheniere와_Roivant가_목록에_있다() {
+        // 2026-12-18 장 마감 뒤 S&P 500 정기 변경: ARE·MOS가 빠지고 LNG·ROIV가 들어온다(12/21 개장부터).
+        assertThat(constituents).noneMatch(constituent -> constituent.symbol().equals("ARE"));
+        assertThat(constituents).noneMatch(constituent -> constituent.symbol().equals("MOS"));
+        assertThat(constituents)
+                .anyMatch(constituent -> constituent.symbol().equals("LNG")
+                        && constituent.name().equals("Cheniere Energy")
+                        && constituent.dateAdded().equals("2026-12-21"));
+        assertThat(constituents)
+                .anyMatch(constituent -> constituent.symbol().equals("ROIV")
+                        && constituent.name().equals("Roivant Sciences")
+                        && constituent.dateAdded().equals("2026-12-21"));
+    }
+
+    @Test
     void 인수로_빠진_Bio_Techne_대신_Rocket_Companies가_목록에_있다() {
         // 2026-12-04 S&P 500이 Merck KGaA에 인수된 Bio-Techne(TECH)를 빼고 Rocket Companies(RKT)를 넣었다.
         assertThat(constituents).noneMatch(constituent -> constituent.symbol().equals("TECH"));
