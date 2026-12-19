@@ -186,6 +186,33 @@ class MapReportSenderTest {
     }
 
     @Test
+    void 국내_테스트_발송은_애프터마켓_시간에도_기준을_바꾸지_않고_테스트_태그를_붙인다() {
+        givenTodaySnapshot();
+        when(renderBasisResolver.resolve(DATA_TIME)).thenReturn(Optional.of(RenderBasis.AFTER_HOURS));
+        givenKoreaMapCapture(ROWS);
+        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+
+        assertThat(sender.sendLatestKoreaOnce()).isEqualTo(MapReportSender.KoreaSendResult.SENT);
+
+        verify(telegramClient).sendPhoto("chat", MAP_IMAGE, "#코스피 #코스닥 #테스트\n캡션");
+    }
+
+    @Test
+    void 미국_테스트_발송은_종가_기준으로_바꾸지_않고_테스트_태그를_붙인다() {
+        when(overseasStockQuoteService.findQuotes("USA", null))
+                .thenReturn(new OverseasStockQuoteService.QuoteSnapshot(DATA_TIME, List.of()));
+        when(screenshotClient.captureWithRows(
+                        "/map/usa?capture=mobile", RenderTarget.USA_MAP_MOBILE.selector(), ROW_SELECTOR))
+                .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
+        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+
+        assertThat(sender.sendLatestCloseOnce(MapReportSender.CloseMap.USA))
+                .isEqualTo(MapReportSender.CloseSendResult.SENT);
+
+        verify(telegramClient).sendPhoto("chat", MAP_IMAGE, "#SP500 #테스트\n캡션");
+    }
+
+    @Test
     void 국내_테스트_발송이_성공하면_성공으로_알린다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
@@ -221,7 +248,7 @@ class MapReportSenderTest {
 
         assertThat(sender.sendLatestJapan()).isTrue();
 
-        verify(telegramClient).sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 (20분 지연)\n기술 +4.5%\n금융 +4.2%\n\n테스트 발송");
+        verify(telegramClient).sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 #테스트 (20분 지연)\n기술 +4.5%\n금융 +4.2%");
         verify(screenshotClient, never())
                 .captureWithRows(eq(RenderTarget.MAP_MOBILE.path(Optional.empty())), any(), any());
         verify(sectorPriceSnapshotService, never()).findLatestCommonSnapshotTime(anyList());
@@ -256,7 +283,7 @@ class MapReportSenderTest {
                 .thenReturn("기술 +4.5%\n금융 +4.2%");
         org.mockito.Mockito.doThrow(new RuntimeException("전송 실패"))
                 .when(telegramClient)
-                .sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 (20분 지연)\n기술 +4.5%\n금융 +4.2%\n\n테스트 발송");
+                .sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 #테스트 (20분 지연)\n기술 +4.5%\n금융 +4.2%");
 
         assertThat(sender.sendLatestJapanOnce()).isEqualTo(MapReportSender.JapanSendResult.TELEGRAM_SEND_FAILED);
 
