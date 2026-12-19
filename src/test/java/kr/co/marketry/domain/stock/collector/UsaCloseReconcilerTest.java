@@ -183,4 +183,25 @@ class UsaCloseReconcilerTest {
         verify(dailies).saveAll(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
     }
+
+    @Test
+    void 전_거래일은_주말을_건너뛴_가장_가까운_종가_줄_날짜다() {
+        when(repository.findSnapshotTimes("USA"))
+                .thenReturn(List.of(
+                        LocalDateTime.of(2026, 12, 11, 16, 0),
+                        LocalDateTime.of(2026, 12, 11, 15, 55),
+                        LocalDateTime.of(2026, 12, 10, 16, 0),
+                        LocalDateTime.of(2026, 12, 14, 9, 30)));
+
+        assertThat(reconciler("AAPL").previousCloseDate(LocalDate.of(2026, 12, 14)))
+                .contains(LocalDate.of(2026, 12, 11));
+    }
+
+    @Test
+    void 앞선_종가_줄이_없으면_전_거래일도_없다() {
+        when(repository.findSnapshotTimes("USA")).thenReturn(List.of(LocalDateTime.of(2026, 12, 14, 16, 0)));
+
+        assertThat(reconciler("AAPL").previousCloseDate(LocalDate.of(2026, 12, 14)))
+                .isEmpty();
+    }
 }
