@@ -39,6 +39,9 @@ public class MapReportSender {
     private static final String KOREA_AFTER_HOURS_HEADER = "#코스피 #코스닥 #애프터마켓";
     private static final String JAPAN_HEADER = "#닛케이 (20분 지연)";
     private static final String JAPAN_CLOSE_HEADER = "#닛케이 #마감 (20분 지연)";
+    // 관리자 테스트 발송은 #마감·#애프터마켓 같은 회차 태그 대신 #테스트를 붙인다(네 나라 공통, 2026-12-20 사용자 결정).
+    private static final String KOREA_TEST_HEADER = "#코스피 #코스닥 #테스트";
+    private static final String JAPAN_TEST_HEADER = "#닛케이 #테스트 (20분 지연)";
     // 일본 정규장 마감 시각. 이 시각의 시세가 종가라 #마감을 붙인다.
     private static final LocalTime JAPAN_CLOSE_TIME = LocalTime.of(15, 30);
     private static final String KOREA_MAP_ERROR_SOURCE = "국내 지도";
@@ -69,7 +72,10 @@ public class MapReportSender {
         sendNewJapanMap(dataTime);
     }
 
-    /** 관리자 테스트 발송 — 가장 최근 국내 공통 스냅샷으로 지도를 한 장 보내고, 실패하면 어느 단계에서 막혔는지 돌려준다. */
+    /**
+     * 관리자 테스트 발송 — 지금 사이트에 보이는 국내 지도를 한 장 보내고, 실패하면 어느 단계에서 막혔는지 돌려준다.
+     * 정기 발송과 달리 시각에 따라 종가·애프터 마켓 기준으로 바꾸지 않는다.
+     */
     public KoreaSendResult sendLatestKoreaOnce() {
         Optional<LocalDateTime> latest =
                 sectorPriceSnapshotService.findLatestCommonSnapshotTime(REPORT_MARKETS.toMarkets());
@@ -100,15 +106,12 @@ public class MapReportSender {
         }
         if (snapshot.snapshotTime() == null) return JapanSendResult.NO_QUOTES;
 
-        Optional<CapturedJapanMap> captured = captureJapanMap();
+        Optional<CapturedJapanMap> captured = captureJapanMap(JAPAN_TEST_HEADER);
         if (captured.isEmpty()) return JapanSendResult.MAP_CAPTURE_FAILED;
-        CapturedJapanMap testCapture = captured.get();
-        CapturedJapanMap markedCapture =
-                new CapturedJapanMap(testCapture.images(), withTestMarker(testCapture.caption()));
-        return sendJapanMap(markedCapture) ? JapanSendResult.SENT : JapanSendResult.TELEGRAM_SEND_FAILED;
+        return sendJapanMap(captured.get()) ? JapanSendResult.SENT : JapanSendResult.TELEGRAM_SEND_FAILED;
     }
 
-    /** 관리자 테스트 발송 — 미국·대만의 가장 최근 종가 지도를 한 장 보낸다. */
+    /** 관리자 테스트 발송 — 지금 사이트에 보이는 미국·대만 지도를 한 장 보낸다(종가 기준으로 바꾸지 않는다). */
     public CloseSendResult sendLatestCloseOnce(CloseMap map) {
         OverseasStockQuoteService.QuoteSnapshot snapshot;
         try {
@@ -123,26 +126,26 @@ public class MapReportSender {
         }
         if (snapshot.snapshotTime() == null) return CloseSendResult.NO_QUOTES;
 
-        Optional<CapturedCloseMap> captured = captureCloseMap(map);
+        Optional<CapturedCloseMap> captured = captureCloseMap(map, map.target.path(), map.testHeader);
         if (captured.isEmpty()) return CloseSendResult.MAP_CAPTURE_FAILED;
-        CapturedCloseMap marked = new CapturedCloseMap(
-                captured.get().images(), withTestMarker(captured.get().caption()));
-        return sendCloseMap(map, marked) ? CloseSendResult.SENT : CloseSendResult.TELEGRAM_SEND_FAILED;
+        return sendCloseMap(map, captured.get()) ? CloseSendResult.SENT : CloseSendResult.TELEGRAM_SEND_FAILED;
     }
 
     /** 하루 한 번 종가 지도만 보내는 시장. 이름은 시세 저장에 쓰는 시장 값과 같다. */
     public enum CloseMap {
-        USA("미국", RenderTarget.USA_MAP_MOBILE, "#SP500 #마감"),
-        TAIWAN("대만", RenderTarget.TAIWAN_MAP_MOBILE, "#대만가권 #마감");
+        USA("미국", RenderTarget.USA_MAP_MOBILE, "#SP500 #마감", "#SP500 #테스트"),
+        TAIWAN("대만", RenderTarget.TAIWAN_MAP_MOBILE, "#대만가권 #마감", "#대만가권 #테스트");
 
         private final String label;
         private final RenderTarget target;
         private final String header;
+        private final String testHeader;
 
-        CloseMap(String label, RenderTarget target, String header) {
+        CloseMap(String label, RenderTarget target, String header, String testHeader) {
             this.label = label;
             this.target = target;
             this.header = header;
+            this.testHeader = testHeader;
         }
 
         public String label() {
@@ -189,17 +192,16 @@ public class MapReportSender {
             log.warn("[홈리포트] 시장 지도 캡처 실패로 발송 생략");
             return false;
         }
-        String caption = koreaCaption(map.get().rows(), basis, dataTime);
+        String caption = koreaCaption(map.get().rows(), koreaHeader(basis, dataTime), dataTime);
         telegramClient.sendPhoto(telegramProperties.chatId(), map.get().images().get(0), caption);
         log.info("홈 리포트 발송 완료: 국내 시장 지도 1장");
         return true;
     }
 
     private KoreaSendResult sendKoreaTestReport(LocalDateTime dataTime) {
-        Optional<RenderBasis> basis = renderBasisResolver.resolve(dataTime);
-        Optional<CaptureResult> map = captureKoreaMap(basis);
+        Optional<CaptureResult> map = captureKoreaMap(Optional.empty());
         if (map.isEmpty()) return KoreaSendResult.MAP_CAPTURE_FAILED;
-        String caption = withTestMarker(koreaCaption(map.get().rows(), basis, dataTime));
+        String caption = koreaCaption(map.get().rows(), KOREA_TEST_HEADER, dataTime);
         try {
             telegramClient.sendPhoto(
                     telegramProperties.chatId(), map.get().images().get(0), caption);
@@ -250,7 +252,7 @@ public class MapReportSender {
             return;
         }
         boolean closingTransmission = japanSnapshotTime.toLocalTime().isBefore(JAPAN_CLOSE_TIME) == false;
-        Optional<CapturedJapanMap> captured = captureJapanMap(closingTransmission);
+        Optional<CapturedJapanMap> captured = captureJapanMap(closingTransmission ? JAPAN_CLOSE_HEADER : JAPAN_HEADER);
         if (captured.isEmpty()) return;
         if (sendJapanMap(captured.get())) {
             lastSentJapanSnapshotTime = japanSnapshotTime;
@@ -259,14 +261,14 @@ public class MapReportSender {
 
     /** 종가를 저장한 직후 그 시장의 지도를 한 번 보낸다(UsaQuoteScheduler·TaiwanQuoteScheduler가 저장한 회차에서만 부른다). */
     public void sendClose(CloseMap map) {
-        captureCloseMap(map).ifPresent(captured -> sendCloseMap(map, captured));
+        captureCloseMap(map, map.target.path(Optional.of(RenderBasis.CLOSE)), map.header)
+                .ifPresent(captured -> sendCloseMap(map, captured));
     }
 
-    private Optional<CapturedCloseMap> captureCloseMap(CloseMap map) {
+    private Optional<CapturedCloseMap> captureCloseMap(CloseMap map, String path, String header) {
         CaptureResult captured;
         try {
-            captured = screenshotClient.captureWithRows(
-                    map.target.path(Optional.of(RenderBasis.CLOSE)), map.target.selector(), MAP_ROW_SELECTOR);
+            captured = screenshotClient.captureWithRows(path, map.target.selector(), MAP_ROW_SELECTOR);
         } catch (Exception e) {
             escalationPublisher.report(
                     map.errorSource(), EscalateException.wrap(ErrorCode.SCREENSHOT_CAPTURE_FAILED, e));
@@ -290,7 +292,7 @@ public class MapReportSender {
                 log.warn("[홈리포트] {} 대분류 TOP2를 읽지 못해 지도 발송 생략", map.label);
                 return Optional.empty();
             }
-            return Optional.of(new CapturedCloseMap(captured.images(), map.header + "\n" + topSectors));
+            return Optional.of(new CapturedCloseMap(captured.images(), header + "\n" + topSectors));
         } catch (Exception e) {
             escalationPublisher.report(
                     map.errorSource(), EscalateException.wrap(ErrorCode.MAP_CAPTION_BUILD_FAILED, e));
@@ -319,11 +321,7 @@ public class MapReportSender {
         }
     }
 
-    private Optional<CapturedJapanMap> captureJapanMap() {
-        return captureJapanMap(false);
-    }
-
-    private Optional<CapturedJapanMap> captureJapanMap(boolean closingTransmission) {
+    private Optional<CapturedJapanMap> captureJapanMap(String header) {
         CaptureResult captured;
         try {
             captured = screenshotClient.captureWithRows(
@@ -349,7 +347,6 @@ public class MapReportSender {
                 log.warn("[홈리포트] 일본 대분류 TOP2를 읽지 못해 일본 지도 발송 생략");
                 return Optional.empty();
             }
-            String header = closingTransmission ? JAPAN_CLOSE_HEADER : JAPAN_HEADER;
             return Optional.of(new CapturedJapanMap(captured.images(), header + "\n" + topSectors));
         } catch (Exception e) {
             escalationPublisher.report(
@@ -363,10 +360,6 @@ public class MapReportSender {
 
     private String withHeader(String caption, String header) {
         return caption == null || caption.isBlank() ? header : header + "\n" + caption;
-    }
-
-    private String withTestMarker(String caption) {
-        return caption + "\n\n테스트 발송";
     }
 
     private record CapturedJapanMap(List<byte[]> images, String caption) {}
@@ -387,7 +380,7 @@ public class MapReportSender {
     }
 
     // 지도에서 읽은 업종 등락률로 TOP2를 만든다. 못 읽으면 서버에서 계산한 순위로, 그것도 실패하면 헤더만 보낸다.
-    private String koreaCaption(List<String> rows, Optional<RenderBasis> basis, LocalDateTime dataTime) {
+    private String koreaCaption(List<String> rows, String header, LocalDateTime dataTime) {
         String caption = sectorRankingTextBuilder.buildCaptionFromRenderedRows(rows, CAPTION_SECTOR_COUNT);
         if (caption == null) {
             log.warn("[홈리포트] 지도에서 업종 등락률 값을 읽지 못해 서버 계산 캡션으로 발송 | context : {}", dataTime);
@@ -397,7 +390,7 @@ public class MapReportSender {
                 log.warn("[홈리포트] 캡션 계산 실패로 캡션 없이 발송 | context : {}", dataTime, e);
             }
         }
-        return withHeader(caption, koreaHeader(basis, dataTime));
+        return withHeader(caption, header);
     }
 
     // 시장 지도 캡처 실패는 개발자 채널에 알린다. 한 번 실패는 곧바로 다시 찍어 보고, 또 실패할 때만 알린다.
