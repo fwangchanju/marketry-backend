@@ -46,6 +46,8 @@ public class DefaultPreferenceService {
             "stockLabelEnabled",
             "decimalPlacesIndex",
             "colorCustomOn",
+            // 그룹명 앞 링크 아이콘 켜기·끄기(지도 링크 팝업의 스위치, 2026-12-23).
+            "sectorLinkIconEnabled",
             "tierRangeMinIndex",
             "tierRangeMaxIndex",
             "tierRangeMinValue",
@@ -59,7 +61,8 @@ public class DefaultPreferenceService {
             "depthMetricEnabled",
             "topPickEnabled",
             "stockLabelEnabled",
-            "colorCustomOn");
+            "colorCustomOn",
+            "sectorLinkIconEnabled");
     private static final Set<String> LIST_KEYS = Set.of("excludedSectorKeys", "excludedSectorNames");
     private static final Set<String> METRICS =
             Set.of("weightedAvgChangeRate", "simpleAvgChangeRate", "upDownCount", "marketValue", "avgChangeRate");
