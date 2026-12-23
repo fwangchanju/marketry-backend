@@ -69,4 +69,27 @@ class ClientMetricControllerTest {
 
         verify(repository).record(any(), eq(new ClientMetricEventRequest("MAP", "MAP_MOBILE_CAPTURE", 900L)));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SUMMARY", "HOME"})
+    void 옛_화면이_보낸_HOME도_SUMMARY로_센다(String page) throws Exception {
+        mockMvc.perform(post("/api/metrics/client-events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"page\":\"" + page + "\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")
+                        .header("User-Agent", "Mozilla/5.0 (Macintosh) Safari/605.1.15"))
+                .andExpect(status().isNoContent());
+
+        verify(repository).record(any(), eq(new ClientMetricEventRequest("SUMMARY", "PAGE_LOAD", 20L)));
+    }
+
+    @Test
+    void 없는_화면_이름은_받지_않는다() throws Exception {
+        mockMvc.perform(post("/api/metrics/client-events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"page\":\"CUSTOM\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")
+                        .header("User-Agent", "Mozilla/5.0 (Macintosh) Safari/605.1.15"))
+                .andExpect(status().isBadRequest());
+
+        verify(repository, never()).record(any(), any());
+    }
 }

@@ -72,19 +72,20 @@ public class AdminDashboardMetricRepository {
                 Long.class,
                 revisitStart.atStartOfDay(),
                 cohortEnd.plusDays(1).atStartOfDay());
+        // SUMMARY를 HOME으로 세던 기록(2026-12-23까지)을 합쳐 센다. 30일 보관이 끝나면 CASE를 지운다.
         var pages = jdbcTemplate.query(
                 """
-                SELECT page,
+                SELECT CASE page WHEN 'HOME' THEN 'SUMMARY' ELSE page END AS page_name,
                   COALESCE(SUM(event_count) FILTER (WHERE metric_type = 'PAGE_LOAD'), 0) AS page_loads,
                   COALESCE(SUM(total_duration_ms) FILTER (WHERE metric_type = 'PAGE_LOAD'), 0) AS load_ms,
                   COALESCE(SUM(event_count) FILTER (WHERE metric_type = 'CLIENT_ERROR'), 0) AS client_errors
                 FROM admin_client_metrics_daily WHERE metric_date >= ? AND metric_date <= ?
-                GROUP BY page ORDER BY page
+                GROUP BY page_name ORDER BY page_name
                 """,
                 (rs, rowNum) -> {
                     long loads = rs.getLong("page_loads");
                     return new AdminPageMetricResponse(
-                            rs.getString("page"),
+                            rs.getString("page_name"),
                             loads,
                             loads == 0 ? 0 : rs.getLong("load_ms") / loads,
                             rs.getLong("client_errors"));

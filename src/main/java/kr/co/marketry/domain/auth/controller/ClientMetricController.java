@@ -1,6 +1,5 @@
 package kr.co.marketry.domain.auth.controller;
 
-import java.util.Arrays;
 import java.util.Set;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.auth.dto.ClientMetricEventRequest;
@@ -21,8 +20,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/metrics/client-events")
 @RequiredArgsConstructor
 public class ClientMetricController {
-    // SECTOR·STOCK은 2026-12-04부터 따로 센다(소유자가 운영 DB 허용 값을 먼저 넓혔다). CUSTOM은 옛 /custom 주소와 그 전 기록용으로 남긴다.
-    private static final String[] PAGES = {"HOME", "MAP", "GRAPH", "SECTOR", "STOCK", "CUSTOM", "CHART"};
+    // 화면을 더하려면 소유자가 운영 DB의 허용 값(ck_admin_client_metrics_page)을 먼저 넓힌다.
+    private static final Set<String> PAGES = Set.of("SUMMARY", "MAP", "GRAPH", "SECTOR", "STOCK", "CHART");
+    // 새로고침하지 않은 옛 화면은 SUMMARY를 HOME으로 보낸다(2026-12-23에 이름을 바꿨다).
+    private static final String LEGACY_SUMMARY = "HOME";
     private static final Set<String> TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR", "MAP_MOBILE_CAPTURE", "PC_CAPTURE");
     private static final Set<String> VISIT_TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR");
     private final AdminDashboardMetricRepository repository;
@@ -34,7 +35,7 @@ public class ClientMetricController {
         if (event == null
                 || event.page() == null
                 || event.type() == null
-                || !Arrays.asList(PAGES).contains(event.page())
+                || !PAGES.contains(pageOf(event))
                 || !TYPES.contains(event.type())
                 || ((event.type().equals("PAGE_LOAD")
                                 || event.type().equals("MAP_MOBILE_CAPTURE")
@@ -48,7 +49,13 @@ public class ClientMetricController {
         if (VISIT_TYPES.contains(event.type()) && VisitorService.isPerson(userAgent) == false) {
             return ResponseEntity.noContent().build();
         }
-        repository.record(KstClock.now().toLocalDate(), event);
+        repository.record(
+                KstClock.now().toLocalDate(),
+                new ClientMetricEventRequest(pageOf(event), event.type(), event.durationMs()));
         return ResponseEntity.noContent().build();
+    }
+
+    private static String pageOf(ClientMetricEventRequest event) {
+        return LEGACY_SUMMARY.equals(event.page()) ? "SUMMARY" : event.page();
     }
 }
