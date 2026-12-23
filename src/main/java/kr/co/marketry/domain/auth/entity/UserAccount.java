@@ -53,7 +53,7 @@ public class UserAccount {
     private LocalDateTime lastAccessAt;
 
     @Column(name = "first_custom_classification_at")
-    private LocalDateTime firstCustomClassificationAt;
+    private LocalDateTime firstMineClassificationAt;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;

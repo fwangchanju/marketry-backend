@@ -26,6 +26,8 @@ class AdminApiLocationTest {
             "/api/auth",
             "/api/profile",
             "/api/map",
+            "/api/mine",
+            "/api/settings",
             "/api/custom",
             "/api/japan",
             "/api/usa",
@@ -43,8 +45,10 @@ class AdminApiLocationTest {
     void 이름이_Admin으로_시작하는_컨트롤러는_api_admin_아래에_있다() {
         List<String> violations = new ArrayList<>();
         for (Class<?> controller : scanControllers()) {
-            if (controller.getSimpleName().startsWith("Admin") && !isUnderAdmin(basePath(controller))) {
-                violations.add(controller.getSimpleName() + " → " + basePath(controller));
+            for (String base : basePaths(controller)) {
+                if (controller.getSimpleName().startsWith("Admin") && !isUnderAdmin(base)) {
+                    violations.add(controller.getSimpleName() + " → " + base);
+                }
             }
         }
 
@@ -57,11 +61,12 @@ class AdminApiLocationTest {
     void 모든_컨트롤러는_확인된_주소_묶음_또는_api_admin_아래에_있다() {
         List<String> unknown = new ArrayList<>();
         for (Class<?> controller : scanControllers()) {
-            String base = basePath(controller);
-            if (!isUnderAdmin(base)
-                    && !base.equals(ROOT_API)
-                    && KNOWN_NON_ADMIN_PREFIXES.stream().noneMatch(prefix -> isUnder(base, prefix))) {
-                unknown.add(controller.getSimpleName() + " → " + (base.isEmpty() ? "(주소 없음)" : base));
+            for (String base : basePaths(controller)) {
+                if (!isUnderAdmin(base)
+                        && !base.equals(ROOT_API)
+                        && KNOWN_NON_ADMIN_PREFIXES.stream().noneMatch(prefix -> isUnder(base, prefix))) {
+                    unknown.add(controller.getSimpleName() + " → " + (base.isEmpty() ? "(주소 없음)" : base));
+                }
             }
         }
 
@@ -73,7 +78,7 @@ class AdminApiLocationTest {
     @Test
     void 관리자_컨트롤러가_하나_이상_있다() {
         long adminControllers = scanControllers().stream()
-                .filter(controller -> isUnderAdmin(basePath(controller)))
+                .filter(controller -> basePaths(controller).stream().anyMatch(AdminApiLocationTest::isUnderAdmin))
                 .count();
 
         assertThat(adminControllers).as("검사 대상이 비어 있으면 위 규칙이 아무것도 보지 않는 것이다").isGreaterThan(0);
@@ -93,13 +98,14 @@ class AdminApiLocationTest {
         return controllers;
     }
 
-    private static String basePath(Class<?> controller) {
+    /** 컨트롤러가 받는 주소 전부. 옛 주소를 함께 받는 컨트롤러가 있어 첫 주소만 보면 나머지를 놓친다. */
+    private static List<String> basePaths(Class<?> controller) {
         RequestMapping mapping = controller.getAnnotation(RequestMapping.class);
         if (mapping == null) {
-            return "";
+            return List.of("");
         }
         String[] paths = mapping.value().length > 0 ? mapping.value() : mapping.path();
-        return paths.length > 0 ? paths[0] : "";
+        return paths.length > 0 ? List.of(paths) : List.of("");
     }
 
     private static boolean isUnderAdmin(String path) {

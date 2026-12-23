@@ -30,11 +30,7 @@ class CalendarReadTransactionBoundaryTest {
                         boolean.class,
                         ChangeRateMode.class),
                 HeatmapQueryService.class.getMethod(
-                        "getCustomHeatmap",
-                        MarketQuery.class,
-                        LocalDateTime.class,
-                        boolean.class,
-                        ChangeRateMode.class),
+                        "getMineHeatmap", MarketQuery.class, LocalDateTime.class, boolean.class, ChangeRateMode.class),
                 HeatmapQueryService.class.getMethod(
                         "getPublishedHeatmap",
                         MarketQuery.class,

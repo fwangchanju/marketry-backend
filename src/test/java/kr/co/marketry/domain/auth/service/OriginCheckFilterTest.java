@@ -43,7 +43,7 @@ class OriginCheckFilterTest {
     }
 
     private MockHttpServletRequest writeRequest(String origin) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/custom/sectors");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/mine/sectors");
         request.setScheme("https");
         request.setServerName("api.example");
         request.setServerPort(443);

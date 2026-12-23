@@ -49,11 +49,12 @@ public class AuthConfiguration {
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
                         // 종목명 약칭 지정은 관리자 전용이다 — 종목 이름을 바꿔 악용할 소지가 있어 일반 사용자에게 열지 않는다.
-                        // 아래 /api/custom/** 규칙보다 앞에 둬야 한다(먼저 일치한 규칙이 적용된다).
-                        .requestMatchers("/api/custom/stock-sectors/*/alias")
+                        // 아래 /api/mine/** 규칙보다 앞에 둬야 한다(먼저 일치한 규칙이 적용된다).
+                        .requestMatchers("/api/mine/stock-sectors/*/alias", "/api/custom/stock-sectors/*/alias")
                         .hasRole("ADMIN")
                         // 일본·미국 내 기준도 2026-12-06부터 로그인한 회원 모두가 쓴다(사용자 결정). 예전에는 관리자만 썼다.
-                        .requestMatchers("/api/custom/**")
+                        // /api/custom은 옛 주소다. 컨트롤러가 두 주소를 다 받는 동안 규칙도 똑같이 건다.
+                        .requestMatchers("/api/mine/**", "/api/settings/**", "/api/custom/**")
                         .authenticated()
                         // 일본·미국 조회(GET)는 2026-11-16부터, 대만은 2026-12-11부터 비로그인도 본다(사용자 결정, 전체 공개). 그 밖의 메서드는 로그인이 필요하다.
                         .requestMatchers(HttpMethod.GET, "/api/japan/**", "/api/usa/**", "/api/taiwan/**")

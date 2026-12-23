@@ -16,13 +16,13 @@ import kr.co.marketry.domain.auth.repository.UserAccessDailyRepository;
 import kr.co.marketry.domain.auth.repository.UserAccountRepository;
 import kr.co.marketry.domain.auth.repository.UserProfileRepository;
 import kr.co.marketry.domain.auth.repository.UserRefreshTokenRepository;
-import kr.co.marketry.domain.custom.repository.CustomScaleThresholdRepository;
-import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
-import kr.co.marketry.domain.custom.repository.CustomSnapshotRepository;
-import kr.co.marketry.domain.custom.repository.CustomStockAliasRepository;
-import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
-import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
-import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
+import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
+import kr.co.marketry.domain.mine.repository.MineStockAliasRepository;
+import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.setting.repository.ColorScaleThresholdRepository;
+import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
+import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,26 +35,26 @@ class AccountWithdrawalServiceTest {
     private final UserRefreshTokenRepository userRefreshTokenRepository = mock(UserRefreshTokenRepository.class);
     private final UserAccessDailyRepository userAccessDailyRepository = mock(UserAccessDailyRepository.class);
     private final UserPreferenceRepository userPreferenceRepository = mock(UserPreferenceRepository.class);
-    private final CustomStockSectorRepository customStockSectorRepository = mock(CustomStockSectorRepository.class);
-    private final CustomStockAliasRepository customStockAliasRepository = mock(CustomStockAliasRepository.class);
-    private final CustomSectorRepository customSectorRepository = mock(CustomSectorRepository.class);
-    private final CustomSnapshotRepository customSnapshotRepository = mock(CustomSnapshotRepository.class);
-    private final CustomScaleThresholdRepository customScaleThresholdRepository =
-            mock(CustomScaleThresholdRepository.class);
-    private final CustomValueTierThresholdRepository customValueTierThresholdRepository =
-            mock(CustomValueTierThresholdRepository.class);
+    private final MineStockSectorRepository mineStockSectorRepository = mock(MineStockSectorRepository.class);
+    private final MineStockAliasRepository mineStockAliasRepository = mock(MineStockAliasRepository.class);
+    private final MineSectorRepository mineSectorRepository = mock(MineSectorRepository.class);
+    private final MineSnapshotRepository mineSnapshotRepository = mock(MineSnapshotRepository.class);
+    private final ColorScaleThresholdRepository colorScaleThresholdRepository =
+            mock(ColorScaleThresholdRepository.class);
+    private final MarketValueTierThresholdRepository marketValueTierThresholdRepository =
+            mock(MarketValueTierThresholdRepository.class);
     private final AccountWithdrawalService service = new AccountWithdrawalService(
             userAccountRepository,
             userProfileRepository,
             userAccessDailyRepository,
             userRefreshTokenRepository,
             userPreferenceRepository,
-            customStockSectorRepository,
-            customStockAliasRepository,
-            customSectorRepository,
-            customSnapshotRepository,
-            customScaleThresholdRepository,
-            customValueTierThresholdRepository);
+            mineStockSectorRepository,
+            mineStockAliasRepository,
+            mineSectorRepository,
+            mineSnapshotRepository,
+            colorScaleThresholdRepository,
+            marketValueTierThresholdRepository);
 
     @Test
     void 탈퇴하면_종목_배정_업종_스냅샷_순서로_지우고_회원을_마지막에_지운다() {
@@ -64,19 +64,19 @@ class AccountWithdrawalServiceTest {
         service.withdraw(USER_ID);
 
         var order = inOrder(
-                customStockSectorRepository,
-                customSectorRepository,
-                customSnapshotRepository,
+                mineStockSectorRepository,
+                mineSectorRepository,
+                mineSnapshotRepository,
                 userProfileRepository,
                 userAccountRepository);
-        order.verify(customStockSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
-        order.verify(customSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
-        order.verify(customSnapshotRepository).deleteAllOfWithdrawnUser(USER_ID);
+        order.verify(mineStockSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
+        order.verify(mineSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
+        order.verify(mineSnapshotRepository).deleteAllOfWithdrawnUser(USER_ID);
         order.verify(userProfileRepository).deleteAllOfUser(USER_ID);
         order.verify(userAccountRepository).deleteById(USER_ID);
-        verify(customStockAliasRepository).deleteAllOfUser(USER_ID);
-        verify(customScaleThresholdRepository).deleteAllOfUser(USER_ID);
-        verify(customValueTierThresholdRepository).deleteAllByUserId(USER_ID);
+        verify(mineStockAliasRepository).deleteAllOfUser(USER_ID);
+        verify(colorScaleThresholdRepository).deleteAllOfUser(USER_ID);
+        verify(marketValueTierThresholdRepository).deleteAllByUserId(USER_ID);
         verify(userPreferenceRepository).deleteAllOfUser(USER_ID);
         verify(userRefreshTokenRepository).deleteAllOfUser(USER_ID);
         verify(userAccessDailyRepository).deleteAllOfUser(USER_ID);
@@ -92,7 +92,7 @@ class AccountWithdrawalServiceTest {
                         ResponseStatusException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verify(userAccountRepository, never()).deleteById(any());
-        verify(customSectorRepository, never()).deleteAllOfWithdrawnUser(any());
+        verify(mineSectorRepository, never()).deleteAllOfWithdrawnUser(any());
     }
 
     @Test

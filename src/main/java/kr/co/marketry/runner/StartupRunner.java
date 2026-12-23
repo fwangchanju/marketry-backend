@@ -1,9 +1,9 @@
 package kr.co.marketry.runner;
 
-import kr.co.marketry.domain.custom.service.DelistedStockAssignmentService;
-import kr.co.marketry.domain.custom.service.NewInclusionAssignmentService;
-import kr.co.marketry.domain.custom.service.ProtectedSectorService;
-import kr.co.marketry.domain.custom.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.mine.service.DelistedStockAssignmentService;
+import kr.co.marketry.domain.mine.service.NewInclusionAssignmentService;
+import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.stock.service.ExchangeRateService;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import lombok.RequiredArgsConstructor;

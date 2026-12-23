@@ -13,9 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import kr.co.marketry.domain.custom.service.CustomScaleService;
-import kr.co.marketry.domain.custom.service.CustomSectorService;
-import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
+import kr.co.marketry.domain.mine.service.MineSectorService;
+import kr.co.marketry.domain.setting.service.ColorScaleService;
+import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import kr.co.marketry.domain.stock.enums.MarketCalendarStatus;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse;
@@ -37,9 +37,9 @@ class HeatmapControllerTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new HeatmapController(
                     heatmapQueryService,
                     mock(kr.co.marketry.domain.stock.service.PriceAdjustmentService.class),
-                    mock(CustomSectorService.class),
-                    mock(CustomScaleService.class),
-                    mock(CustomValueTierThresholdService.class),
+                    mock(MineSectorService.class),
+                    mock(ColorScaleService.class),
+                    mock(MarketValueTierThresholdService.class),
                     tradingScheduleService,
                     mock(kr.co.marketry.domain.view.service.NxtBlockedStockService.class)))
             .build();
@@ -69,25 +69,24 @@ class HeatmapControllerTest {
     @Test
     void getHeatmap_snapshotTime이_LocalDateTime으로_바인딩된다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 9, 22, 10, 5, 0);
-        when(heatmapQueryService.getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+        when(heatmapQueryService.getMineHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
                 .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=true&snapshotTime=2026-09-22T10:05:00"));
 
-        verify(heatmapQueryService)
-                .getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false);
+        verify(heatmapQueryService).getMineHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false);
     }
 
     @Test
     void getHeatmap_nxtOnly가_내_분류에도_전달된다() throws Exception {
-        when(heatmapQueryService.getCustomHeatmap(
+        when(heatmapQueryService.getMineHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false)))
                 .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=true&nxtOnly=true"));
 
         verify(heatmapQueryService)
-                .getCustomHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
+                .getMineHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
     }
 
     @Test
@@ -135,7 +134,7 @@ class HeatmapControllerTest {
         when(heatmapQueryService.getPublishedHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true)))
                 .thenReturn(HeatmapResponse.empty());
-        when(heatmapQueryService.getCustomHeatmap(
+        when(heatmapQueryService.getMineHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true)))
                 .thenReturn(HeatmapResponse.empty());
 
@@ -149,7 +148,7 @@ class HeatmapControllerTest {
                 .getPublishedHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
         verify(heatmapQueryService)
-                .getCustomHeatmap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
+                .getMineHeatmap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
     }
 
     @Test
@@ -193,7 +192,7 @@ class HeatmapControllerTest {
     @Test
     void 내_분류_지도는_사람마다_달라_보관하지_않는다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
-        when(heatmapQueryService.getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+        when(heatmapQueryService.getMineHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
                 .thenReturn(filledResponse(snapshotTime));
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=MINE&snapshotTime=2026-12-16T10:00:00"))

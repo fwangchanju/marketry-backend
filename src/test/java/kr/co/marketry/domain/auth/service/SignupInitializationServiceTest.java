@@ -11,13 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.event.UserSignedUpEvent;
-import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
-import kr.co.marketry.domain.custom.entity.UserPreference;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
-import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
-import kr.co.marketry.domain.custom.service.ProtectedSectorService;
-import kr.co.marketry.domain.custom.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
+import kr.co.marketry.domain.setting.entity.UserPreference;
+import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
+import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -29,15 +29,15 @@ class SignupInitializationServiceTest {
     private static final long USER_ID = 41L;
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final CustomValueTierThresholdRepository customValueTierThresholdRepository =
-            mock(CustomValueTierThresholdRepository.class);
+    private final MarketValueTierThresholdRepository marketValueTierThresholdRepository =
+            mock(MarketValueTierThresholdRepository.class);
     private final UserPreferenceRepository userPreferenceRepository = mock(UserPreferenceRepository.class);
     private final ProtectedSectorService protectedSectorService = mock(ProtectedSectorService.class);
     private final SuspendedStockClassificationService suspendedStockClassificationService =
             mock(SuspendedStockClassificationService.class);
     private final SignupInitializationService service = new SignupInitializationService(
             jdbcTemplate,
-            customValueTierThresholdRepository,
+            marketValueTierThresholdRepository,
             userPreferenceRepository,
             protectedSectorService,
             suspendedStockClassificationService);
@@ -59,20 +59,20 @@ class SignupInitializationServiceTest {
 
     @Test
     void 시가총액_구간만_복제하고_설정은_복제하지_않는다() {
-        when(customValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEMPLATE_USER_ID))
-                .thenReturn(List.of(CustomValueTierThreshold.create(TEMPLATE_USER_ID, "소형주", 0L, true)));
+        when(marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEMPLATE_USER_ID))
+                .thenReturn(List.of(MarketValueTierThreshold.create(TEMPLATE_USER_ID, "소형주", 0L, true)));
         UserPreference templatePreference = UserPreference.createEmpty(TEMPLATE_USER_ID);
         templatePreference.overwrite("{\"theme\":\"dark\"}");
         when(userPreferenceRepository.findById(TEMPLATE_USER_ID)).thenReturn(Optional.of(templatePreference));
 
         service.onUserSignedUp(new UserSignedUpEvent(USER_ID));
 
-        assertThat(captureSaveAll(customValueTierThresholdRepository))
+        assertThat(captureSaveAll(marketValueTierThresholdRepository))
                 .extracting(
-                        CustomValueTierThreshold::getUserId,
-                        CustomValueTierThreshold::getLabel,
-                        CustomValueTierThreshold::getThresholdValue,
-                        CustomValueTierThreshold::isExcludedByDefault)
+                        MarketValueTierThreshold::getUserId,
+                        MarketValueTierThreshold::getLabel,
+                        MarketValueTierThreshold::getThresholdValue,
+                        MarketValueTierThreshold::isExcludedByDefault)
                 .containsExactly(tuple(USER_ID, "소형주", 0L, true));
         assertThat(savedPreference())
                 .extracting(UserPreference::getUserId, UserPreference::getPayload)
@@ -83,7 +83,7 @@ class SignupInitializationServiceTest {
     void 템플릿에_구간이_없으면_아무것도_복제하지_않고_빈_설정을_만든다() {
         service.onUserSignedUp(new UserSignedUpEvent(USER_ID));
 
-        assertThat(captureSaveAll(customValueTierThresholdRepository)).isEmpty();
+        assertThat(captureSaveAll(marketValueTierThresholdRepository)).isEmpty();
         assertThat(savedPreference())
                 .extracting(UserPreference::getUserId, UserPreference::getPayload)
                 .containsExactly(USER_ID, "{}");
