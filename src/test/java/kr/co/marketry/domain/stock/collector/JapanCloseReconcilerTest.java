@@ -143,6 +143,49 @@ class JapanCloseReconcilerTest {
     }
 
     @Test
+    void 직전_거래일_봉이_비어_있으면_이틀_전_종가_대신_저장해_둔_전일_종가를_쓴다() {
+        baseline();
+        when(repository.findSnapshotTimes("JAPAN"))
+                .thenReturn(List.of(date.minusDays(3).atTime(15, 30), date.atTime(15, 30)));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.JP, "2914")), any(), eq(date)))
+                .thenReturn(List.of(bar(date.minusDays(4), "5000"), bar(date, "5269")));
+
+        reconciler.reconcile(date);
+
+        var saved = savedQuote();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("6269");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("-15.95");
+    }
+
+    @Test
+    void 그날_시세도_직전_거래일_봉도_없으면_직전_거래일에_저장한_종가를_쓴다() {
+        baseline();
+        var lastTime = date.minusDays(3).atTime(15, 30);
+        var last = OverseasStockQuote.create(
+                new OverseasStockQuoteId("JAPAN", "2914", lastTime),
+                new BigDecimal("6269"),
+                new BigDecimal("6000"),
+                new BigDecimal("4.48"),
+                new BigDecimal("12538000"));
+        when(repository.findFirstByIdMarketOrderByIdSnapshotTimeDesc("JAPAN")).thenReturn(Optional.of(last));
+        when(repository.findAllByIdMarketAndIdSnapshotTime("JAPAN", lastTime)).thenReturn(List.of(last));
+        when(repository.findSnapshotTimes("JAPAN")).thenReturn(List.of(lastTime));
+        when(client.fetchDailyBars(eq(Instrument.stock(Country.JP, "2914")), any(), eq(date)))
+                .thenReturn(List.of(bar(date.minusDays(4), "6000"), bar(date, "5269")));
+
+        reconciler.reconcile(date);
+
+        assertThat(savedQuote().getLastPrice()).isEqualByComparingTo("6269");
+    }
+
+    @SuppressWarnings("unchecked")
+    private OverseasStockQuote savedQuote() {
+        ArgumentCaptor<Iterable<OverseasStockQuote>> captured = ArgumentCaptor.forClass(Iterable.class);
+        verify(repository).saveAll(captured.capture());
+        return captured.getValue().iterator().next();
+    }
+
+    @Test
     void 거래일이면_닛케이_지수_일봉을_저장한다() {
         baseline();
         when(client.fetchDailyBars(eq(Instrument.index(Country.JP)), any(), eq(date)))
