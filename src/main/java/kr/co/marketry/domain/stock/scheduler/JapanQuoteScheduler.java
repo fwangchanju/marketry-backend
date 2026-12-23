@@ -1,6 +1,5 @@
 package kr.co.marketry.domain.stock.scheduler;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import kr.co.marketry.common.exception.ErrorCode;
@@ -30,13 +29,9 @@ public class JapanQuoteScheduler {
     // 이 기간에 조회를 중단하면 예상보다 늦게 도착한 오전장 시세는 12:48까지 저장이 늦어질 수 있다.
     private static final LocalTime LUNCH_COLLECTION_PAUSE_START = LocalTime.of(11, 58);
     private static final LocalTime LUNCH_COLLECTION_RESUME = LocalTime.of(12, 48);
-    // 연속 실패가 이 횟수(5분 간격이므로 15분)에 닿으면 개발자에게 알리고, 이어지면 12회(1시간)마다 다시 알린다.
-    private static final int ALERT_AFTER_FAILURES = 3;
-    private static final int REALERT_EVERY_FAILURES = 12;
     private final JapanQuoteCollector collector;
     private final EscalationPublisher escalationPublisher;
-    private int consecutiveFailures;
-    private LocalDate failureDate;
+    private final ConsecutiveFailureAlert failures = new ConsecutiveFailureAlert();
 
     @Scheduled(cron = "${japan-quote.cron:0 3/5 9-15 * * MON-FRI}", zone = "Asia/Seoul")
     public synchronized void collect() {
@@ -56,7 +51,7 @@ public class JapanQuoteScheduler {
             if (result.fetchFailed()) {
                 recordFailure(now, result.reason());
             } else {
-                consecutiveFailures = 0;
+                failures.reset();
             }
             if (result.saved()) {
                 if (result.reason() != null) {
@@ -101,15 +96,7 @@ public class JapanQuoteScheduler {
 
     // 하루 안에서 연속으로 실패한 횟수만 센다. 날이 바뀌면 다시 센다. 알림 실패는 수집을 막지 않는다.
     private void recordFailure(LocalDateTime now, String reason) {
-        if (now.toLocalDate().equals(failureDate) == false) {
-            failureDate = now.toLocalDate();
-            consecutiveFailures = 0;
-        }
-        consecutiveFailures++;
-        boolean firstAlert = consecutiveFailures == ALERT_AFTER_FAILURES;
-        boolean repeatAlert = consecutiveFailures > ALERT_AFTER_FAILURES
-                && (consecutiveFailures - ALERT_AFTER_FAILURES) % REALERT_EVERY_FAILURES == 0;
-        if (firstAlert == false && repeatAlert == false) {
+        if (failures.record(now.toLocalDate()) == false) {
             return;
         }
         try {
@@ -117,7 +104,7 @@ public class JapanQuoteScheduler {
                     "일본",
                     new EscalateException(
                             ErrorCode.JAPAN_QUOTE_COLLECT_FAILED,
-                            new IllegalStateException("연속 " + consecutiveFailures + "회 실패: " + reason)));
+                            new IllegalStateException("연속 " + failures.getCount() + "회 실패: " + reason)));
         } catch (RuntimeException alertFailure) {
             log.warn("[일본시세] 수집 실패 알림 발송 실패", alertFailure);
         }

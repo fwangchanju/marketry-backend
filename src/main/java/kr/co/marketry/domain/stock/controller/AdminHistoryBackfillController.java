@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService.Status;
 import kr.co.marketry.domain.stock.service.JapanHistoryBackfillService;
+import kr.co.marketry.domain.stock.service.OverseasBackfillStatus;
 import kr.co.marketry.domain.stock.service.TaiwanHistoryBackfillService;
 import kr.co.marketry.domain.stock.service.UsaHistoryBackfillService;
 import lombok.RequiredArgsConstructor;
@@ -30,24 +31,24 @@ public class AdminHistoryBackfillController {
     }
 
     @GetMapping("/japan")
-    public JapanHistoryBackfillService.Status japanStatus() {
+    public OverseasBackfillStatus japanStatus() {
         return japanService.status();
     }
 
     @PostMapping("/japan")
-    public JapanHistoryBackfillService.Status startJapan(
+    public OverseasBackfillStatus startJapan(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return japanService.start(from, to);
     }
 
     @GetMapping("/usa")
-    public UsaHistoryBackfillService.Status usaStatus() {
+    public OverseasBackfillStatus usaStatus() {
         return usaService.status();
     }
 
     @PostMapping("/usa")
-    public UsaHistoryBackfillService.Status startUsa(
+    public OverseasBackfillStatus startUsa(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String symbol) {

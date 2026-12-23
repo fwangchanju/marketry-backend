@@ -29,17 +29,14 @@ public class UsaQuoteScheduler {
     private static final LocalTime LAST_COLLECTION_TIME = LocalTime.of(8, 50);
     // 개장(09:00) 전에 보는 용도라 07:05 회차까지 저장되지 않았으면 알린다. 07:00 정각 회차는 저장 직전일 수 있어 지난 뒤부터 본다.
     private static final LocalTime MISSING_ALERT_FROM = LocalTime.of(7, 5);
-    private static final int ALERT_AFTER_FAILURES = 3;
-    private static final int REALERT_EVERY_FAILURES = 12;
     private static final String ALERT_SOURCE = "미국";
 
     private final UsaQuoteCollector collector;
     private final EscalationPublisher escalationPublisher;
+    private final ConsecutiveFailureAlert failures = new ConsecutiveFailureAlert();
     private final TelegramReportDispatcher telegramReportDispatcher;
     private final TelegramSendSchedule telegramSendSchedule;
     private final boolean collectEnabled;
-    private int consecutiveFailures;
-    private LocalDate failureDate;
     private String missingAlertedKey;
     private List<LocalDate> missingIndexAlerted = List.of();
 
@@ -71,7 +68,7 @@ public class UsaQuoteScheduler {
             if (result.fetchFailed()) {
                 recordFailure(now, result.reason());
             } else if (result.saved()) {
-                consecutiveFailures = 0;
+                failures.reset();
             }
             log.info(
                     "[미국시세] {}: day={}, snapshotTime={}, 응답={}/{}, 조회 실패={}, {}",
@@ -106,20 +103,12 @@ public class UsaQuoteScheduler {
 
     // 하루 안에서 연속으로 실패한 횟수만 센다. 날이 바뀌면 다시 센다. 알림 실패는 수집을 막지 않는다.
     private void recordFailure(LocalDateTime now, String reason) {
-        if (now.toLocalDate().equals(failureDate) == false) {
-            failureDate = now.toLocalDate();
-            consecutiveFailures = 0;
-        }
-        consecutiveFailures++;
-        boolean firstAlert = consecutiveFailures == ALERT_AFTER_FAILURES;
-        boolean repeatAlert = consecutiveFailures > ALERT_AFTER_FAILURES
-                && (consecutiveFailures - ALERT_AFTER_FAILURES) % REALERT_EVERY_FAILURES == 0;
-        if (firstAlert == false && repeatAlert == false) {
+        if (failures.record(now.toLocalDate()) == false) {
             return;
         }
         report(new EscalateException(
                 ErrorCode.USA_QUOTE_COLLECT_FAILED,
-                new IllegalStateException("연속 " + consecutiveFailures + "회 실패: " + reason)));
+                new IllegalStateException("연속 " + failures.getCount() + "회 실패: " + reason)));
     }
 
     // 미국 거래일 하루에 한 번만 알린다. 최신 봉 날짜를 모르면(야후 호출 실패) 한국 날짜로 센다.

@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import kr.co.marketry.common.enums.Country;
@@ -66,8 +67,14 @@ class UsaHistoryBackfillServiceTest {
     void 시작일_앞의_봉은_전일_종가로만_쓰고_첫_봉은_저장하지_않는다() {
         List<DailyBar> bars = List.of(bar("2019-12-26", "90"), bar("2019-12-27", "100"), bar("2019-12-30", "110"));
 
-        List<OverseasStockQuote> rows = UsaHistoryBackfillService.toQuotes(
-                "AAPL", bars, new BigDecimal("1100"), new BigDecimal("110"), LocalDate.of(2019, 12, 27));
+        List<OverseasStockQuote> rows = OverseasBackfillRows.toQuotes(
+                "USA",
+                LocalTime.of(16, 0),
+                "AAPL",
+                bars,
+                new BigDecimal("1100"),
+                new BigDecimal("110"),
+                LocalDate.of(2019, 12, 27));
 
         assertThat(rows).hasSize(2);
         assertThat(rows.getFirst().getId().getMarket()).isEqualTo("USA");
@@ -82,8 +89,14 @@ class UsaHistoryBackfillServiceTest {
     void 시가총액은_최신값을_그날_종가_비율로_환산한다() {
         List<DailyBar> bars = List.of(bar("2026-11-10", "100"), bar("2026-11-11", "50"), bar("2026-11-12", "200"));
 
-        List<OverseasStockQuote> rows = UsaHistoryBackfillService.toQuotes(
-                "AAPL", bars, new BigDecimal("4000000"), new BigDecimal("200"), LocalDate.of(2026, 11, 10));
+        List<OverseasStockQuote> rows = OverseasBackfillRows.toQuotes(
+                "USA",
+                LocalTime.of(16, 0),
+                "AAPL",
+                bars,
+                new BigDecimal("4000000"),
+                new BigDecimal("200"),
+                LocalDate.of(2026, 11, 10));
 
         assertThat(rows.getFirst().getTotalMarketValue()).isEqualByComparingTo("1000000");
         assertThat(rows.getLast().getTotalMarketValue()).isEqualByComparingTo("4000000");
