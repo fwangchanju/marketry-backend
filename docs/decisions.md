@@ -364,7 +364,7 @@ sha를 넘겨 `ARG ASSETS_TAG`로 빌드하면, 스킵 최적화가 다시 의�
 
 | 서비스 | 넣던 값 |
 |---|---|
-| `MarketQueryService` | 기대 시각 (`CollectionChecker.expectedSnapshotTime()`) |
+| `MarketQueryService` | 기대 시각 (당시 `CollectionChecker.expectedSnapshotTime()`, 지금은 삭제됨) |
 | `MarketMapQueryService` | 실제 시각 |
 
 `MarketQueryService`는 실제로는 16:05 데이터를 조회해놓고 응답 라벨엔 "지금쯤이면 있어야 할" 16:10을
@@ -377,8 +377,8 @@ sha를 넘겨 `ARG ASSETS_TAG`로 빌드하면, 스킵 최적화가 다시 의�
 
 **"기대 시각"은 어디로 가나**: 지연을 감지해 화면에 표시하는 기능은 별도로 만든다. 그때
 `expectedSnapshotTime`과 `latestSnapshotTime`을 각각의 필드로 내려준다. 설계와 선행 조건은
-`docs/backlog.md`의 "데이터 지연 감지" 참고. `CollectionChecker`와 `isHoliday()`는 그 기능을 위해
-미리 만들어둔 코드이므로 삭제하지 않는다.
+`docs/backlog.md`의 "데이터 지연 감지" 참고. 그 기능을 위해 미리 만들어둔
+`CollectionChecker`는 쓰는 곳이 없고 거래소 휴장일을 몰라 2026-11-19에 지웠다. `isHoliday()`도 지금 코드에 없다.
 
 ## 삭제 범위는 상수로, 실행 스위치만 프로퍼티로 둔다
 
