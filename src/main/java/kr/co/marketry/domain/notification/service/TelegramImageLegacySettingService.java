@@ -55,7 +55,8 @@ public class TelegramImageLegacySettingService {
             "strongIndustryColor",
             "topPickDepth",
             "topPickCount",
-            "topPickEnabled");
+            "topPickEnabled",
+            "sectorLinkIconEnabled");
 
     private final UserPreferenceRepository preferences;
     private final DefaultPreferenceRepository defaultPreferences;

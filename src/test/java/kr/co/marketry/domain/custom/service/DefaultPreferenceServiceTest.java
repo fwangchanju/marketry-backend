@@ -32,6 +32,18 @@ class DefaultPreferenceServiceTest {
     }
 
     @Test
+    void 그룹명_앞_링크_아이콘_켜기는_참거짓만_저장한다() {
+        Map<String, Object> payload = Map.of(
+                "marketry", Map.of("sectorLinkIconEnabled", false), "mine", Map.of("sectorLinkIconEnabled", true));
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.save(any(DefaultPreference.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.update(payload)).isEqualTo(payload);
+        assertThatThrownBy(() -> service.update(Map.of("marketry", Map.of("sectorLinkIconEnabled", "off"))))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void 거래소_기본값에_MARKETRY_제외_키를_넣을_수_없다() {
         Map<String, Object> payload = Map.of("exchange", Map.of("excludedSectorKeys", java.util.List.of("key-1")));
 
