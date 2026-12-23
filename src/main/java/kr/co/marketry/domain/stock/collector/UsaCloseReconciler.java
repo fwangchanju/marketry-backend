@@ -94,6 +94,11 @@ public class UsaCloseReconciler {
         }
         List<String> pending = new ArrayList<>();
         for (Constituent constituent : constituents.all()) {
+            // 그 날짜 뒤에 편입한 종목은 그날 종가가 원래 없다. 목록은 지금 기준이라 지난 날짜를 확인할 때 걸러야 한다
+            // (2026-12-18 재확인에 12/21 편입 LNG·ROIV가 미완료로 알려졌다). 편입일은 yyyy-MM-dd라 글자 비교로 순서가 맞다.
+            if (constituent.dateAdded().compareTo(date.toString()) > 0) {
+                continue;
+            }
             OverseasStockQuote quote = saved.get(constituent.symbol());
             if (quote == null || Boolean.TRUE.equals(quote.getCloseVerified()) == false) {
                 pending.add(constituent.symbol());

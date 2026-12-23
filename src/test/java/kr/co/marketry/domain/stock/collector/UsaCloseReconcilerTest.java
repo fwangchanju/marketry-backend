@@ -45,8 +45,12 @@ class UsaCloseReconcilerTest {
         for (String symbol : symbols) {
             csv.append(symbol).append(",").append(symbol).append(" Inc,2020-01-01\n");
         }
+        return reconcilerOf(csv.toString());
+    }
+
+    private UsaCloseReconciler reconcilerOf(String csv) {
         UsaConstituents constituents =
-                new UsaConstituents(new ByteArrayInputStream(csv.toString().getBytes(StandardCharsets.UTF_8)));
+                new UsaConstituents(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
         return new UsaCloseReconciler(
                 QuoteSources.of(client),
                 repository,
@@ -146,6 +150,19 @@ class UsaCloseReconcilerTest {
         assertThat(saved.getId().getStockCode()).isEqualTo("HUBB");
         assertThat(saved.getCurrentPrice()).isEqualByComparingTo("440.00");
         assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("2200000");
+    }
+
+    @Test
+    void 그_날짜_뒤에_편입한_종목은_확인하지_않는다() {
+        when(repository.findAllByIdMarketAndIdSnapshotTime("USA", CLOSE))
+                .thenReturn(List.of(row("AAPL", CLOSE, "110.00", "1100000", true)));
+
+        UsaCloseReconciler.Result result = reconcilerOf(
+                        "symbol,name,date_added\nAAPL,Apple,2020-01-01\nNEW,New Inc,2026-11-30\n")
+                .reconcile(DAY);
+
+        assertThat(result.failures()).isEmpty();
+        verify(client, never()).fetchDailyBars(any(Instrument.class), any(), any());
     }
 
     @Test
