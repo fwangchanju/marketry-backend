@@ -15,7 +15,7 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-@Table(name = "custom_snapshot")
+@Table(name = "mine_snapshot")
 @Entity
 @Getter
 public class MineSnapshot {

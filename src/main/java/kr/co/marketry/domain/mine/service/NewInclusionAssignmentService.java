@@ -70,17 +70,17 @@ public class NewInclusionAssignmentService {
         // INSERT ... SELECT + ON CONFLICT DO NOTHING — 대상 사용자 전부에게 신규 편입 업종을 문장 하나로 확보하는 집합 연산이다.
         // DISTINCT가 있으면 NULL의 형을 정하지 못해 text가 되므로 bigint로 적는다(로컬에서 확인).
         jdbcTemplate.update("""
-                INSERT INTO custom_sector (user_id, market, parent_id, name, depth, is_excluded, created_at, updated_at)
+                INSERT INTO mine_sector (user_id, market, parent_id, name, depth, is_excluded, created_at, updated_at)
                 SELECT DISTINCT assigned.user_id, ?, NULL::bigint, ?, 0, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-                FROM custom_stock_sector assigned
+                FROM mine_stock_sector assigned
                 WHERE assigned.market = ?
                 ON CONFLICT DO NOTHING
                 """, market.name(), market.newStockSectorName(), market.name());
         // INSERT ... SELECT + unnest — (대상 사용자 × 편입 종목)을 문장 하나로 배정한다. 이미 배정이 있으면 그대로 둔다.
         int assigned = jdbcTemplate.update("""
-                INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+                INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
                 SELECT sector.user_id, sector.market, added.code, sector.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-                FROM custom_sector sector
+                FROM mine_sector sector
                 CROSS JOIN unnest(?::varchar[]) AS added(code)
                 WHERE sector.market = ? AND sector.parent_id IS NULL AND sector.name = ?
                 ON CONFLICT (user_id, stock_code) DO NOTHING

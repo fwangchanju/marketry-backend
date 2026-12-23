@@ -60,8 +60,8 @@ class NewInclusionAssignmentServiceTest {
         assertThat(saved.getValue())
                 .extracting(OverseasConstituent::getStockCode)
                 .containsExactly("6758");
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_sector"), any(Object[].class));
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_sector"), any(Object[].class));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
     }
 
     @Test

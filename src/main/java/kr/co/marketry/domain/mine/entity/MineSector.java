@@ -15,7 +15,7 @@ import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.enums.ProtectedSector;
 import lombok.Getter;
 
-@Table(name = "custom_sector")
+@Table(name = "mine_sector")
 @Entity
 @Getter
 public class MineSector {

@@ -39,8 +39,8 @@ class SuspendedStockClassificationServiceTest {
         service.onSuspensionSynced(new StockSuspensionSyncedEvent(Set.of("005930"), Set.of("000660")));
 
         verify(protectedSectorService).ensureForAllUsers();
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_sector"), any(PreparedStatementSetter.class));
-        verify(jdbcTemplate).update(contains("UPDATE custom_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate).update(contains("UPDATE mine_stock_sector"), any(PreparedStatementSetter.class));
     }
 
     @Test
@@ -55,9 +55,8 @@ class SuspendedStockClassificationServiceTest {
     void 정지_종목만_있으면_재개_쪽_갱신은_하지_않는다() {
         service.onSuspensionSynced(new StockSuspensionSyncedEvent(Set.of("005930"), Set.of()));
 
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_sector"), any(PreparedStatementSetter.class));
-        verify(jdbcTemplate, never())
-                .update(contains("UPDATE custom_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate, never()).update(contains("UPDATE mine_stock_sector"), any(PreparedStatementSetter.class));
     }
 
     @Test
@@ -76,7 +75,7 @@ class SuspendedStockClassificationServiceTest {
         service.applyCurrentExclusionsToUser(USER_ID);
 
         verify(protectedSectorService).ensureForUser(USER_ID, ClassificationMarket.KOREA);
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_sector"), any(PreparedStatementSetter.class));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
     }
 
     @Test

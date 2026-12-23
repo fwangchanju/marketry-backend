@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 시가총액 구간(초대형주/대형주/...) 분류 — 코드 enum이 아니라 custom_value_tier_threshold 데이터 기준.
+/** 시가총액 구간(초대형주/대형주/...) 분류 — 코드 enum이 아니라 market_value_tier_threshold 데이터 기준.
  * 사용자가 직접 구간을 설정한 적이 있으면 그 값을, 하나도 없으면(가입 직후 등) 백엔드 상수로 폴백한다
  * (색상 스케일과 같은 구조지만, 기본값 자체는 시가총액 구간 계산에 백엔드가 관여하므로 프론트가 아니라
  * 여기서 관리한다). id/label/값은 프론트와 텔레그램 캡션 제외 로직이 그대로 참조하므로 바꾸지 않는다. */

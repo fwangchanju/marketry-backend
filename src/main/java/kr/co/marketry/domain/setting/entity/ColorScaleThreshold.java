@@ -14,7 +14,7 @@ import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.setting.enums.ColorLabel;
 import lombok.Getter;
 
-@Table(name = "custom_scale_threshold")
+@Table(name = "color_scale_threshold")
 @Entity
 @Getter
 public class ColorScaleThreshold {

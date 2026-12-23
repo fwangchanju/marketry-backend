@@ -14,7 +14,7 @@ import lombok.Getter;
 import org.springframework.data.domain.Persistable;
 
 @Entity
-@Table(name = "custom_stock_alias")
+@Table(name = "mine_stock_alias")
 @Getter
 public class MineStockAlias implements Persistable<MineStockAliasId> {
 

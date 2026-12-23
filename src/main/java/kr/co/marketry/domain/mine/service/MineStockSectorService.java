@@ -84,13 +84,13 @@ public class MineStockSectorService {
         requireNotLocked(market, userId, stockCode);
         // ON CONFLICT ... DO UPDATE upsert — JPQL/QueryDSL에 없는 문법이라 JdbcTemplate으로 직접 쓴다.
         jdbcTemplate.update("""
-                INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+                INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
                 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id, stock_code)
                 DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
                 """, userId, market.name(), market.toStoredStockCode(stockCode), sectorId);
         jdbcTemplate.update(
-                "UPDATE users SET first_custom_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_custom_classification_at IS NULL",
+                "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
                 userId);
     }
 
@@ -110,7 +110,7 @@ public class MineStockSectorService {
         if (!validStockCodes.isEmpty()) {
             // ON CONFLICT ... DO UPDATE upsert — 위와 동일한 이유로 배치 처리도 JdbcTemplate을 쓴다.
             jdbcTemplate.batchUpdate("""
-                    INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+                    INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
                     VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     ON CONFLICT (user_id, stock_code)
                     DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
@@ -121,7 +121,7 @@ public class MineStockSectorService {
                 statement.setLong(4, sectorId);
             });
             jdbcTemplate.update(
-                    "UPDATE users SET first_custom_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_custom_classification_at IS NULL",
+                    "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
                     userId);
         }
         return new BulkAssignResponse(new ArrayList<>(remaining), sectorId);
@@ -260,7 +260,7 @@ public class MineStockSectorService {
 
         if (!assignmentRows.isEmpty()) {
             jdbcTemplate.batchUpdate("""
-                    INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+                    INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
                     VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     ON CONFLICT (user_id, stock_code)
                     DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
@@ -271,7 +271,7 @@ public class MineStockSectorService {
                 statement.setLong(4, assignment.sectorId());
             });
             jdbcTemplate.update(
-                    "UPDATE users SET first_custom_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_custom_classification_at IS NULL",
+                    "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
                     userId);
         }
         protectedSectorService.ensureForUser(userId, market);
@@ -281,7 +281,7 @@ public class MineStockSectorService {
         return new ClassificationUploadResponse(createdSectorCount, appliedAssignments, List.copyOf(failedStockCodes));
     }
 
-    /** 별칭은 custom_stock_alias에만 저장한다. */
+    /** 별칭은 mine_stock_alias에만 저장한다. */
     public void updateAlias(String stockCode, String alias) {
         Long userId = CurrentUser.requireId();
         requireClassifiable(ClassificationMarket.KOREA, stockCode);
@@ -292,7 +292,7 @@ public class MineStockSectorService {
         }
         // ON CONFLICT ... DO UPDATE upsert — JPQL/QueryDSL에 없는 문법이라 JdbcTemplate으로 직접 쓴다.
         jdbcTemplate.update("""
-                INSERT INTO custom_stock_alias (user_id, stock_code, alias, created_at, updated_at)
+                INSERT INTO mine_stock_alias (user_id, stock_code, alias, created_at, updated_at)
                 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id, stock_code)
                 DO UPDATE SET alias = EXCLUDED.alias, updated_at = CURRENT_TIMESTAMP
