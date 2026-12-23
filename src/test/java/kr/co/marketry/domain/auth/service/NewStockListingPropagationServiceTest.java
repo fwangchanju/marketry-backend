@@ -38,9 +38,9 @@ class NewStockListingPropagationServiceTest {
 
         InOrder order = Mockito.inOrder(jdbcTemplate);
         order.verify(jdbcTemplate).execute(any(ConnectionCallback.class));
-        order.verify(jdbcTemplate).update(contains("INSERT INTO custom_sector"), eq("신규 상장"));
+        order.verify(jdbcTemplate).update(contains("INSERT INTO mine_sector"), eq("신규 상장"));
         ArgumentCaptor<PreparedStatementSetter> setter = ArgumentCaptor.forClass(PreparedStatementSetter.class);
-        order.verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_sector"), setter.capture());
+        order.verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), setter.capture());
 
         PreparedStatement statement = mock(PreparedStatement.class);
         Connection connection = mock(Connection.class);

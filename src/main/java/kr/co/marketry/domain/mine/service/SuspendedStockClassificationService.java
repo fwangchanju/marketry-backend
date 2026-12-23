@@ -73,8 +73,8 @@ public class SuspendedStockClassificationService {
         List<String> assignedToSuspended = jdbcTemplate.query(
                 """
                 SELECT assignment.stock_code
-                FROM custom_stock_sector assignment
-                JOIN custom_sector sector ON sector.id = assignment.sector_id
+                FROM mine_stock_sector assignment
+                JOIN mine_sector sector ON sector.id = assignment.sector_id
                 WHERE assignment.user_id = ?
                   AND assignment.market = 'KOREA'
                   AND sector.parent_id IS NULL
@@ -130,17 +130,17 @@ public class SuspendedStockClassificationService {
         // INSERT ... SELECT + unnest + ON CONFLICT DO UPDATE — (전체 사용자 × 정지 종목)을 문장 하나로 처리하는 집합 연산이다.
         // 이미 거래 정지 업종에 있는 행은 건드리지 않고, 옮기는 행도 updated_at은 그대로 둔다.
         return jdbcTemplate.update("""
-                INSERT INTO custom_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+                INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
                 SELECT users.id, 'KOREA', codes.stock_code, suspended.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                 FROM users
                 CROSS JOIN unnest(?::varchar[]) AS codes(stock_code)
-                JOIN custom_sector suspended
+                JOIN mine_sector suspended
                   ON suspended.user_id = users.id AND suspended.market = 'KOREA' AND suspended.parent_id IS NULL AND suspended.name = ?
                 WHERE users.id IS DISTINCT FROM ?::bigint
                   AND (?::bigint IS NULL OR users.id = ?::bigint)
                 ON CONFLICT (user_id, stock_code)
                 DO UPDATE SET sector_id = EXCLUDED.sector_id
-                WHERE custom_stock_sector.sector_id <> EXCLUDED.sector_id
+                WHERE mine_stock_sector.sector_id <> EXCLUDED.sector_id
                 """, (PreparedStatementSetter) statement -> {
             statement.setArray(
                     1, statement.getConnection().createArrayOf("varchar", new LinkedHashSet<>(stockCodes).toArray()));
@@ -157,9 +157,9 @@ public class SuspendedStockClassificationService {
         }
         // UPDATE ... FROM — 거래 정지 업종에 있는 재개 종목을 같은 사용자의 미분류 업종으로 옮기는 집합 연산이다. updated_at은 그대로 둔다.
         return jdbcTemplate.update("""
-                UPDATE custom_stock_sector assignment
+                UPDATE mine_stock_sector assignment
                 SET sector_id = unclassified.id
-                FROM custom_sector suspended, custom_sector unclassified
+                FROM mine_sector suspended, mine_sector unclassified
                 WHERE assignment.stock_code = ANY(?::varchar[])
                   AND assignment.market = 'KOREA'
                   AND suspended.id = assignment.sector_id

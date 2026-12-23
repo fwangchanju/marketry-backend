@@ -16,7 +16,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import org.springframework.data.domain.Persistable;
 
-@Table(name = "custom_stock_sector")
+@Table(name = "mine_stock_sector")
 @Entity
 @Getter
 public class MineStockSector implements Persistable<MineStockSectorId> {

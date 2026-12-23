@@ -160,7 +160,7 @@ class MineStockSectorServiceTest {
 
         verify(jdbcTemplate)
                 .update(
-                        contains("INSERT INTO custom_stock_sector"),
+                        contains("INSERT INTO mine_stock_sector"),
                         eq(USER_ID),
                         eq("KOREA"),
                         eq("005930"),
@@ -175,7 +175,7 @@ class MineStockSectorServiceTest {
         assertThat(response.sectorId()).isEqualTo(SECTOR_ID);
         verify(jdbcTemplate)
                 .batchUpdate(
-                        contains("INSERT INTO custom_stock_sector"),
+                        contains("INSERT INTO mine_stock_sector"),
                         eq(List.of("005930")),
                         eq(1),
                         Mockito.<ParameterizedPreparedStatementSetter<String>>any());
@@ -194,7 +194,7 @@ class MineStockSectorServiceTest {
                 .isInstanceOf(ConflictException.class);
 
         verify(jdbcTemplate, Mockito.never())
-                .update(contains("INSERT INTO custom_stock_sector"), any(), any(), any(), any());
+                .update(contains("INSERT INTO mine_stock_sector"), any(), any(), any(), any());
         verify(jdbcTemplate, Mockito.never()).batchUpdate(anyString(), any(List.class), anyInt(), any());
     }
 
@@ -206,7 +206,7 @@ class MineStockSectorServiceTest {
                 .isInstanceOf(ConflictException.class);
 
         verify(jdbcTemplate, Mockito.never())
-                .update(contains("INSERT INTO custom_stock_sector"), any(), any(), any(), any());
+                .update(contains("INSERT INTO mine_stock_sector"), any(), any(), any(), any());
     }
 
     @Test
@@ -288,7 +288,7 @@ class MineStockSectorServiceTest {
     void updateAlias_배정이_없어도_사용자_별칭을_upsert한다() {
         service.updateAlias(stock.getStockCode(), "삼전");
 
-        verify(jdbcTemplate).update(contains("INSERT INTO custom_stock_alias"), eq(USER_ID), eq("005930"), eq("삼전"));
+        verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_alias"), eq(USER_ID), eq("005930"), eq("삼전"));
     }
 
     @Test
@@ -301,7 +301,7 @@ class MineStockSectorServiceTest {
         service.assign(ClassificationMarket.JAPAN, "7203", 90L);
 
         verify(jdbcTemplate)
-                .update(contains("INSERT INTO custom_stock_sector"), eq(USER_ID), eq("JAPAN"), eq("7203"), eq(90L));
+                .update(contains("INSERT INTO mine_stock_sector"), eq(USER_ID), eq("JAPAN"), eq("7203"), eq(90L));
         Mockito.verifyNoInteractions(suspendedClassification);
         assertThatThrownBy(() -> service.assign(ClassificationMarket.JAPAN, "005930", 90L))
                 .isInstanceOf(NotFoundException.class);
@@ -340,7 +340,7 @@ class MineStockSectorServiceTest {
         service.bulkUnassign(ClassificationMarket.TAIWAN, List.of("2330"));
 
         verify(jdbcTemplate)
-                .update(contains("INSERT INTO custom_stock_sector"), eq(USER_ID), eq("TAIWAN"), eq("1605.TW"), eq(91L));
+                .update(contains("INSERT INTO mine_stock_sector"), eq(USER_ID), eq("TAIWAN"), eq("1605.TW"), eq(91L));
         verify(stockSectorRepository)
                 .deleteByIdUserIdAndMarketAndIdStockCodeIn(USER_ID, ClassificationMarket.TAIWAN, List.of("1605.TW"));
         verify(stockSectorRepository)

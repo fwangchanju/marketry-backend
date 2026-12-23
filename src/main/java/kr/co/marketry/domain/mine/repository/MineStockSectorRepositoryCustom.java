@@ -6,7 +6,7 @@ import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 
 public interface MineStockSectorRepositoryCustom {
 
-    /** sectorId 하위 트리를 지울 때 그 섹터를 참조하는 배정 행을 custom_sector 삭제보다 먼저,
+    /** sectorId 하위 트리를 지울 때 그 섹터를 참조하는 배정 행을 mine_sector 삭제보다 먼저,
      * 그리고 즉시 지워야 FK 위반을 피한다(MineSectorService.delete). 파생 deleteBy는 flush 시점까지
      * 지연돼 순서를 보장하지 못한다. */
     void deleteByUserIdAndSectorIdIn(Long userId, List<Long> sectorIds);

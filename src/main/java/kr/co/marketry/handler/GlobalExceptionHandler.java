@@ -34,7 +34,7 @@ public class GlobalExceptionHandler {
     private static final String FOREIGN_KEY_VIOLATION_STATE = "23503";
     // 업종 삭제와 종목 배정·하위 업종 생성이 동시에 들어오면, 외래키(커밋 시점 검사)를 어긴 쪽이 이 두 제약으로 실패한다.
     private static final Set<String> CONCURRENT_SECTOR_CONSTRAINTS =
-            Set.of("fk_custom_stock_sector_sector_user", "fk_custom_sector_parent_user");
+            Set.of("fk_mine_stock_sector_sector_user", "fk_mine_sector_parent_user");
     private final EscalationPublisher escalationPublisher;
 
     @ExceptionHandler(BusinessException.class)

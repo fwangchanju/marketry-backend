@@ -57,7 +57,7 @@ class ClassificationMarketScopeTest {
             Matcher matcher = SQL_TEXT.matcher(Files.readString(file));
             while (matcher.find()) {
                 String sql = matcher.group(1) == null ? matcher.group(2) : matcher.group(1);
-                boolean touches = Pattern.compile("(INTO|FROM|JOIN|UPDATE)\\s+custom_(sector|stock_sector|snapshot)\\b")
+                boolean touches = Pattern.compile("(INTO|FROM|JOIN|UPDATE)\\s+mine_(sector|stock_sector|snapshot)\\b")
                         .matcher(sql)
                         .find();
                 if (touches && sql.contains("market") == false) {

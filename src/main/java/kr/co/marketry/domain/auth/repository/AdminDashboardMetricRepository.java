@@ -54,8 +54,8 @@ public class AdminDashboardMetricRepository {
                 SELECT COUNT(*) FROM users
                 WHERE (issuer IS NULL OR issuer NOT IN ('local-test', 'marketry-system'))
                   AND created_at >= ? AND created_at < ?
-                  AND first_custom_classification_at IS NOT NULL
-                  AND first_custom_classification_at <= created_at + INTERVAL '7 days'
+                  AND first_mine_classification_at IS NOT NULL
+                  AND first_mine_classification_at <= created_at + INTERVAL '7 days'
                 """,
                 Long.class,
                 cohortStart.atStartOfDay(),

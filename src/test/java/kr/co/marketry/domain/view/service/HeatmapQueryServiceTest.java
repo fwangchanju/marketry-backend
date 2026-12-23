@@ -575,7 +575,7 @@ class HeatmapQueryServiceTest {
     void getDefaultHeatmap_industry_info_id로_업종을_찾아_1뎁스_노드로_묶는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        // 거래소 히트맵은 custom_sector를 쓰지 않고 industry_info를 조회한다.
+        // 거래소 히트맵은 mine_sector를 쓰지 않고 industry_info를 조회한다.
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
         StockInfo skHynix = stockInfo("000660", "SK하이닉스", 50L, BigDecimal.valueOf(20));
         StockInfo lgChem = stockInfo("051910", "LG화학", 500L, BigDecimal.ONE);
