@@ -49,9 +49,6 @@ import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
-import kr.co.marketry.domain.view.dto.SectorChangeRateMarketRanking;
-import kr.co.marketry.domain.view.dto.SectorRankingSummary;
-import kr.co.marketry.domain.view.dto.SnapshotResponse;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.enums.AverageMode;
@@ -897,107 +894,8 @@ class HeatmapQueryServiceTest {
     }
 
     @Test
-    void getSectorChangeRates_랭킹과_같은_시각의_지수_등락률이_마켓별로_붙는다() {
+    void getMergedSectorRanking_자식_섹터는_랭킹에서_제외된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector semiconductor = sector(1L, null, "반도체");
-        CustomSector pharma = sector(2L, null, "제약");
-        stubSectorTree(
-                List.of(semiconductor, pharma),
-                List.of(
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B", 2L)));
-        stubStockCache(stock("A", Market.KOSPI), stock("B", Market.KOSDAQ));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        stubPrices(
-                Market.KOSDAQ,
-                snapshotTime,
-                price("B", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime))
-                .thenReturn(List.of(
-                        marketOverviewSnapshot(Market.KOSPI, snapshotTime, BigDecimal.valueOf(1.23)),
-                        marketOverviewSnapshot(Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(-0.45))));
-        // beforeMinutes=60이므로 09:00 시각도 별도로 조회한다 — now/before 둘 다 값이 있는 일반적인 경우.
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime.minusMinutes(60)))
-                .thenReturn(List.of(
-                        marketOverviewSnapshot(Market.KOSPI, snapshotTime.minusMinutes(60), BigDecimal.valueOf(0.98)),
-                        marketOverviewSnapshot(
-                                Market.KOSDAQ, snapshotTime.minusMinutes(60), BigDecimal.valueOf(-0.20))));
-
-        SnapshotResponse<SectorChangeRateMarketRanking> response =
-                service.getSectorChangeRates(MarketQuery.ALL_STOCK, snapshotTime, 60);
-
-        SectorChangeRateMarketRanking kospi = response.items().stream()
-                .filter(ranking -> ranking.market() == Market.KOSPI)
-                .findFirst()
-                .orElseThrow();
-        assertThat(kospi.index().now()).isEqualByComparingTo(BigDecimal.valueOf(1.23));
-        assertThat(kospi.index().before()).isEqualByComparingTo(BigDecimal.valueOf(0.98));
-
-        SectorChangeRateMarketRanking kosdaq = response.items().stream()
-                .filter(ranking -> ranking.market() == Market.KOSDAQ)
-                .findFirst()
-                .orElseThrow();
-        assertThat(kosdaq.index().now()).isEqualByComparingTo(BigDecimal.valueOf(-0.45));
-        assertThat(kosdaq.index().before()).isEqualByComparingTo(BigDecimal.valueOf(-0.20));
-    }
-
-    @Test
-    void getSectorChangeRates_그_시각에_지수_스냅샷이_없으면_index가_null이다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector semiconductor = sector(1L, null, "반도체");
-        stubSectorTree(
-                List.of(semiconductor),
-                List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L)));
-        stubStockCache(stock("A", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        // 이번 수집 주기에 지수기여도랭킹 수집만 실패해서, 섹터 랭킹은 있는데 지수 스냅샷은 그 시각에
-        // 없는 경우 — 다른 시각 값으로 조용히 대체하지 않고 index 전체가 null로 내려간다.
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
-
-        SnapshotResponse<SectorChangeRateMarketRanking> response =
-                service.getSectorChangeRates(MarketQuery.KOSPI, snapshotTime, 60);
-
-        assertThat(response.items()).hasSize(1);
-        assertThat(response.items().get(0).index()).isNull();
-    }
-
-    @Test
-    void getSectorChangeRates_before_시각에_지수_스냅샷이_없으면_index_before가_null이다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector semiconductor = sector(1L, null, "반도체");
-        stubSectorTree(
-                List.of(semiconductor),
-                List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L)));
-        stubStockCache(stock("A", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        // now 시각(10:00)에는 지수 스냅샷이 있지만, before 시각(09:00, beforeMinutes=60)에는 없는
-        // 경우 — 장 시작 직후나 수집 gap. 가까운 다른 시점 값으로 대체하지 않고 before만 null이다.
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime))
-                .thenReturn(List.of(marketOverviewSnapshot(Market.KOSPI, snapshotTime, BigDecimal.valueOf(1.23))));
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime.minusMinutes(60)))
-                .thenReturn(List.of());
-
-        SnapshotResponse<SectorChangeRateMarketRanking> response =
-                service.getSectorChangeRates(MarketQuery.KOSPI, snapshotTime, 60);
-
-        assertThat(response.items()).hasSize(1);
-        assertThat(response.items().get(0).index().now()).isEqualByComparingTo(BigDecimal.valueOf(1.23));
-        assertThat(response.items().get(0).index().before()).isNull();
-    }
-
-    @Test
-    void getTopSectorRankings_자식_섹터는_랭킹에서_제외된다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(60);
         CustomSector root = sector(1L, null, "반도체");
         CustomSector child = sector(2L, 1L, "반도체 소재");
         stubSectorTree(
@@ -1013,119 +911,16 @@ class HeatmapQueryServiceTest {
                 snapshotTime,
                 price("A1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)),
                 price("A2", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(90)));
-        stubPrices(
-                Market.KOSPI,
-                beforeTime,
-                price("A1", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO),
-                price("A2", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO));
 
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
+        List<TopSectorItem> ranking =
+                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
 
-        assertThat(summaries).hasSize(1);
-        assertThat(summaries.get(0).topSectors())
-                .extracting(TopSectorItem::sectorName)
-                .containsExactly("반도체");
+        assertThat(ranking).extracting(TopSectorItem::sectorName).containsExactly("반도체");
     }
 
     @Test
-    void getTopSectorRankings_TOP2까지만_등락률_내림차순으로_노출된다() {
+    void getMergedSectorRanking_기본_제외_구간은_평균_계산에서_빠진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(60);
-        CustomSector a = sector(1L, null, "반도체");
-        CustomSector b = sector(2L, null, "화학");
-        CustomSector c = sector(3L, null, "자동차");
-        stubSectorTree(
-                List.of(a, b, c),
-                List.of(
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B", 2L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C", 3L)));
-        stubStockCache(stock("A", Market.KOSPI), stock("B", Market.KOSPI), stock("C", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN), // +10%p
-                price("B", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)), // +5%p
-                price(
-                        "C",
-                        Market.KOSPI,
-                        snapshotTime,
-                        BigDecimal.valueOf(10_000),
-                        BigDecimal.valueOf(2))); // +2%p, 3위라 빠져야 함
-        stubPrices(
-                Market.KOSPI,
-                beforeTime,
-                price("A", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO),
-                price("B", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO),
-                price("C", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO));
-
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
-
-        assertThat(summaries.get(0).topSectors())
-                .extracting(TopSectorItem::sectorName)
-                .containsExactly("반도체", "화학");
-    }
-
-    // before가 없는 것을 0으로 치면 now가 그대로 델타가 되어, 실제로는 계산할 수 없는 섹터가
-    // 1위로 올라온다. 순위에서 빼는 것이 맞다.
-    @Test
-    void getTopSectorRankings_before가_없는_섹터는_랭킹에서_빠진다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(60);
-        CustomSector a = sector(1L, null, "반도체");
-        CustomSector b = sector(2L, null, "화학");
-        stubSectorTree(
-                List.of(a, b),
-                List.of(
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B", 2L)));
-        stubStockCache(stock("A", Market.KOSPI), stock("B", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(90)),
-                price("B", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)));
-        // before: A는 가격 행 자체가 없다(before 없음), B만 0%로 존재한다.
-        stubPrices(
-                Market.KOSPI,
-                beforeTime,
-                price("B", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO));
-
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
-
-        assertThat(summaries.get(0).topSectors())
-                .extracting(TopSectorItem::sectorName)
-                .containsExactly("화학");
-    }
-
-    // 그 시각 스냅샷이 통째로 없는 경우 — 매일 첫 발송(08:10의 before는 07:55인데 수집은 08:00부터)이
-    // 여기 걸린다. 캡션 쪽에서 안내 문구로 바꿔 내보낸다.
-    @Test
-    void getTopSectorRankings_before가_전부_없으면_빈_목록이_된다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector a = sector(1L, null, "반도체");
-        stubSectorTree(
-                List.of(a), List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L)));
-        stubStockCache(stock("A", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        // before 시각은 존재 자체를 스텁하지 않는다 — 그 시각 스냅샷이 통째로 없는 경우.
-
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
-
-        assertThat(summaries.get(0).topSectors()).isEmpty();
-    }
-
-    @Test
-    void getTopSectorRankings_기본_제외_구간은_평균_계산에서_빠진다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(60);
         CustomSector root = sector(1L, null, "반도체");
         // 구간은 시가총액으로 정해진다 — 대형 1종목(시총 10,000, +10%)과 소형 4종목(합계 시총 10,000,
         // 각 -50%)으로 나눈다. 소형은 기본 제외 구간이라 평균에서 빠지면 +10%만 남는다.
@@ -1152,59 +947,11 @@ class HeatmapQueryServiceTest {
                 price("S2", Market.KOSPI, snapshotTime, BigDecimal.valueOf(2_500), BigDecimal.valueOf(-50)),
                 price("S3", Market.KOSPI, snapshotTime, BigDecimal.valueOf(2_500), BigDecimal.valueOf(-50)),
                 price("S4", Market.KOSPI, snapshotTime, BigDecimal.valueOf(2_500), BigDecimal.valueOf(-50)));
-        stubPrices(
-                Market.KOSPI,
-                beforeTime,
-                price("BIG", Market.KOSPI, beforeTime, BigDecimal.valueOf(10_000), BigDecimal.ZERO),
-                price("S1", Market.KOSPI, beforeTime, BigDecimal.valueOf(2_500), BigDecimal.ZERO),
-                price("S2", Market.KOSPI, beforeTime, BigDecimal.valueOf(2_500), BigDecimal.ZERO),
-                price("S3", Market.KOSPI, beforeTime, BigDecimal.valueOf(2_500), BigDecimal.ZERO),
-                price("S4", Market.KOSPI, beforeTime, BigDecimal.valueOf(2_500), BigDecimal.ZERO));
 
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
+        List<TopSectorItem> ranking =
+                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
 
-        assertThat(summaries.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.TEN);
-    }
-
-    @Test
-    void getMergedTopSectorRanking_두_마켓의_원시값을_합친_기준으로_TOP2를_뽑는다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector a = sector(1L, null, "반도체");
-        CustomSector b = sector(2L, null, "화학");
-        CustomSector c = sector(3L, null, "자동차");
-        stubSectorTree(
-                List.of(a, b, c),
-                List.of(
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L),
-                        CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 3L)));
-        stubStockCache(
-                stock("A1", Market.KOSPI),
-                stock("A2", Market.KOSDAQ),
-                stock("B1", Market.KOSPI),
-                stock("B2", Market.KOSDAQ),
-                stock("C1", Market.KOSPI));
-        // a는 KOSPI 단독으로 보면 압도적 1위(+100%)지만 KOSDAQ에서 -90%라 합치면 +5%로 밀린다.
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(100)),
-                price("B1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(8)),
-                price("C1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(6)));
-        stubPrices(
-                Market.KOSDAQ,
-                snapshotTime,
-                price("A2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(-90)),
-                price("B2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(8)));
-
-        List<TopSectorItem> merged =
-                service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
-
-        // 병합 평균: a=(1,000,000-900,000)/20,000=+5%, b=(80,000+80,000)/20,000=+8%, c=60,000/10,000=+6%
-        assertThat(merged).extracting(TopSectorItem::sectorName).containsExactly("화학", "자동차");
+        assertThat(ranking.get(0).changeRate()).isEqualByComparingTo(BigDecimal.TEN);
     }
 
     @Test
@@ -1244,12 +991,12 @@ class HeatmapQueryServiceTest {
                 service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         // 병합 평균: a=(1,000,000-900,000)/20,000=+5%, b=(80,000+80,000)/20,000=+8%, c=60,000/10,000=+6%
-        // 상위 2개로 자르지 않아 맨 아래(하위) 그룹까지 나온다.
+        // 개수를 자르지 않아 맨 아래(하위) 그룹까지 나온다.
         assertThat(merged).extracting(TopSectorItem::sectorName).containsExactly("화학", "자동차", "반도체");
     }
 
     @Test
-    void getMergedTopSectorRanking_원시값을_합산한_뒤_한_번만_나눈다() {
+    void getMergedSectorRanking_원시값을_합산한_뒤_한_번만_나눈다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         CustomSector a = sector(1L, null, "반도체");
         stubSectorTree(
@@ -1270,7 +1017,7 @@ class HeatmapQueryServiceTest {
                 price("A2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(40_000), BigDecimal.valueOf(-2)));
 
         List<TopSectorItem> merged =
-                service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         assertThat(merged.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(0.4));
     }
@@ -1279,19 +1026,19 @@ class HeatmapQueryServiceTest {
     // 나오는데 여기는 빈 목록이 된다. 호출부가 이걸 "캡처할 마켓이 없다"로
     // 읽으면 한 장도 안 찍고 에스컬레이션하므로, 빈 목록이 정상 반환이라는 것을 못박아둔다.
     @Test
-    void getMergedTopSectorRanking_그_시각_스냅샷이_없으면_빈_목록이다() {
+    void getMergedSectorRanking_그_시각_스냅샷이_없으면_빈_목록이다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         stubSectorTree(List.of(sector(1L, null, "반도체")), List.of());
         // KOSPI·KOSDAQ 둘 다 그 시각 스냅샷 자체를 스텁하지 않는다 — 캡처가 아예 안 된 tick.
 
-        assertThat(service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
+        assertThat(service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
                 .isEmpty();
     }
 
     // 결정 2가 새로 더한 규칙 — 한 마켓만 데이터가 없어도(다른 마켓은 멀쩡해도) 전체가 빈 목록이어야
     // 한다. 위 테스트(둘 다 없음)만으로는 "하나라도"인지 "전부"인지 구분이 안 된다.
     @Test
-    void getMergedTopSectorRanking_한_마켓만_합산이_비어도_빈_목록이다() {
+    void getMergedSectorRanking_한_마켓만_합산이_비어도_빈_목록이다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         CustomSector a = sector(1L, null, "반도체");
         stubSectorTree(
@@ -1303,13 +1050,13 @@ class HeatmapQueryServiceTest {
                 price("A1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
         // KOSDAQ은 그 시각 스냅샷 자체가 없다 — KOSPI만 있어도 전체가 빈 목록이어야 한다.
 
-        assertThat(service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
+        assertThat(service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
                 .isEmpty();
     }
 
-    // 맵 앨범 캡션(getMergedTopSectorRanking)에서도 섹터 제외 on/off로 TOP2가 달라진다.
+    // 맵 앨범 캡션(getMergedSectorRanking)에서도 섹터 제외 on/off로 순위가 달라진다.
     @Test
-    void getMergedTopSectorRanking_섹터_제외를_켜면_isExcluded_섹터가_빠진다() {
+    void getMergedSectorRanking_섹터_제외를_켜면_isExcluded_섹터가_빠진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         CustomSector excluded = sector(1L, null, "반도체");
         excluded.exclude();
@@ -1334,9 +1081,9 @@ class HeatmapQueryServiceTest {
                 price("B2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)));
 
         List<TopSectorItem> filtered =
-                service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
+                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
         List<TopSectorItem> unfiltered =
-                service.getMergedTopSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         assertThat(filtered).extracting(TopSectorItem::sectorName).containsExactly("화학");
         assertThat(unfiltered).extracting(TopSectorItem::sectorName).containsExactlyInAnyOrder("반도체", "화학");
@@ -1433,64 +1180,31 @@ class HeatmapQueryServiceTest {
         assertThat(all.get(0).changeRate()).isGreaterThan(BigDecimal.valueOf(29));
     }
 
-    // 평상시(매 tick) 경로 — getTopSectorRankings → toTopSectorItem은 avgOf를 now·before 두 번
-    // 불러 그 차이를 쓴다. ByChangeRate 폴백 경로만 덮으면 두 호출 중 하나가 다른 모드를 써도 못 잡는다.
     @Test
-    void getTopSectorRankings_평균_방식에_따라_델타_결과가_달라진다() {
+    void getMergedSectorRanking_평균_방식에_따라_결과가_달라진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(60);
         CustomSector a = sector(1L, null, "반도체");
         stubSectorTree(
                 List.of(a),
                 List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "SMALL", 1L)));
-        // 무게는 전일 종가 기준 시가총액이라 두 시각 모두 90,000 / 10,000이다.
+        // 무게는 전일 종가 기준 시가총액이라 90,000 / 10,000이다.
         stubStockCache(stock("BIG", Market.KOSPI, 90_000), stock("SMALL", Market.KOSPI, 10_000));
-        // now:    +30% / +10%  → 가중 +28%, 산술 +20%
-        // before: +10% /   0%  → 가중  +9%, 산술  +5%
-        // → 가중 델타는 +19%p, 산술 델타는 +15%p로 서로 다르다.
+        // +30% / +10% → 가중 +28%, 산술 +20%
         stubPrices(
                 Market.KOSPI,
                 snapshotTime,
                 price("BIG", Market.KOSPI, snapshotTime, BigDecimal.valueOf(90_000), BigDecimal.valueOf(30)),
                 price("SMALL", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        stubPrices(
-                Market.KOSPI,
-                beforeTime,
-                price("BIG", Market.KOSPI, beforeTime, BigDecimal.valueOf(80_000), BigDecimal.TEN),
-                price("SMALL", Market.KOSPI, beforeTime, BigDecimal.valueOf(20_000), BigDecimal.ZERO));
 
-        List<SectorRankingSummary> weighted =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
-        List<SectorRankingSummary> simple =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.SIMPLE, false);
+        List<TopSectorItem> weighted =
+                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopSectorItem> simple =
+                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.SIMPLE, false);
 
-        assertThat(weighted.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(19));
-        assertThat(simple.get(0).topSectors().get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(15));
-    }
-
-    // 텔레그램 섹터 캡션의 "#코스피 +x.xx%"가 SectorRankingSummary.indexChangeRate를 읽는다
-    // (toSectorRankingSummary의 marketRanking.index().now()) — 캡션이 실제로 읽는 자리에 지수 값이
-    // 실리는지 보는 테스트가 지금까지 없었다.
-    @Test
-    void getTopSectorRankings_지수_등락률이_함께_담긴다() {
-        LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        CustomSector a = sector(1L, null, "반도체");
-        stubSectorTree(
-                List.of(a), List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A", 1L)));
-        stubStockCache(stock("A", Market.KOSPI));
-        stubPrices(
-                Market.KOSPI,
-                snapshotTime,
-                price("A", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
-        when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime))
-                .thenReturn(List.of(marketOverviewSnapshot(Market.KOSPI, snapshotTime, BigDecimal.valueOf(1.23))));
-
-        List<SectorRankingSummary> summaries =
-                service.getTopSectorRankings(MarketQuery.KOSPI, snapshotTime, 60, AverageMode.WEIGHTED, false);
-
-        assertThat(summaries.get(0).indexChangeRate()).isEqualByComparingTo(BigDecimal.valueOf(1.23));
+        assertThat(weighted.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(28));
+        assertThat(simple.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(20));
     }
 
     private void stubTierThresholds(CustomValueTierThreshold... tiers) {

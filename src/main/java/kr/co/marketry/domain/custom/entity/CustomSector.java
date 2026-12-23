@@ -60,11 +60,6 @@ public class CustomSector {
 
     protected CustomSector() {}
 
-    /** 삭제할 수 없는 "신규 상장" 최상위 업종인지. */
-    public boolean isNewListing() {
-        return parentId == null && NEW_LISTING_NAME.equals(name);
-    }
-
     /** 삭제·이름 변경·이동이 불가능한 보호 업종(신규 상장·거래 정지·미분류)인지 — 최상위에 있는 같은 이름의 업종만 해당한다. */
     public boolean isProtected() {
         return parentId == null && market.isProtectedName(name);
@@ -113,10 +108,6 @@ public class CustomSector {
         entity.createdAt = now;
         entity.updatedAt = now;
         return entity;
-    }
-
-    public static CustomSector createDefaultParent(Long userId, ClassificationMarket market, String name) {
-        return createParent(userId, market, name);
     }
 
     public void tagSnapshot(Long snapshotId) {

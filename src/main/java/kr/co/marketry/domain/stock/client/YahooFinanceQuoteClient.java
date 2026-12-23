@@ -465,14 +465,6 @@ public class YahooFinanceQuoteClient implements QuoteSource {
         return marketValueFromShares(stockCode, shares, bars);
     }
 
-    static MarketValue toMarketValue(String stockCode, Map<String, Object> body) {
-        MarketValue latest = latestPoint(stockCode, body, MARKET_VALUE_TYPE);
-        if (latest == null) {
-            throw new IllegalStateException("야후 시가총액이 없습니다: " + stockCode);
-        }
-        return latest;
-    }
-
     /** 주식 수 기록 날짜 이전의 마지막 거래일 종가로 시가총액을 낸다. 그 날짜가 MarketValue의 날짜다. */
     static MarketValue marketValueFromShares(String stockCode, MarketValue shares, List<DailyBar> bars) {
         DailyBar last = null;

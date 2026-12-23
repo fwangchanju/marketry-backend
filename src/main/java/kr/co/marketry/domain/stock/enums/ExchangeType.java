@@ -21,8 +21,4 @@ public enum ExchangeType {
         }
         return KRX;
     }
-
-    public boolean isKrx() {
-        return this == KRX;
-    }
 }

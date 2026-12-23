@@ -14,9 +14,4 @@ import java.util.Map;
  * <p>종가 윈도우에 스냅샷이 하나도 없는 날은 {@code priceByStockCode}가 비어 있다. 그날은 시간외 값이 없는
  * 날이며, 0으로 채우지 않는다.
  */
-public record ClosingPrices(LocalDate baseDate, Map<String, BigDecimal> priceByStockCode) {
-
-    public boolean isFor(LocalDate date) {
-        return baseDate.equals(date);
-    }
-}
+public record ClosingPrices(LocalDate baseDate, Map<String, BigDecimal> priceByStockCode) {}

@@ -64,11 +64,6 @@ public class CustomStockSector implements Persistable<CustomStockSectorId> {
         return market.fromStoredStockCode(id.getStockCode());
     }
 
-    public void reassign(Long sectorId) {
-        this.sectorId = sectorId;
-        this.updatedAt = LocalDateTime.now(Zone.KST.zoneId());
-    }
-
     @Override
     public boolean isNew() {
         return newEntity;

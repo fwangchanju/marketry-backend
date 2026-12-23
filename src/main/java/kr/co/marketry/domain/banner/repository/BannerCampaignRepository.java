@@ -21,8 +21,4 @@ public interface BannerCampaignRepository extends JpaRepository<BannerCampaign, 
             order by campaign.startsAt desc, campaign.id desc
             """)
     List<BannerCampaign> findActive(@Param("now") LocalDateTime now);
-
-    default Optional<BannerCampaign> findCurrent(LocalDateTime now) {
-        return findActive(now).stream().findFirst();
-    }
 }

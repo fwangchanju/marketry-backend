@@ -34,7 +34,7 @@ class StockTradingSuspensionTest {
 
         assertThat(suspension.isExcludedOn(LocalDate.of(2026, 10, 15))).isTrue();
         assertThat(suspension.isExcludedOn(LocalDate.of(2026, 10, 16))).isFalse();
-        assertThat(suspension.isOpen()).isFalse();
+        assertThat(suspension.getEndedOn()).isNotNull();
     }
 
     @Test
