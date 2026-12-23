@@ -11,18 +11,18 @@ import java.util.stream.Collectors;
 import kr.co.marketry.domain.auth.service.CurrentUser;
 import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
+import kr.co.marketry.domain.view.dto.HeatmapItem;
+import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.SectorTierBreakdown;
 import kr.co.marketry.domain.view.dto.SnapshotAverages;
-import kr.co.marketry.domain.view.dto.TreemapItem;
-import kr.co.marketry.domain.view.dto.TreemapSectorNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 마켓맵 섹터별(하위 섹터 재귀 포함) × 시가총액 구간별 등락률 원시 합계(분자/분모) 계산.
- * 트리 자체는 호출부가 TreemapQueryService로 이미 만들어서 넘겨준다 — 이 서비스가 TreemapQueryService를
- * 직접 의존하면, TreemapQueryService가 이 결과를 받아 응답에 채워 넣을 때(반대 방향 의존) 순환 참조가 된다.
+ * 히트맵 섹터별(하위 섹터 재귀 포함) × 시가총액 구간별 등락률 원시 합계(분자/분모) 계산.
+ * 트리 자체는 호출부가 HeatmapQueryService로 이미 만들어서 넘겨준다 — 이 서비스가 HeatmapQueryService를
+ * 직접 의존하면, HeatmapQueryService가 이 결과를 받아 응답에 채워 넣을 때(반대 방향 의존) 순환 참조가 된다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -40,7 +40,7 @@ public class SectorTierAggregationService {
      * 아예 없다. 리포지토리를 직접 보지 않고 CustomValueTierThresholdService를 거치는 이유 —
      * 사용자가 구간을 하나도 설정하지 않은 경우(가입 직후 등) 서비스가 백엔드 상수로 폴백해주는데,
      * 리포지토리를 직접 호출하면 그 폴백 없이 빈 목록을 받아 아래 toBreakdown에서 널 참조가 난다. */
-    public Map<Long, List<SectorTierBreakdown>> aggregateBySector(List<TreemapSectorNode> tree) {
+    public Map<Long, List<SectorTierBreakdown>> aggregateBySector(List<HeatmapSectorNode> tree) {
         Long userId = marketryProperties.userIdOrPublished(CurrentUser.currentId());
         Map<String, CustomValueTierThreshold> tierByLabel =
                 customValueTierThresholdService.findAllSortedAscending(userId).stream()
@@ -76,12 +76,12 @@ public class SectorTierAggregationService {
     }
 
     private void collectBreakdowns(
-            List<TreemapSectorNode> nodes,
+            List<HeatmapSectorNode> nodes,
             Map<String, CustomValueTierThreshold> tierByLabel,
             Map<Long, List<SectorTierBreakdown>> out) {
-        for (TreemapSectorNode node : nodes) {
-            Map<String, List<TreemapItem>> itemsByTierLabel =
-                    collectItems(node).stream().collect(Collectors.groupingBy(TreemapItem::marketValueTier));
+        for (HeatmapSectorNode node : nodes) {
+            Map<String, List<HeatmapItem>> itemsByTierLabel =
+                    collectItems(node).stream().collect(Collectors.groupingBy(HeatmapItem::marketValueTier));
             List<SectorTierBreakdown> breakdowns = itemsByTierLabel.entrySet().stream()
                     .map(entry -> toBreakdown(tierByLabel.get(entry.getKey()), entry.getValue()))
                     .toList();
@@ -92,7 +92,7 @@ public class SectorTierAggregationService {
         }
     }
 
-    private SectorTierBreakdown toBreakdown(CustomValueTierThreshold tier, List<TreemapItem> items) {
+    private SectorTierBreakdown toBreakdown(CustomValueTierThreshold tier, List<HeatmapItem> items) {
         RawSums sums = computeRawSums(items);
         return new SectorTierBreakdown(
                 tier.getId(),
@@ -103,9 +103,9 @@ public class SectorTierAggregationService {
                 sums.itemCount());
     }
 
-    private List<TreemapItem> collectItems(TreemapSectorNode node) {
-        List<TreemapItem> items = new ArrayList<>(node.items());
-        for (TreemapSectorNode child : node.children()) {
+    private List<HeatmapItem> collectItems(HeatmapSectorNode node) {
+        List<HeatmapItem> items = new ArrayList<>(node.items());
+        for (HeatmapSectorNode child : node.children()) {
             items.addAll(collectItems(child));
         }
         return items;
@@ -114,11 +114,11 @@ public class SectorTierAggregationService {
     // 가중평균의 분자(Σ등락률×시총)/분모(Σ시총), 산술평균의 분자(Σ등락률)/분모(종목 수)를 나누지 않고
     // 원시값 그대로 한 번의 순회로 구한다 — 여러 구간을 조합할 땐 이미 나뉜 평균끼리 다시 평균내면 틀리므로,
     // 나눗셈은 조회 시점에 필요한 구간들을 합산한 뒤 마지막에 한 번만 한다.
-    private RawSums computeRawSums(List<TreemapItem> items) {
+    private RawSums computeRawSums(List<HeatmapItem> items) {
         BigDecimal totalValue = BigDecimal.ZERO;
         BigDecimal weightedSum = BigDecimal.ZERO;
         BigDecimal simpleSum = BigDecimal.ZERO;
-        for (TreemapItem item : items) {
+        for (HeatmapItem item : items) {
             totalValue = totalValue.add(item.totalMarketValue());
             weightedSum = weightedSum.add(item.changeRate().multiply(item.totalMarketValue()));
             simpleSum = simpleSum.add(item.changeRate());

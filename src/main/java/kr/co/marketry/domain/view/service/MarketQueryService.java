@@ -16,14 +16,14 @@ import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.stock.entity.MarketOverviewSnapshot;
 import kr.co.marketry.domain.stock.repository.MarketOverviewSnapshotRepository;
 import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
+import kr.co.marketry.domain.view.dto.HeatmapItem;
+import kr.co.marketry.domain.view.dto.HeatmapResponse;
+import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.MarketOverviewItem;
 import kr.co.marketry.domain.view.dto.MarketOverviewTrendItem;
 import kr.co.marketry.domain.view.dto.MarketSectorTrendItem;
 import kr.co.marketry.domain.view.dto.MarketSummaryResponse;
 import kr.co.marketry.domain.view.dto.SnapshotResponse;
-import kr.co.marketry.domain.view.dto.TreemapItem;
-import kr.co.marketry.domain.view.dto.TreemapResponse;
-import kr.co.marketry.domain.view.dto.TreemapSectorNode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,9 +37,9 @@ public class MarketQueryService {
 
     private final MarketOverviewSnapshotRepository marketOverviewSnapshotRepository;
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
-    private final TreemapQueryService treemapQueryService;
+    private final HeatmapQueryService heatmapQueryService;
 
-    /** 서머리가 쓰는 시장 종합 현황(지수·등락·상하한가) 반환 */
+    /** SUMMARY가 쓰는 시장 종합 현황(지수·등락·상하한가) 반환 */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MarketSummaryResponse getMarketSummary() {
         return new MarketSummaryResponse(getMarketOverviews(), getMarketOverviewTrends(), getSectorOverviewTrends());
@@ -63,12 +63,12 @@ public class MarketQueryService {
                 .limit(5)
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> {
-                    TreemapResponse treemap =
-                            treemapQueryService.getDefaultTreemap(MarketQuery.ALL_STOCK, entry.getValue());
-                    for (TreemapSectorNode sector : treemap.items()) {
+                    HeatmapResponse heatmap =
+                            heatmapQueryService.getDefaultHeatmap(MarketQuery.ALL_STOCK, entry.getValue());
+                    for (HeatmapSectorNode sector : heatmap.items()) {
                         BigDecimal weightedSum = BigDecimal.ZERO;
                         BigDecimal totalMarketValue = BigDecimal.ZERO;
-                        for (TreemapItem stock : sector.items()) {
+                        for (HeatmapItem stock : sector.items()) {
                             weightedSum = weightedSum.add(stock.changeRate().multiply(stock.totalMarketValue()));
                             totalMarketValue = totalMarketValue.add(stock.totalMarketValue());
                         }

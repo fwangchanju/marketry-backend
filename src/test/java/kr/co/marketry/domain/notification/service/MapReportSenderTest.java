@@ -32,8 +32,8 @@ import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
+import kr.co.marketry.domain.view.service.HeatmapQueryService;
 import kr.co.marketry.domain.view.service.MarketTradingScheduleService;
-import kr.co.marketry.domain.view.service.TreemapQueryService;
 import org.junit.jupiter.api.Test;
 
 class MapReportSenderTest {
@@ -50,7 +50,7 @@ class MapReportSenderTest {
     private final ScreenshotClient screenshotClient = mock(ScreenshotClient.class);
     private final TelegramClient telegramClient = mock(TelegramClient.class);
     private final SectorRankingTextBuilder sectorRankingTextBuilder = mock(SectorRankingTextBuilder.class);
-    private final TreemapQueryService treemapQueryService = mock(TreemapQueryService.class);
+    private final HeatmapQueryService heatmapQueryService = mock(HeatmapQueryService.class);
     private final SectorPriceSnapshotService sectorPriceSnapshotService = mock(SectorPriceSnapshotService.class);
     private final OverseasStockQuoteService overseasStockQuoteService = mock(OverseasStockQuoteService.class);
     private final MarketTradingScheduleService marketTradingScheduleService = mock(MarketTradingScheduleService.class);
@@ -63,7 +63,7 @@ class MapReportSenderTest {
             telegramClient,
             properties,
             sectorRankingTextBuilder,
-            treemapQueryService,
+            heatmapQueryService,
             sectorPriceSnapshotService,
             marketTradingScheduleService,
             escalationPublisher,
@@ -308,7 +308,7 @@ class MapReportSenderTest {
         assertThat(sender.send(DATA_TIME)).isTrue();
 
         verify(telegramClient).sendPhoto("chat", MAP_IMAGE, "#코스피 #코스닥\n헬스케어 +1.91% / S7 +1.71%");
-        verify(treemapQueryService, never()).getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean());
+        verify(heatmapQueryService, never()).getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -494,7 +494,7 @@ class MapReportSenderTest {
         TopSectorItem top = new TopSectorItem("필수소비재", new BigDecimal("-0.38"));
         TopSectorItem second = new TopSectorItem("금융", new BigDecimal("-2.07"));
         TopSectorItem third = new TopSectorItem("신규 상장", new BigDecimal("-31.93"));
-        when(treemapQueryService.getMergedSectorRanking(
+        when(heatmapQueryService.getMergedSectorRanking(
                         eq(MarketQuery.ALL_STOCK), eq(DATA_TIME), eq(AverageMode.SIMPLE), eq(true), eq(false)))
                 .thenReturn(List.of(top, second, third));
         when(sectorRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("계산 캡션");
@@ -558,7 +558,7 @@ class MapReportSenderTest {
         when(marketTradingScheduleService.isNxtOnly(DATA_TIME)).thenReturn(true);
         TopSectorItem top = new TopSectorItem("헬스케어", new BigDecimal("1.91"));
         TopSectorItem second = new TopSectorItem("S7", new BigDecimal("1.71"));
-        when(treemapQueryService.getMergedSectorRanking(
+        when(heatmapQueryService.getMergedSectorRanking(
                         eq(MarketQuery.ALL_STOCK), eq(DATA_TIME), eq(AverageMode.SIMPLE), eq(true), eq(true)))
                 .thenReturn(List.of(top, second));
         when(sectorRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("캡션");
@@ -574,7 +574,7 @@ class MapReportSenderTest {
         givenKoreaMapCapture(List.of());
         when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(any(), eq(2)))
                 .thenReturn(null);
-        when(treemapQueryService.getMergedSectorRanking(any(), any(), any(), eq(true), anyBoolean()))
+        when(heatmapQueryService.getMergedSectorRanking(any(), any(), any(), eq(true), anyBoolean()))
                 .thenReturn(List.of(new TopSectorItem("금융", BigDecimal.ONE)));
 
         sender.send(DATA_TIME);
@@ -649,7 +649,7 @@ class MapReportSenderTest {
     void 지도에서_등락률을_못_읽고_캡션_계산도_실패해도_지도는_보낸다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(List.of());
-        when(treemapQueryService.getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean()))
+        when(heatmapQueryService.getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean()))
                 .thenThrow(new IllegalStateException("캡션 계산 실패"));
 
         assertThat(sender.send(DATA_TIME)).isTrue();
@@ -657,7 +657,7 @@ class MapReportSenderTest {
     }
 
     @Test
-    void 국내_발송은_서머리_화면을_열지_않고_지도만_한_번_찍는다() {
+    void 국내_발송은_SUMMARY_화면을_열지_않고_지도만_한_번_찍는다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
         when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");

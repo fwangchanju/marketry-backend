@@ -17,8 +17,8 @@ import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
 import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.enums.MarketQuery;
+import kr.co.marketry.domain.view.service.HeatmapQueryService;
 import kr.co.marketry.domain.view.service.MarketTradingScheduleService;
-import kr.co.marketry.domain.view.service.TreemapQueryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,7 +53,7 @@ public class MapReportSender {
     private final TelegramClient telegramClient;
     private final TelegramProperties telegramProperties;
     private final SectorRankingTextBuilder sectorRankingTextBuilder;
-    private final TreemapQueryService treemapQueryService;
+    private final HeatmapQueryService heatmapQueryService;
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
     private final MarketTradingScheduleService marketTradingScheduleService;
     private final EscalationPublisher escalationPublisher;
@@ -429,7 +429,7 @@ public class MapReportSender {
      */
     private String buildCaption(LocalDateTime dataTime) {
         // NXT 단독 시간대(프리·애프터 마켓)에는 화면이 NXT 종목만 보여 주므로 캡션도 같은 종목으로 계산해야 이미지와 숫자가 맞는다.
-        List<TopSectorItem> ranking = treemapQueryService.getMergedSectorRanking(
+        List<TopSectorItem> ranking = heatmapQueryService.getMergedSectorRanking(
                 REPORT_MARKETS,
                 dataTime,
                 telegramProperties.averageMode(),
