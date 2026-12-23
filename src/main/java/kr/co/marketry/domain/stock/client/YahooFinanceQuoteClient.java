@@ -48,7 +48,11 @@ public class YahooFinanceQuoteClient implements QuoteSource {
             "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=5d";
     private static final String MARKET_VALUE_URL =
             "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}"
-                    + "?type=trailingMarketCap&period1={from}&period2={to}";
+                    + "?type=trailingMarketCap,quarterlyOrdinarySharesNumber&period1={from}&period2={to}";
+    private static final String MARKET_VALUE_TYPE = "trailingMarketCap";
+    private static final String SHARES_TYPE = "quarterlyOrdinarySharesNumber";
+    // 주식 수 기록 날짜(분기 말)가 휴장일이어도 그 앞 거래일 종가를 찾을 수 있게 앞으로 넉넉히 받는다.
+    private static final int SHARES_CLOSE_LOOKBACK_DAYS = 10;
     // 여러 종목의 오늘 5분 가격(장 밖 포함)과 전일 종가, 그날 프리·정규·애프터 시각. 한 번에 20종목까지 받는다.
     private static final String SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
             + "?symbols={symbols}&range=1d&interval=5m&includePrePost=true";
@@ -429,7 +433,11 @@ public class YahooFinanceQuoteClient implements QuoteSource {
         }
     }
 
-    /** 야후의 가장 최근 시가총액과 그 날짜. 차트 주소에 없어 재무 시계열 주소에서 받는다. */
+    /**
+     * 야후의 가장 최근 시가총액과 그 날짜. 차트 주소에 없어 재무 시계열 주소에서 받는다.
+     * 2026-12 야후가 시가총액 기록(trailingMarketCap)을 모든 종목에서 비워 주기 시작해 새로 편입한 종목(LNG·ROIV)을 저장하지 못했다.
+     * 그때는 같은 응답의 분기 말 주식 수에 그날(휴장이면 앞 거래일) 종가를 곱한다.
+     */
     @Override
     public MarketValue fetchMarketValue(Instrument instrument, LocalDate from, LocalDate to) {
         String symbol = symbolOf(instrument);
@@ -443,35 +451,73 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
-        return toMarketValue(labelOf(instrument), body);
+        String stockCode = labelOf(instrument);
+        MarketValue reported = latestPoint(stockCode, body, MARKET_VALUE_TYPE);
+        if (reported != null) {
+            return reported;
+        }
+        MarketValue shares = latestPoint(stockCode, body, SHARES_TYPE);
+        if (shares == null) {
+            throw new IllegalStateException("야후 시가총액이 없습니다: " + stockCode);
+        }
+        List<DailyBar> bars =
+                fetchDailyBars(instrument, shares.date().minusDays(SHARES_CLOSE_LOOKBACK_DAYS), shares.date());
+        return marketValueFromShares(stockCode, shares, bars);
     }
 
-    @SuppressWarnings("unchecked")
     static MarketValue toMarketValue(String stockCode, Map<String, Object> body) {
+        MarketValue latest = latestPoint(stockCode, body, MARKET_VALUE_TYPE);
+        if (latest == null) {
+            throw new IllegalStateException("야후 시가총액이 없습니다: " + stockCode);
+        }
+        return latest;
+    }
+
+    /** 주식 수 기록 날짜 이전의 마지막 거래일 종가로 시가총액을 낸다. 그 날짜가 MarketValue의 날짜다. */
+    static MarketValue marketValueFromShares(String stockCode, MarketValue shares, List<DailyBar> bars) {
+        DailyBar last = null;
+        for (DailyBar bar : bars) {
+            if (bar.date().isAfter(shares.date())) {
+                continue;
+            }
+            if (last == null || bar.date().isAfter(last.date())) {
+                last = bar;
+            }
+        }
+        if (last == null) {
+            throw new IllegalStateException("야후 주식 수 날짜의 종가가 없습니다: " + stockCode);
+        }
+        return new MarketValue(last.date(), shares.value().multiply(last.close()));
+    }
+
+    /** 재무 시계열 응답에서 type 항목의 가장 최근 양수 값. 항목이 없거나 비어 있으면 null이다. */
+    @SuppressWarnings("unchecked")
+    static MarketValue latestPoint(String stockCode, Map<String, Object> body, String type) {
         try {
             Map<String, Object> series = (Map<String, Object>) body.get("timeseries");
             List<Map<String, Object>> results = (List<Map<String, Object>>) series.get("result");
-            List<Map<String, Object>> points =
-                    (List<Map<String, Object>>) results.getFirst().get("trailingMarketCap");
             MarketValue latest = null;
-            for (Map<String, Object> point : points) {
-                if (point == null) {
+            for (Map<String, Object> result : results) {
+                List<Map<String, Object>> points = (List<Map<String, Object>>) result.get(type);
+                if (points == null) {
                     continue;
                 }
-                LocalDate date = LocalDate.parse(String.valueOf(point.get("asOfDate")));
-                Map<String, Object> reported = (Map<String, Object>) point.get("reportedValue");
-                BigDecimal value = new BigDecimal(String.valueOf(reported.get("raw")));
-                if (value.signum() > 0 && (latest == null || date.isAfter(latest.date()))) {
-                    latest = new MarketValue(date, value);
+                for (Map<String, Object> point : points) {
+                    if (point == null) {
+                        continue;
+                    }
+                    LocalDate date = LocalDate.parse(String.valueOf(point.get("asOfDate")));
+                    Map<String, Object> reported = (Map<String, Object>) point.get("reportedValue");
+                    BigDecimal value = new BigDecimal(String.valueOf(reported.get("raw")));
+                    if (value.signum() > 0 && (latest == null || date.isAfter(latest.date()))) {
+                        latest = new MarketValue(date, value);
+                    }
                 }
             }
-            if (latest != null) {
-                return latest;
-            }
+            return latest;
         } catch (ClassCastException | NullPointerException | NumberFormatException | DateTimeException e) {
             throw new IllegalStateException("야후 시가총액 응답이 비정상입니다: " + stockCode);
         }
-        throw new IllegalStateException("야후 시가총액이 없습니다: " + stockCode);
     }
 
     private static Double valueOrClose(Double value, Double close) {

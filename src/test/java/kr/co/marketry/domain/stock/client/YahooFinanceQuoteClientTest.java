@@ -105,6 +105,55 @@ class YahooFinanceQuoteClientTest {
     }
 
     @Test
+    void 시가총액_기록이_비면_같은_응답의_주식_수를_읽는다() {
+        // 2026-12 야후가 trailingMarketCap을 비워 주고 주식 수만 준다(LNG).
+        var body = java.util.Map.<String, Object>of(
+                "timeseries",
+                java.util.Map.of(
+                        "result",
+                        java.util.List.of(
+                                java.util.Map.of("meta", java.util.Map.of()),
+                                java.util.Map.of(
+                                        "quarterlyOrdinarySharesNumber",
+                                        java.util.List.of(
+                                                java.util.Map.of(
+                                                        "asOfDate",
+                                                        "2026-06-30",
+                                                        "reportedValue",
+                                                        java.util.Map.of("raw", 210)),
+                                                java.util.Map.of(
+                                                        "asOfDate",
+                                                        "2026-09-30",
+                                                        "reportedValue",
+                                                        java.util.Map.of("raw", 205)))))));
+
+        assertThat(YahooFinanceQuoteClient.latestPoint("LNG", body, "trailingMarketCap"))
+                .isNull();
+        var shares = YahooFinanceQuoteClient.latestPoint("LNG", body, "quarterlyOrdinarySharesNumber");
+        assertThat(shares.date()).isEqualTo(LocalDate.of(2026, 9, 30));
+        assertThat(shares.value()).isEqualByComparingTo("205");
+    }
+
+    @Test
+    void 주식_수_날짜가_휴장일이면_앞_거래일_종가를_곱한다() {
+        var shares = new QuoteSource.MarketValue(LocalDate.of(2026, 3, 29), new BigDecimal("100"));
+        var bars = List.of(
+                bar(LocalDate.of(2026, 3, 26), "9"),
+                bar(LocalDate.of(2026, 3, 27), "10"),
+                bar(LocalDate.of(2026, 3, 30), "11"));
+
+        var value = YahooFinanceQuoteClient.marketValueFromShares("LNG", shares, bars);
+
+        assertThat(value.date()).isEqualTo(LocalDate.of(2026, 3, 27));
+        assertThat(value.value()).isEqualByComparingTo("1000");
+    }
+
+    private static QuoteSource.DailyBar bar(LocalDate date, String close) {
+        var price = new BigDecimal(close);
+        return new QuoteSource.DailyBar(date, price, price, price, price, 0);
+    }
+
+    @Test
     void 지수의_최신_봉_날짜와_정규장_종료_시각을_읽는다() {
         // 2026-11-12 09:30 ET 봉(14:30Z), 정규장 종료 16:00 ET(21:00Z)
         long barTime = Instant.parse("2026-11-12T14:30:00Z").getEpochSecond();
