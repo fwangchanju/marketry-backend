@@ -8,12 +8,12 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import kr.co.marketry.common.enums.Zone;
-import kr.co.marketry.domain.custom.dto.CustomScaleResponse;
-import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.service.CustomScaleService;
-import kr.co.marketry.domain.custom.service.CustomSectorService;
-import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.service.MineSectorService;
+import kr.co.marketry.domain.setting.dto.ColorScaleResponse;
+import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
+import kr.co.marketry.domain.setting.service.ColorScaleService;
+import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
@@ -53,9 +53,9 @@ public class HeatmapController {
 
     private final HeatmapQueryService heatmapQueryService;
     private final PriceAdjustmentService priceAdjustmentService;
-    private final CustomSectorService customSectorService;
-    private final CustomScaleService customScaleService;
-    private final CustomValueTierThresholdService customValueTierThresholdService;
+    private final MineSectorService mineSectorService;
+    private final ColorScaleService colorScaleService;
+    private final MarketValueTierThresholdService marketValueTierThresholdService;
     private final MarketTradingScheduleService marketTradingScheduleService;
     private final NxtBlockedStockService nxtBlockedStockService;
 
@@ -84,7 +84,7 @@ public class HeatmapController {
                         heatmapQueryService.getPublishedHeatmap(
                                 market, snapshotTime, nxtOnly, changeRateMode, includeSuspended);
                     case MINE ->
-                        heatmapQueryService.getCustomHeatmap(
+                        heatmapQueryService.getMineHeatmap(
                                 market, snapshotTime, nxtOnly, changeRateMode, includeSuspended);
                 };
         if (!isSharedSnapshot(classificationSource, snapshotTime, response)) {
@@ -149,24 +149,24 @@ public class HeatmapController {
     }
 
     @GetMapping("/value-tiers")
-    public List<CustomValueTierItem> getValueTiers() {
-        return customValueTierThresholdService.getDefaultValueTiers();
+    public List<MarketValueTierItem> getValueTiers() {
+        return marketValueTierThresholdService.getDefaultValueTiers();
     }
 
     @GetMapping("/scale")
-    public CustomScaleResponse getScale() {
-        return customScaleService.getDefaultScale();
+    public ColorScaleResponse getScale() {
+        return colorScaleService.getDefaultScale();
     }
 
     @PostMapping("/excluded-sectors/{sectorId}")
     public void registerExcludedSector(
             @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long sectorId) {
-        customSectorService.exclude(market, sectorId);
+        mineSectorService.exclude(market, sectorId);
     }
 
     @DeleteMapping("/excluded-sectors/{sectorId}")
     public void unregisterExcludedSector(
             @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long sectorId) {
-        customSectorService.include(market, sectorId);
+        mineSectorService.include(market, sectorId);
     }
 }

@@ -11,14 +11,14 @@ import java.util.Map;
 import java.util.Set;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
-import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
-import kr.co.marketry.domain.custom.entity.CustomSector;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
-import kr.co.marketry.domain.custom.repository.DefaultPreferenceRepository;
-import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
-import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
+import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.repository.MineSectorRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
+import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
+import kr.co.marketry.domain.setting.repository.DefaultPreferenceRepository;
+import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
+import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,13 +60,13 @@ public class TelegramImageLegacySettingService {
 
     private final UserPreferenceRepository preferences;
     private final DefaultPreferenceRepository defaultPreferences;
-    private final CustomSectorRepository sectors;
-    private final CustomValueTierThresholdService tiers;
+    private final MineSectorRepository sectors;
+    private final MarketValueTierThresholdService tiers;
     private final MarketryProperties properties;
     private final ObjectMapper objectMapper;
 
     public record Response(
-            Map<String, Object> preferences, List<List<Object>> excludedSectors, List<CustomValueTierItem> tiers) {}
+            Map<String, Object> preferences, List<List<Object>> excludedSectors, List<MarketValueTierItem> tiers) {}
 
     @Transactional(readOnly = true)
     public Response find() {
@@ -97,10 +97,10 @@ public class TelegramImageLegacySettingService {
         Map<String, Object> marketryDefaults = defaultPayload.get("marketry") instanceof Map<?, ?> map
                 ? objectMapper.convertValue(map, new TypeReference<>() {})
                 : Map.of();
-        List<CustomSector> all = publishedId == null
+        List<MineSector> all = publishedId == null
                 ? List.of()
                 : sectors.findAllByUserIdAndMarket(publishedId, ClassificationMarket.KOREA);
-        Map<Long, CustomSector> byId = new HashMap<>();
+        Map<Long, MineSector> byId = new HashMap<>();
         all.forEach(sector -> byId.put(sector.getId(), sector));
         Object configuredKeys = useDefaults
                 ? marketryDefaults.get("excludedSectorKeys")
@@ -116,7 +116,7 @@ public class TelegramImageLegacySettingService {
                         || (!(configuredKeys instanceof List<?>) && sector.isExcluded()))
                 .map(sector -> {
                     List<String> names = new ArrayList<>();
-                    CustomSector current = sector;
+                    MineSector current = sector;
                     while (current != null && names.size() <= all.size()) {
                         names.add(current.getName());
                         current = byId.get(current.getParentId());
@@ -125,7 +125,7 @@ public class TelegramImageLegacySettingService {
                     return List.<Object>of(sector.getStableKey().toString(), String.join(" > ", names));
                 })
                 .toList();
-        List<CustomValueTierItem> ownerTiers =
+        List<MarketValueTierItem> ownerTiers =
                 ownerId == null ? tiers.getDefaultValueTiers() : tiers.getValueTiers(ownerId);
         // 기본값(렌더러)은 항목 이름으로, 소유자 저장값(관리 화면)은 저장 이름(korea.marketry.항목) 그대로 돌려준다.
         Map<String, Object> imagePreferences = new HashMap<>();

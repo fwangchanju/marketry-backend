@@ -11,24 +11,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
-import kr.co.marketry.domain.custom.entity.CustomSector;
-import kr.co.marketry.domain.custom.entity.DefaultPreference;
-import kr.co.marketry.domain.custom.entity.UserPreference;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
-import kr.co.marketry.domain.custom.repository.DefaultPreferenceRepository;
-import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
-import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
+import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.repository.MineSectorRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
+import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
+import kr.co.marketry.domain.setting.entity.DefaultPreference;
+import kr.co.marketry.domain.setting.entity.UserPreference;
+import kr.co.marketry.domain.setting.repository.DefaultPreferenceRepository;
+import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
+import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class TelegramImageLegacySettingServiceTest {
     private final UserPreferenceRepository preferences = mock(UserPreferenceRepository.class);
     private final DefaultPreferenceRepository defaultPreferences = mock(DefaultPreferenceRepository.class);
-    private final CustomSectorRepository sectors = mock(CustomSectorRepository.class);
-    private final CustomValueTierThresholdService tiers = mock(CustomValueTierThresholdService.class);
+    private final MineSectorRepository sectors = mock(MineSectorRepository.class);
+    private final MarketValueTierThresholdService tiers = mock(MarketValueTierThresholdService.class);
     private final TelegramImageLegacySettingService service = new TelegramImageLegacySettingService(
             preferences,
             defaultPreferences,
@@ -43,14 +43,14 @@ class TelegramImageLegacySettingServiceTest {
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
         owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.sectorFilterEnabled\":false,"
                 + "\"korea.marketry.excludedSectorKeys\":[\"" + stableKey + "\"],\"korea.mine.topPickCount\":3}");
-        CustomSector parent = CustomSector.createParent(8L, ClassificationMarket.KOREA, "금융");
+        MineSector parent = MineSector.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(parent, "id", 10L);
-        CustomSector child = CustomSector.createChild(8L, "지주", parent, stableKey);
+        MineSector child = MineSector.createChild(8L, "지주", parent, stableKey);
         ReflectionTestUtils.setField(child, "id", 11L);
         child.exclude();
         when(preferences.findById(7L)).thenReturn(Optional.of(owner));
         when(sectors.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(parent, child));
-        when(tiers.getValueTiers(7L)).thenReturn(List.of(new CustomValueTierItem(1L, "대형주", 0L, false)));
+        when(tiers.getValueTiers(7L)).thenReturn(List.of(new MarketValueTierItem(1L, "대형주", 0L, false)));
 
         TelegramImageLegacySettingService.Response response = service.find();
 
@@ -59,7 +59,7 @@ class TelegramImageLegacySettingServiceTest {
                 .containsEntry("korea.marketry.sectorFilterEnabled", false)
                 .doesNotContainKey("korea.mine.topPickCount");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융 > 지주"));
-        assertThat(response.tiers()).extracting(CustomValueTierItem::label).containsExactly("대형주");
+        assertThat(response.tiers()).extracting(MarketValueTierItem::label).containsExactly("대형주");
     }
 
     @Test
@@ -69,7 +69,7 @@ class TelegramImageLegacySettingServiceTest {
         owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.excludedSectorKeys\":[]}");
         DefaultPreference defaults = DefaultPreference.create();
         defaults.update("{\"marketry\":{\"boxSizeMarketCapRatio\":80,\"excludedSectorKeys\":[\"" + stableKey + "\"]}}");
-        CustomSector sector = CustomSector.createParent(8L, ClassificationMarket.KOREA, "금융");
+        MineSector sector = MineSector.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(sector, "id", 10L);
         ReflectionTestUtils.setField(sector, "stableKey", stableKey);
         when(preferences.findById(7L)).thenReturn(Optional.of(owner));

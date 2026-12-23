@@ -17,21 +17,21 @@ import java.util.stream.Collectors;
 import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.auth.service.CurrentUser;
-import kr.co.marketry.domain.custom.dto.CustomValueTierItem;
-import kr.co.marketry.domain.custom.entity.CustomSector;
-import kr.co.marketry.domain.custom.entity.CustomSnapshot;
-import kr.co.marketry.domain.custom.entity.CustomStockAlias;
-import kr.co.marketry.domain.custom.entity.CustomStockSector;
-import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.enums.ProtectedSector;
-import kr.co.marketry.domain.custom.repository.CustomSectorRepository;
-import kr.co.marketry.domain.custom.repository.CustomSnapshotRepository;
-import kr.co.marketry.domain.custom.repository.CustomStockAliasRepository;
-import kr.co.marketry.domain.custom.repository.CustomStockSectorRepository;
-import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
-import kr.co.marketry.domain.custom.service.SectorTierAggregationService;
+import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineSnapshot;
+import kr.co.marketry.domain.mine.entity.MineStockAlias;
+import kr.co.marketry.domain.mine.entity.MineStockSector;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.enums.ProtectedSector;
+import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
+import kr.co.marketry.domain.mine.repository.MineStockAliasRepository;
+import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.service.SectorTierAggregationService;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
+import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
+import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
+import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import kr.co.marketry.domain.stock.entity.MarketOverviewSnapshot;
 import kr.co.marketry.domain.stock.entity.StockInfo;
 import kr.co.marketry.domain.stock.repository.MarketOverviewSnapshotRepository;
@@ -78,12 +78,12 @@ public class HeatmapQueryService {
     private final StockInfoCacheService stockInfoCacheService;
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
     private final SectorPriceCacheService sectorPriceCacheService;
-    private final CustomSectorRepository customSectorRepository;
-    private final CustomStockSectorRepository customStockSectorRepository;
-    private final CustomStockAliasRepository customStockAliasRepository;
-    private final CustomSnapshotRepository customSnapshotRepository;
+    private final MineSectorRepository mineSectorRepository;
+    private final MineStockSectorRepository mineStockSectorRepository;
+    private final MineStockAliasRepository mineStockAliasRepository;
+    private final MineSnapshotRepository mineSnapshotRepository;
     private final SectorTierAggregationService sectorTierAggregationService;
-    private final CustomValueTierThresholdService customValueTierThresholdService;
+    private final MarketValueTierThresholdService marketValueTierThresholdService;
     private final MarketOverviewSnapshotRepository marketOverviewSnapshotRepository;
     private final StockIndustryNameResolver stockIndustryNameResolver;
     private final MarketryProperties marketryProperties;
@@ -107,7 +107,7 @@ public class HeatmapQueryService {
     }
 
     /** 거래소 히트맵: stock_info 섹터 그대로(override 없이) 기준, 자식 없는 1뎁스 노드로 감싸서 반환
-     * (getCustomHeatmap과 응답 모양 통일). snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
+     * (getMineHeatmap과 응답 모양 통일). snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public HeatmapResponse getDefaultHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
         return getDefaultHeatmap(marketQuery, snapshotTime, false);
@@ -152,7 +152,7 @@ public class HeatmapQueryService {
                 .filter(stockInfo -> !nxtOnly || stockInfo.isNxtEnabled())
                 .toList();
         Map<String, CachedStockPrice> priceMap = findPrices(markets, latestSnapshotTime, basis);
-        List<CustomValueTierThreshold> sortedTiers = customValueTierThresholdService.findDefaultSortedAscending();
+        List<MarketValueTierThreshold> sortedTiers = marketValueTierThresholdService.findDefaultSortedAscending();
         Map<String, String> industryNameByStockCode = stockIndustryNameResolver.resolve(candidates);
         // 정지 종목을 포함해 달라고 한 표 요청에서는 연속 5거래일 정지 종목을 "거래 정지"로 묶는다(재개되면 다음 조회부터 원래 업종).
         Set<String> suspendedStockCodes = includeSuspended
@@ -193,25 +193,25 @@ public class HeatmapQueryService {
     /** 내 기준 히트맵: 사용자가 구성한 섹터 트리에 배정된 종목만 반환한다.
      * snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public HeatmapResponse getCustomHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
-        return getCustomHeatmap(marketQuery, snapshotTime, false);
+    public HeatmapResponse getMineHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
+        return getMineHeatmap(marketQuery, snapshotTime, false);
     }
 
     /** nxtOnly면 내 기준 트리에서 NXT 거래 가능 종목만 남긴다. 분류와 가격(KRX·NXT 통합 가격)은 그대로다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public HeatmapResponse getCustomHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
-        return getCustomHeatmap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
+    public HeatmapResponse getMineHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
+        return getMineHeatmap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public HeatmapResponse getCustomHeatmap(
+    public HeatmapResponse getMineHeatmap(
             MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly, ChangeRateMode basis) {
-        return getCustomHeatmap(marketQuery, snapshotTime, nxtOnly, basis, false);
+        return getMineHeatmap(marketQuery, snapshotTime, nxtOnly, basis, false);
     }
 
     /** includeSuspended면 연속 5거래일 정지로 지도·평균에서 빼는 종목도 담는다 — 업종 표가 전체 종목 수와 맞도록 쓴다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public HeatmapResponse getCustomHeatmap(
+    public HeatmapResponse getMineHeatmap(
             MarketQuery marketQuery,
             LocalDateTime snapshotTime,
             boolean nxtOnly,
@@ -249,7 +249,7 @@ public class HeatmapQueryService {
         List<Market> markets = marketQuery.toMarkets();
         return resolveSnapshotTime(markets, snapshotTime, basis)
                 .map(resolvedSnapshotTime ->
-                        buildCustomHeatmap(markets, resolvedSnapshotTime, dataUserId, nxtOnly, basis, includeSuspended))
+                        buildMineHeatmap(markets, resolvedSnapshotTime, dataUserId, nxtOnly, basis, includeSuspended))
                 .orElseGet(HeatmapResponse::empty);
     }
 
@@ -306,7 +306,7 @@ public class HeatmapQueryService {
         List<Market> markets = marketQuery.toMarkets();
         // 화면은 제외한 업종(하위 업종 포함)의 종목을 평균에서 뺀다. 순위도 같은 기준이어야 이미지와 캡션 숫자가 맞아서, 켜져 있으면 트리에서 먼저 뺀다.
         List<Map<Long, List<SectorTierBreakdown>>> breakdownsByMarket = markets.stream()
-                .map(market -> getCustomHeatmapTree(market, snapshotTime, nxtOnly))
+                .map(market -> getMineHeatmapTree(market, snapshotTime, nxtOnly))
                 .map(tree -> sectorFilter ? withoutExcludedSectors(tree) : tree)
                 .map(sectorTierAggregationService::aggregateBySector)
                 .toList();
@@ -324,8 +324,8 @@ public class HeatmapQueryService {
                     return merged;
                 }));
 
-        Long userId = customDataUserId();
-        Map<Long, CustomSector> sectorById = findSectorById(userId);
+        Long userId = mineDataUserId();
+        Map<Long, MineSector> sectorById = findSectorById(userId);
         Set<Long> excludedTierIds = excludedTierIds(userId);
 
         return mergedBySectorId.entrySet().stream()
@@ -352,15 +352,15 @@ public class HeatmapQueryService {
                 .toList();
     }
 
-    private Map<Long, CustomSector> findSectorById(Long userId) {
-        return customSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA).stream()
-                .collect(Collectors.toMap(CustomSector::getId, Function.identity()));
+    private Map<Long, MineSector> findSectorById(Long userId) {
+        return mineSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA).stream()
+                .collect(Collectors.toMap(MineSector::getId, Function.identity()));
     }
 
     private Set<Long> excludedTierIds(Long userId) {
-        return customValueTierThresholdService.getValueTiers(userId).stream()
-                .filter(CustomValueTierItem::isExcludedByDefault)
-                .map(CustomValueTierItem::id)
+        return marketValueTierThresholdService.getValueTiers(userId).stream()
+                .filter(MarketValueTierItem::isExcludedByDefault)
+                .map(MarketValueTierItem::id)
                 .collect(Collectors.toSet());
     }
 
@@ -411,14 +411,14 @@ public class HeatmapQueryService {
      * snapshotTime에 데이터가 없으면 빈 트리를 반환해서 호출부가 알 수 있게 한다.
      * nxtOnly면 NXT 거래 가능 종목만 담는다 — NXT 단독 시간대에 화면이 보여 주는 종목 구성과 같다.
      */
-    private List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
+    private List<HeatmapSectorNode> getMineHeatmapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
         if (sectorPriceSnapshotService.notExistsSnapshot(market, snapshotTime)) {
             return List.of();
         }
-        return buildSectorTree(List.of(market), snapshotTime, customDataUserId(), nxtOnly, ChangeRateMode.DAILY, false);
+        return buildSectorTree(List.of(market), snapshotTime, mineDataUserId(), nxtOnly, ChangeRateMode.DAILY, false);
     }
 
-    private HeatmapResponse buildCustomHeatmap(
+    private HeatmapResponse buildMineHeatmap(
             List<Market> markets,
             LocalDateTime latestSnapshotTime,
             Long userId,
@@ -431,7 +431,7 @@ public class HeatmapQueryService {
                 latestSnapshotTime,
                 tree,
                 findSingleMarketOverview(markets, latestSnapshotTime),
-                findCustomClassificationUpdatedAt(userId),
+                findMineClassificationUpdatedAt(userId),
                 marketCalendarTimeService
                         .resolve(latestSnapshotTime.toLocalDate())
                         .closingWindowEnd(),
@@ -473,30 +473,30 @@ public class HeatmapQueryService {
      * MARKETRY는 지금 올라가 있는 버전을 올린 시각이다. 이전 버전으로 되돌려도 그 버전을 올렸던 시각으로 돌아가야 해서,
      * 되돌릴 때 데이터가 새로 만들어지며 바뀌는 수정 시각 대신 버전의 생성 시각을 쓴다.
      */
-    private LocalDateTime findCustomClassificationUpdatedAt(Long userId) {
+    private LocalDateTime findMineClassificationUpdatedAt(Long userId) {
         if (userId.equals(marketryProperties.publishedUserId())) {
             LocalDateTime publishedAt = findLivePublishedVersionCreatedAt(userId);
             if (publishedAt != null) {
                 return publishedAt;
             }
         }
-        return findLatestCustomDataUpdatedAt(userId);
+        return findLatestMineDataUpdatedAt(userId);
     }
 
     private LocalDateTime findLivePublishedVersionCreatedAt(Long publishedUserId) {
-        return customSectorRepository
+        return mineSectorRepository
                 .findFirstByUserIdAndMarketOrderByIdAsc(publishedUserId, ClassificationMarket.KOREA)
-                .map(CustomSector::getSnapshotId)
-                .flatMap(snapshotId -> customSnapshotRepository.findByIdAndUserIdAndMarket(
+                .map(MineSector::getSnapshotId)
+                .flatMap(snapshotId -> mineSnapshotRepository.findByIdAndUserIdAndMarket(
                         snapshotId, publishedUserId, ClassificationMarket.KOREA))
-                .map(CustomSnapshot::getCreatedAt)
+                .map(MineSnapshot::getCreatedAt)
                 .orElse(null);
     }
 
-    private LocalDateTime findLatestCustomDataUpdatedAt(Long userId) {
+    private LocalDateTime findLatestMineDataUpdatedAt(Long userId) {
         LocalDateTime assignmentUpdatedAt =
-                customStockSectorRepository.findLatestUpdatedAt(userId, ClassificationMarket.KOREA);
-        LocalDateTime sectorUpdatedAt = customSectorRepository.findLatestEditedAt(userId, ClassificationMarket.KOREA);
+                mineStockSectorRepository.findLatestUpdatedAt(userId, ClassificationMarket.KOREA);
+        LocalDateTime sectorUpdatedAt = mineSectorRepository.findLatestEditedAt(userId, ClassificationMarket.KOREA);
         if (assignmentUpdatedAt == null) {
             return sectorUpdatedAt;
         }
@@ -516,20 +516,19 @@ public class HeatmapQueryService {
         List<StockInfo> candidates = filterCandidates(markets, latestSnapshotTime, includeSuspended).stream()
                 .filter(stockInfo -> !nxtOnly || stockInfo.isNxtEnabled())
                 .toList();
-        List<CustomSector> sectors =
-                customSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA);
-        Map<Long, List<CustomSector>> childrenByParentId = new HashMap<>();
-        for (CustomSector sector : sectors) {
+        List<MineSector> sectors = mineSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA);
+        Map<Long, List<MineSector>> childrenByParentId = new HashMap<>();
+        for (MineSector sector : sectors) {
             Long parentKey = sector.hasNoParent() ? NO_PARENT_KEY : sector.getParentId();
             childrenByParentId
                     .computeIfAbsent(parentKey, key -> new ArrayList<>())
                     .add(sector);
         }
-        Map<String, CustomStockSector> stockSectorMap = findStockSectorMap(userId);
-        Map<String, String> aliasByStockCode = customStockAliasRepository.findAllByIdUserId(userId).stream()
-                .collect(Collectors.toMap(CustomStockAlias::getStockCode, CustomStockAlias::getAlias));
+        Map<String, MineStockSector> stockSectorMap = findStockSectorMap(userId);
+        Map<String, String> aliasByStockCode = mineStockAliasRepository.findAllByIdUserId(userId).stream()
+                .collect(Collectors.toMap(MineStockAlias::getStockCode, MineStockAlias::getAlias));
         Map<String, CachedStockPrice> priceMap = findPrices(markets, latestSnapshotTime, basis);
-        List<CustomValueTierThreshold> sortedTiers = customValueTierThresholdService.findAllSortedAscending(userId);
+        List<MarketValueTierThreshold> sortedTiers = marketValueTierThresholdService.findAllSortedAscending(userId);
 
         Map<Long, List<HeatmapItem>> itemsBySectorId = candidates.stream()
                 .filter(stockInfo -> stockSectorMap.containsKey(stockInfo.getStockCode()))
@@ -551,8 +550,8 @@ public class HeatmapQueryService {
     }
 
     private HeatmapSectorNode toSectorNode(
-            CustomSector sector,
-            Map<Long, List<CustomSector>> childrenByParentId,
+            MineSector sector,
+            Map<Long, List<MineSector>> childrenByParentId,
             Map<Long, List<HeatmapItem>> itemsBySectorId) {
         List<HeatmapSectorNode> children = childrenByParentId.getOrDefault(sector.getId(), List.of()).stream()
                 .map(child -> toSectorNode(child, childrenByParentId, itemsBySectorId))
@@ -709,14 +708,14 @@ public class HeatmapQueryService {
         return sectorName;
     }
 
-    private Map<String, CustomStockSector> findStockSectorMap(Long userId) {
-        return customStockSectorRepository.findAllByIdUserIdAndMarket(userId, ClassificationMarket.KOREA).stream()
-                .collect(Collectors.toMap(CustomStockSector::getStockCode, Function.identity()));
+    private Map<String, MineStockSector> findStockSectorMap(Long userId) {
+        return mineStockSectorRepository.findAllByIdUserIdAndMarket(userId, ClassificationMarket.KOREA).stream()
+                .collect(Collectors.toMap(MineStockSector::getStockCode, Function.identity()));
     }
 
     /** 거래소 히트맵용: alias 없음(대·중·소분류 트리 전용 개념) */
     private HeatmapItem toHeatmapItem(
-            StockInfo stockInfo, CachedStockPrice cachedPrice, List<CustomValueTierThreshold> sortedTiers) {
+            StockInfo stockInfo, CachedStockPrice cachedPrice, List<MarketValueTierThreshold> sortedTiers) {
         return toHeatmapItem(stockInfo, cachedPrice, (String) null, sortedTiers);
     }
 
@@ -724,14 +723,14 @@ public class HeatmapQueryService {
             StockInfo stockInfo,
             CachedStockPrice cachedPrice,
             String alias,
-            List<CustomValueTierThreshold> sortedTiers) {
+            List<MarketValueTierThreshold> sortedTiers) {
         BigDecimal currentPrice = cachedPrice.currentPrice();
         BigDecimal changeRate = cachedPrice.changeRate();
         BigDecimal lastPrice = cachedPrice.lastPrice() == null ? stockInfo.getLastPrice() : cachedPrice.lastPrice();
         BigDecimal listCount = BigDecimal.valueOf(stockInfo.getListCount());
         BigDecimal currentMarketValue = currentPrice.multiply(listCount);
         BigDecimal baseMarketValue =
-                CustomValueTierThresholdService.baseMarketValue(lastPrice, listCount, currentMarketValue);
+                MarketValueTierThresholdService.baseMarketValue(lastPrice, listCount, currentMarketValue);
 
         return new HeatmapItem(
                 stockInfo.getStockCode(),
@@ -740,13 +739,13 @@ public class HeatmapQueryService {
                 currentPrice,
                 lastPrice,
                 baseMarketValue,
-                customValueTierThresholdService.resolveTier(sortedTiers, baseMarketValue),
+                marketValueTierThresholdService.resolveTier(sortedTiers, baseMarketValue),
                 changeRate,
                 cachedPrice.snapshotTime(),
                 currentMarketValue);
     }
 
-    private Long customDataUserId() {
+    private Long mineDataUserId() {
         return marketryProperties.userIdOrPublished(CurrentUser.currentId());
     }
 }

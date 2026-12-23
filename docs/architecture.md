@@ -11,7 +11,8 @@
 | 도메인 | 한 줄 |
 |---|---|
 | `domain/stock` | 데이터를 만든다. 외부 API에서 수집해 스냅샷으로 저장 |
-| `domain/custom` | 사용자별 커스텀 데이터. 섹터 트리, 종목 배정·별칭, 색상·시가총액 구간, 스냅샷, 화면 설정 |
+| `domain/mine` | 사용자별 내 기준 분류. 그룹 트리, 종목 배정·별칭, 저장본, MARKETRY 업데이트 |
+| `domain/setting` | 사용자별 설정. 화면 설정, 색상·시가총액 구간, 기본값. `mine`이 이것을 쓰고 반대로는 쓰지 않는다 |
 | `domain/view` | 데이터를 읽어 화면용으로 준다. 조회·집계·응답 DTO |
 | `domain/notification` | 데이터를 밖으로 내보낸다. 텔레그램 발송, 장애 에스컬레이션 |
 | `domain/renderer` | 화면을 이미지로 만든다. 렌더러 서버 호출 |
@@ -41,7 +42,7 @@ domain/stock/collector          수집
     │
     ├──────────────────────────────┐
     ▼                              ▼
-domain/custom                   domain/view
+domain/mine                     domain/view
 사용자별 섹터 체계로 분류         조회·집계
     │                              │
     └──────────┬───────────────────┘
@@ -58,7 +59,7 @@ REST API (화면)      domain/notification
 수집 → 텔레그램 발송이 같은 호출 안에서 순차 실행된다. 별도 스케줄로 나누면 두 트리거의 실행 순서를
 보장할 수 없기 때문이다. 섹터 등락률은 저장하지 않고 조회 시점에 종목 행에서 합산한다.
 
-사용자 범위: `domain/custom`의 모든 조회·변경은 인증 주체의 `userId`로 범위를 건다
+사용자 범위: `domain/mine`·`domain/setting`의 모든 조회·변경은 인증 주체의 `userId`로 범위를 건다
 (`CurrentUser`). 로그인 없이 도는 경로(텔레그램 캡션)는 `marketry.owner-user-id`의 데이터를 쓴다.
 
 ---
@@ -68,7 +69,7 @@ REST API (화면)      domain/notification
 - `common` → `domain` 역의존 금지. `common`은 순수 공유 라이브러리다
 - 도메인 간 순환 금지. 순환이 생기면 이벤트로 끊는다
   - 실제 사례: `StockInfoCollector`(stock)가 새 업종을 만들면 전 사용자에게 섹터를 만들어야 하는데,
-    `stock → auth/custom` 직접 의존은 역방향과 순환이 된다. 그래서
+    `stock → auth/mine` 직접 의존은 역방향과 순환이 된다. 그래서
     `common/event/IndustryInfoCreatedEvent`를 발행하고 `IndustrySectorPropagationService`가 수신한다
 - `view`는 다른 도메인을 읽기만 한다. `view`가 데이터를 만들거나 바꾸지 않는다
 - 외부 API 클라이언트는 소비하는 도메인에 귀속시킨다

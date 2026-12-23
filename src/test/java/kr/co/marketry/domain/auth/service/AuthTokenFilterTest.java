@@ -45,7 +45,7 @@ class AuthTokenFilterTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "/api/custom/preferences",
+                "/api/settings/preferences",
                 "/api/map/telegram-image-setting",
                 "/api/japan/quotes",
                 "/api/auth/session"
@@ -81,7 +81,7 @@ class AuthTokenFilterTest {
     void captureTokenRejectsNonGetRequests(String method) throws Exception {
         when(appJwtService.parseCaptureToken("capture-token"))
                 .thenReturn(new AuthenticatedUserPrincipal(42L, Role.USER, true));
-        MockHttpServletRequest request = captureRequest(method, "/api/custom/preferences");
+        MockHttpServletRequest request = captureRequest(method, "/api/settings/preferences");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, new MockFilterChain());
@@ -136,8 +136,8 @@ class AuthTokenFilterTest {
 
     @Test
     void captureTokenHeaderIsIgnoredWhenReadingFromCookies() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/custom/preferences");
-        request.setServletPath("/api/custom/preferences");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/settings/preferences");
+        request.setServletPath("/api/settings/preferences");
         request.setCookies(new Cookie("X-Capture-Token", "capture-token"));
 
         filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());

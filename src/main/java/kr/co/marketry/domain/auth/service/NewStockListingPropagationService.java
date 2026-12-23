@@ -1,7 +1,7 @@
 package kr.co.marketry.domain.auth.service;
 
 import kr.co.marketry.common.event.StockInfoSyncedEvent;
-import kr.co.marketry.domain.custom.entity.CustomSector;
+import kr.co.marketry.domain.mine.entity.MineSector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NewStockListingPropagationService {
 
-    private static final String LISTING_SECTOR_NAME = CustomSector.NEW_LISTING_NAME;
+    private static final String LISTING_SECTOR_NAME = MineSector.NEW_LISTING_NAME;
 
     private final JdbcTemplate jdbcTemplate;
 

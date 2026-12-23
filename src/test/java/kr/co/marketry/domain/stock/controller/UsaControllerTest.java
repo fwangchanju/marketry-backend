@@ -28,7 +28,7 @@ class UsaControllerTest {
                     .getBytes(StandardCharsets.UTF_8)));
     private final UsaController controller = new UsaController(
             quotes,
-            mock(kr.co.marketry.domain.custom.service.PublishedClassificationService.class),
+            mock(kr.co.marketry.domain.mine.service.PublishedClassificationService.class),
             constituents,
             indexCloses,
             mock(kr.co.marketry.domain.stock.service.OverseasIndexQuoteService.class),

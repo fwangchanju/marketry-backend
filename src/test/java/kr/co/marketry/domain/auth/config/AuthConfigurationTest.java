@@ -43,21 +43,24 @@ class AuthConfigurationTest {
     // DB 없이는 @SpringBootTest를 못 쓰므로(docs/rules/testing.md), @EnableWebSecurity만 올린 최소
     // 컨텍스트에서 실제 SecurityFilterChain을 만들어 FilterChainProxy로 직접 호출한다.
     @Test
-    void 인증_없이_custom_API를_요청하면_401을_응답한다() throws Exception {
+    void 인증_없이_내_기준과_설정_API를_요청하면_401을_응답한다() throws Exception {
         try (AnnotationConfigApplicationContext context =
                 new AnnotationConfigApplicationContext(SecurityTestConfig.class)) {
             SecurityFilterChain chain = context.getBean(SecurityFilterChain.class);
             FilterChainProxy filterChainProxy = new FilterChainProxy(chain);
 
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/custom/sectors");
-            request.setServletPath("/api/custom/sectors");
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain filterChain = new MockFilterChain();
+            // /api/custom은 옛 주소다. 규칙이 빠진 주소는 GET 전체 허용에 걸려 비회원에게 열린다.
+            for (String path : List.of("/api/mine/sectors", "/api/settings/preferences", "/api/custom/sectors")) {
+                MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+                request.setServletPath(path);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                MockFilterChain filterChain = new MockFilterChain();
 
-            filterChainProxy.doFilter(request, response, filterChain);
+                filterChainProxy.doFilter(request, response, filterChain);
 
-            assertThat(response.getStatus()).isEqualTo(401);
-            assertThat(filterChain.getRequest()).isNull();
+                assertThat(response.getStatus()).as(path).isEqualTo(401);
+                assertThat(filterChain.getRequest()).as(path).isNull();
+            }
         }
     }
 
@@ -186,28 +189,29 @@ class AuthConfigurationTest {
             AppJwtService appJwtService = context.getBean(AppJwtService.class);
             String userToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(1L, Role.USER));
             String adminToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(2L, Role.ADMIN));
-            String aliasPath = "/api/custom/stock-sectors/005930/alias";
-
-            assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, null))
-                    .isEqualTo(401);
-            assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, userToken))
-                    .isEqualTo(403);
-            assertThat(statusOfWithToken(filterChainProxy, "DELETE", aliasPath, userToken))
-                    .isEqualTo(403);
-            assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, adminToken))
-                    .isEqualTo(200);
+            for (String aliasPath :
+                    List.of("/api/mine/stock-sectors/005930/alias", "/api/custom/stock-sectors/005930/alias")) {
+                assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, null))
+                        .isEqualTo(401);
+                assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, userToken))
+                        .isEqualTo(403);
+                assertThat(statusOfWithToken(filterChainProxy, "DELETE", aliasPath, userToken))
+                        .isEqualTo(403);
+                assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, adminToken))
+                        .isEqualTo(200);
+            }
         }
     }
 
     @Test
-    void 약칭이_아닌_커스텀_API는_일반_사용자도_허용한다() throws Exception {
+    void 약칭이_아닌_내_기준_API는_일반_사용자도_허용한다() throws Exception {
         try (AnnotationConfigApplicationContext context =
                 new AnnotationConfigApplicationContext(SecurityTestConfig.class)) {
             FilterChainProxy filterChainProxy = new FilterChainProxy(context.getBean(SecurityFilterChain.class));
             String userToken = context.getBean(AppJwtService.class)
                     .issueAccessToken(new AuthenticatedUserPrincipal(1L, Role.USER));
 
-            assertThat(statusOfWithToken(filterChainProxy, "PUT", "/api/custom/stock-sectors/005930", userToken))
+            assertThat(statusOfWithToken(filterChainProxy, "PUT", "/api/mine/stock-sectors/005930", userToken))
                     .isEqualTo(200);
         }
     }

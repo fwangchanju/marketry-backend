@@ -1,13 +1,13 @@
 package kr.co.marketry.domain.auth.service;
 
 import kr.co.marketry.common.event.UserSignedUpEvent;
-import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
-import kr.co.marketry.domain.custom.entity.UserPreference;
-import kr.co.marketry.domain.custom.enums.ClassificationMarket;
-import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
-import kr.co.marketry.domain.custom.repository.UserPreferenceRepository;
-import kr.co.marketry.domain.custom.service.ProtectedSectorService;
-import kr.co.marketry.domain.custom.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.mine.enums.ClassificationMarket;
+import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
+import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
+import kr.co.marketry.domain.setting.entity.UserPreference;
+import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
+import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -23,7 +23,7 @@ public class SignupInitializationService {
     private static final long TEMPLATE_USER_ID = 1L;
 
     private final JdbcTemplate jdbcTemplate;
-    private final CustomValueTierThresholdRepository customValueTierThresholdRepository;
+    private final MarketValueTierThresholdRepository marketValueTierThresholdRepository;
     private final UserPreferenceRepository userPreferenceRepository;
     private final ProtectedSectorService protectedSectorService;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
@@ -43,9 +43,9 @@ public class SignupInitializationService {
             return null;
         });
 
-        customValueTierThresholdRepository.saveAll(
-                customValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEMPLATE_USER_ID).stream()
-                        .map(source -> CustomValueTierThreshold.create(
+        marketValueTierThresholdRepository.saveAll(
+                marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEMPLATE_USER_ID).stream()
+                        .map(source -> MarketValueTierThreshold.create(
                                 userId, source.getLabel(), source.getThresholdValue(), source.isExcludedByDefault()))
                         .toList());
         copyPreference(userId);
