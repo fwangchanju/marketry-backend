@@ -98,7 +98,7 @@ class YahooFinanceQuoteClientTest {
                                                 "reportedValue",
                                                 java.util.Map.of("raw", 200)))))));
 
-        var value = YahooFinanceQuoteClient.toMarketValue("7203", body);
+        var value = YahooFinanceQuoteClient.latestPoint("7203", body, "trailingMarketCap");
 
         org.assertj.core.api.Assertions.assertThat(value.date()).isEqualTo(java.time.LocalDate.of(2026, 11, 6));
         org.assertj.core.api.Assertions.assertThat(value.value()).isEqualByComparingTo("200");

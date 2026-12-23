@@ -23,16 +23,12 @@ public enum ErrorCode {
     KIWOOM_HTTP_ERROR("키움 API HTTP 오류가 발생했습니다."),
     KIWOOM_RATE_LIMIT("키움 API 호출 한도를 초과했습니다."),
     KIWOOM_CONNECTION_FAILED("키움 API 연결에 실패했습니다."),
-    KIWOOM_SERVER_ERROR("키움 API 서버 오류가 발생했습니다."),
     KIWOOM_RESPONSE_PARSE_FAILED("키움 API 응답 파싱에 실패했습니다."),
     KIWOOM_NO_DATA("키움 API가 데이터를 반환하지 않았습니다."),
     KIWOOM_ERROR_RESPONSE("키움 API가 오류 응답을 반환했습니다."),
     KIWOOM_TOKEN_ISSUE_FAILED("키움 토큰 발급에 실패했습니다."),
 
     // KRX
-    KRX_LOGIN_FAILED("KRX 로그인에 실패했습니다."),
-    KRX_SESSION_EXPIRED("KRX 세션이 만료되었습니다."),
-    KRX_RESPONSE_INVALID("KRX 응답 구조가 올바르지 않습니다."),
 
     // Auth
     REFRESH_TOKEN_CLEANUP_FAILED("갱신 토큰 정리 배치 실행에 실패했습니다."),
@@ -49,11 +45,8 @@ public enum ErrorCode {
     STOCK_INFO_SYNC_FAILED("종목 기준정보 동기화에 실패했습니다."),
     COLLECTOR_EXECUTION_FAILED("수집기 실행에 실패했습니다."),
     SNAPSHOT_RETENTION_FAILED("스냅샷 정리 배치 실행에 실패했습니다."),
-    COMPOSITE_INDEX_ROW_NOT_FOUND("투자자별매매종합 종합지수 행을 찾을 수 없습니다."),
-    BASE_SNAPSHOT_NOT_FOUND("연산 기준 스냅샷 데이터가 없습니다."),
 
     // Market summary
-    RENDERER_DISABLED("렌더러가 비활성 상태입니다."),
     SCREENSHOT_CAPTURE_FAILED("스크린샷 캡처에 실패했습니다."),
     MAP_CAPTION_BUILD_FAILED("캡션 생성에 실패했습니다."),
     MAP_QUOTE_LOOKUP_FAILED("시세 조회에 실패했습니다."),
@@ -65,7 +58,6 @@ public enum ErrorCode {
     USA_INDEX_MISSING("미국 지수 종가가 개장 전까지 저장되지 않았습니다."),
     TAIWAN_QUOTE_COLLECT_FAILED("대만 시세 수집에 실패했습니다."),
     IMAGE_STITCH_FAILED("이미지 병합에 실패했습니다."),
-    TELEGRAM_MESSAGE_SEND_FAILED("텔레그램 메시지 발송에 실패했습니다."),
     TELEGRAM_IMAGE_SEND_FAILED("텔레그램 이미지 발송에 실패했습니다."),
     TELEGRAM_SEND_SETTING_INVALID("텔레그램 발송 설정 값이 올바르지 않습니다."),
 
@@ -88,8 +80,7 @@ public enum ErrorCode {
     SCALE_THRESHOLD_NOT_FOUND("이미 삭제되었거나 존재하지 않는 색상 기준값입니다."),
     SCALE_THRESHOLD_DUPLICATE("이미 사용 중인 기준 등락률입니다."),
     SNAPSHOT_FORMAT_UNSUPPORTED("이 스냅샷 형식은 복원할 수 없습니다."),
-    CLASSIFICATION_SOURCE_INVALID("지원하지 않는 분류입니다."),
-    CLASSIFICATION_MOVED("일본·미국 내 기준이 새 방식으로 바뀌었습니다. 화면을 새로고침해 주세요.");
+    CLASSIFICATION_SOURCE_INVALID("지원하지 않는 분류입니다.");
 
     private final String message;
 }

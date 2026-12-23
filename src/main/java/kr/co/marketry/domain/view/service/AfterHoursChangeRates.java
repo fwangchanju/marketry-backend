@@ -2,8 +2,6 @@ package kr.co.marketry.domain.view.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.Map;
 import kr.co.marketry.domain.stock.service.ClosingPrices;
@@ -17,15 +15,6 @@ final class AfterHoursChangeRates {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private AfterHoursChangeRates() {}
-
-    /**
-     * 시간외 기준을 적용할 수 있는 스냅샷인지. 그 스냅샷 날짜의 {@code afterHoursStart}(15:40) 이후일 때만이다 — 장중에는
-     * 시간외 등락률이 존재하지 않는다(그 구간은 키움 값을 쓴다). 날짜는 따지지 않는다: 장이 끝난 뒤 다음 개장까지는
-     * 마지막 스냅샷(전 거래일 15:40 이후)이 계속 보이고, 그 스냅샷 날짜의 종가로 계산한다.
-     */
-    static boolean isApplicable(LocalDateTime snapshotTime, LocalTime afterHoursStart) {
-        return !snapshotTime.toLocalTime().isBefore(afterHoursStart);
-    }
 
     /**
      * 종목별 등락률을 {@code (현재가 − 종가) ÷ 종가 × 100}으로 바꾼다. 종가가 없는 종목(15:35에는 없다가 이후에

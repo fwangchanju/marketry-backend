@@ -103,12 +103,4 @@ public class StockDailyPrice {
         this.adjustType = adjustType;
         this.adjustRate = adjustRate;
     }
-
-    public boolean hasSamePrices(StockDailyPrice other) {
-        return openPrice.compareTo(other.openPrice) == 0
-                && highPrice.compareTo(other.highPrice) == 0
-                && lowPrice.compareTo(other.lowPrice) == 0
-                && closePrice.compareTo(other.closePrice) == 0
-                && volume == other.volume;
-    }
 }

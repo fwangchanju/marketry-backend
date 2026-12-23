@@ -7,33 +7,17 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
-import kr.co.marketry.common.enums.Market;
-import kr.co.marketry.common.util.MarketLabels;
-import kr.co.marketry.domain.view.dto.SectorRankingSummary;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import org.springframework.stereotype.Component;
 
-// 섹터 등락률 TOP2 랭킹 텍스트 조립 — 랭킹 확정(필터·정렬·TOP2)은 전부 HeatmapQueryService가
-// 끝낸 뒤 넘겨주므로, 여기는 헤더 조립과 퍼센트 포맷만 한다. 조회 의존성은 없다.
+// 그룹 등락률 순위 텍스트 조립 — 순위 확정(필터·정렬)은 HeatmapQueryService가
+// 끝낸 뒤 넘겨주므로, 여기는 줄 조립과 퍼센트 포맷만 한다. 조회 의존성은 없다.
 @Component
 public class SectorRankingTextBuilder {
 
     private static final ObjectMapper ROW_MAPPER = new ObjectMapper();
     // 텔레그램 캡션은 상위 업종을 한 줄에 하나씩 표시한다.
     private static final String CAPTION_LINE_SEPARATOR = "\n";
-
-    /** summaries가 담고 있는 마켓 각각을 "#코스피 +x.xx%\n섹터 +x.xx%\n\n#코스닥 +x.xx%\n.." 형태로
-     * 이어붙인다(헤더 옆 퍼센트는 그 마켓 지수의 등락률). 데이터 없는 마켓은 summaries에 이미 없는 상태라
-     * 자동으로 텍스트에서도 빠진다. 헤더("Custom Sector" 등)는 안 붙이므로 호출부가 자기 맥락에 맞는
-     * 헤더를 붙여 쓴다. */
-    public String buildRankingText(List<SectorRankingSummary> summaries) {
-        return summaries.stream()
-                .map(summary -> buildHeader(summary.market(), summary.indexChangeRate()) + "\n"
-                        + summary.topSectors().stream()
-                                .map(this::formatTopSectorDelta)
-                                .collect(Collectors.joining("\n")))
-                .collect(Collectors.joining("\n\n"));
-    }
 
     /** 정기 발송 캡션 — 두 마켓을 합친 전체 기준 상위 업종을 "업종 등락률" 한 줄씩 보여준다. 헤더와 마켓 구분 줄은 안 붙인다.
      * 단위는 등락률(now) 그대로라 %다(변화율 %p가 아님). */
@@ -74,30 +58,10 @@ public class SectorRankingTextBuilder {
 
     private record RenderedRow(String name, String valueLabel, BigDecimal value) {}
 
-    // TopSectorItem.changeRate는 "N분 전 대비 변화"라 단위가 %가 아니라 %p다.
-    private String formatTopSectorDelta(TopSectorItem top) {
-        return top.sectorName() + " " + formatPercent(top.changeRate()) + "p";
-    }
-
-    // 등락률(now) 기준일 때는 단위가 %다 — formatTopSectorDelta와 값의 의미 자체가 다르다.
     private String formatTopSectorChangeRate(TopSectorItem top) {
         BigDecimal value = top.changeRate();
         BigDecimal rounded = value.setScale(1, RoundingMode.HALF_UP);
         String sign = value.signum() > 0 ? "+" : value.signum() < 0 && rounded.signum() == 0 ? "-" : "";
         return top.sectorName() + " " + sign + rounded.toPlainString() + "%";
-    }
-
-    private String buildHeader(Market market, BigDecimal indexChangeRate) {
-        String header = "#" + MarketLabels.toKorean(market);
-        if (indexChangeRate != null) {
-            header += " " + formatPercent(indexChangeRate);
-        }
-        return header;
-    }
-
-    private String formatPercent(BigDecimal value) {
-        BigDecimal rounded = value.setScale(2, RoundingMode.HALF_UP);
-        String sign = rounded.signum() > 0 ? "+" : "";
-        return sign + rounded.toPlainString() + "%";
     }
 }

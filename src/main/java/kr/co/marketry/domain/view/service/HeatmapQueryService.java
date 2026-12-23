@@ -49,14 +49,9 @@ import kr.co.marketry.domain.view.dto.HeatmapItem;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
-import kr.co.marketry.domain.view.dto.MarketIndexChangeRate;
 import kr.co.marketry.domain.view.dto.MarketOverviewItem;
-import kr.co.marketry.domain.view.dto.SectorChangeRateItem;
-import kr.co.marketry.domain.view.dto.SectorChangeRateMarketRanking;
-import kr.co.marketry.domain.view.dto.SectorRankingSummary;
 import kr.co.marketry.domain.view.dto.SectorTierBreakdown;
 import kr.co.marketry.domain.view.dto.SnapshotAverages;
-import kr.co.marketry.domain.view.dto.SnapshotResponse;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.dto.TradingDayGapResponse;
@@ -79,8 +74,6 @@ public class HeatmapQueryService {
     private static final long NO_PARENT_KEY = 0L;
     /** 거래소 히트맵은 어드민이 구성한 섹터 트리를 안 쓰므로 exclude 판정 대상 자체가 아님 — id는 관례상 0 고정 */
     private static final Long NO_SECTOR_ID = 0L;
-
-    private static final int TOP_N = 2;
 
     private final StockInfoCacheService stockInfoCacheService;
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
@@ -292,163 +285,11 @@ public class HeatmapQueryService {
     }
 
     /**
-     * 히트맵 섹터별 등락률 랭킹 — 텔레그램 발송 경로처럼 이미 확정된 dataTime을 그대로
-     * 써야 하는 호출부(getTopSectorRankings)용이라 시각을 인자로 받는다. 그 시각에 지수 스냅샷이
-     * 없으면(부분 실패로 아예 없는 경우) 조용히 비워서 내려준다 — 다른 시점 값으로 대체하지 않는다.
-     */
-    public SnapshotResponse<SectorChangeRateMarketRanking> getSectorChangeRates(
-            MarketQuery marketQuery, LocalDateTime snapshotTime, int beforeMinutes) {
-        List<Market> markets = marketQuery.toMarkets();
-        SnapshotResponse<SectorChangeRateMarketRanking> ranking =
-                buildRankingForMarkets(markets, snapshotTime, beforeMinutes);
-
-        Map<Market, BigDecimal> nowIndexChangeRateByMarket =
-                toChangeRateByMarket(findOverviewsBySnapshotTime(snapshotTime));
-        Map<Market, BigDecimal> beforeIndexChangeRateByMarket =
-                toChangeRateByMarket(findOverviewsBySnapshotTime(snapshotTime.minusMinutes(beforeMinutes)));
-        Map<Long, CustomSector> sectorById = findSectorById(customDataUserId());
-
-        return new SnapshotResponse<>(
-                snapshotTime,
-                ranking.items().stream()
-                        .map(marketRanking -> decorateRanking(
-                                marketRanking, nowIndexChangeRateByMarket, beforeIndexChangeRateByMarket, sectorById))
-                        .toList());
-    }
-
-    /**
-     * markets가 정확히 snapshotTime 시각에 가진 섹터별 현재/직전(beforeMinutes분 전) 등락률 랭킹 —
-     * 마켓마다 그 시각의 대·중·소분류 트리를 빌드해 합산한다(결정 1). 합산 결과(섹터별 구간 원시 합계)가
-     * 빈 마켓은 결과 목록에서 아예 빠진다 — 트리 자체가 비어 있지 않아도(섹터 노드는 있는데 가격
-     * 행이 없어 종목이 0개) 합산 결과는 빌 수 있으므로, 트리가 아니라 합산 결과의 비어 있음으로
-     * 판단한다. beforeMinutes 시각에 정확히 일치하는 섹터가 없으면(장 시작 직후, 수집 gap 등) 해당
-     * 섹터는 before 없이 내려준다 — 가장 가까운 다른 시점 데이터로 조용히 대체하지 않는다.
-     */
-    private SnapshotResponse<SectorChangeRateMarketRanking> buildRankingForMarkets(
-            List<Market> markets, LocalDateTime snapshotTime, int beforeMinutes) {
-        LocalDateTime beforeTime = snapshotTime.minusMinutes(beforeMinutes);
-        List<SectorChangeRateMarketRanking> rankings = markets.stream()
-                .map(market -> toMarketRanking(market, snapshotTime, beforeTime))
-                .filter(Objects::nonNull)
-                .toList();
-        return new SnapshotResponse<>(snapshotTime, rankings);
-    }
-
-    private SectorChangeRateMarketRanking toMarketRanking(
-            Market market, LocalDateTime snapshotTime, LocalDateTime beforeTime) {
-        Map<Long, List<SectorTierBreakdown>> now =
-                sectorTierAggregationService.aggregateBySector(getCustomHeatmapTree(market, snapshotTime));
-        if (now.isEmpty()) {
-            return null;
-        }
-        Map<Long, List<SectorTierBreakdown>> before =
-                sectorTierAggregationService.aggregateBySector(getCustomHeatmapTree(market, beforeTime));
-        List<SectorChangeRateItem> items = now.entrySet().stream()
-                .map(entry -> toItem(entry.getKey(), entry.getValue(), before.get(entry.getKey())))
-                .toList();
-        return new SectorChangeRateMarketRanking(market, items);
-    }
-
-    private SectorChangeRateItem toItem(
-            Long sectorId, List<SectorTierBreakdown> now, List<SectorTierBreakdown> before) {
-        if (before == null) {
-            return SectorChangeRateItem.withoutBefore(sectorId, now);
-        }
-        return SectorChangeRateItem.withBefore(sectorId, now, before);
-    }
-
-    private Map<Market, BigDecimal> toChangeRateByMarket(Map<Market, MarketOverviewSnapshot> overviewsByMarket) {
-        return overviewsByMarket.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey, entry -> entry.getValue().getChangeRate()));
-    }
-
-    private SectorChangeRateMarketRanking decorateRanking(
-            SectorChangeRateMarketRanking marketRanking,
-            Map<Market, BigDecimal> nowIndexChangeRateByMarket,
-            Map<Market, BigDecimal> beforeIndexChangeRateByMarket,
-            Map<Long, CustomSector> sectorById) {
-        // sectorId는 항상 buildSectorTree가 그 시각 현재 섹터 테이블을 순회하며 만든 것이라
-        // sectorById에 없는 id가 나올 수 없다 — 방어적으로 걸러둔다. 잘못된 depth를 채워 넣지 않는다
-        // (대분류 판정에 영향을 준다).
-        List<SectorChangeRateItem> items = marketRanking.items().stream()
-                .filter(item -> sectorById.containsKey(item.sectorId()))
-                .map(item -> decorateWithSector(item, sectorById))
-                .toList();
-        MarketIndexChangeRate index = toMarketIndexChangeRate(
-                marketRanking.market(), nowIndexChangeRateByMarket, beforeIndexChangeRateByMarket);
-        return new SectorChangeRateMarketRanking(marketRanking.market(), items, index);
-    }
-
-    // now가 없으면(그 시각 지수 스냅샷 자체가 없음) index 전체가 null. now가 있으면 before만 null일 수
-    // 있다(before 시각에 정확히 일치하는 스냅샷이 없는 경우) — 가까운 다른 시점 값으로 대체하지 않는다.
-    private MarketIndexChangeRate toMarketIndexChangeRate(
-            Market market,
-            Map<Market, BigDecimal> nowIndexChangeRateByMarket,
-            Map<Market, BigDecimal> beforeIndexChangeRateByMarket) {
-        BigDecimal now = nowIndexChangeRateByMarket.get(market);
-        if (now == null) {
-            return null;
-        }
-        return new MarketIndexChangeRate(now, beforeIndexChangeRateByMarket.get(market));
-    }
-
-    private SectorChangeRateItem decorateWithSector(SectorChangeRateItem item, Map<Long, CustomSector> sectorById) {
-        CustomSector sector = sectorById.get(item.sectorId());
-        return item.withSector(sector.getName(), sector.getDepth());
-    }
-
-    /**
-     * 텔레그램 캡션용 섹터 TOP2 랭킹 — 대분류(depth 0)만, 기본 제외 구간(custom_value_tier_threshold
-     * .is_excluded_by_default)을 뺀 **beforeMinutes분 전 대비 변화(%p)** 기준 내림차순 TOP2.
-     * 필터·정렬·TOP2 확정까지 전부 여기서 끝내고, notification 쪽(SectorRankingTextBuilder)은 텍스트
-     * 포매팅만 한다. 데이터 없는 마켓은 getSectorChangeRates가 이미 결과에서 뺀 상태라 자동으로
-     * 여기서도 빠진다.
+     * 정기 발송 캡션용 그룹 순위 — 요청한 마켓의 그룹별 원시 합계를 먼저 합친 뒤 한 번만 평균을 낸 등락률(now, %)이 높은 순이고 개수를
+     * 자르지 않는다(이미 나뉜 평균끼리 다시 평균내면 틀린다). 캡션이 맨 위(상위)와 맨 아래(하위)를 고르는 데 쓴다.
      *
-     * <p>before가 없는 섹터는 순위에서 빠지므로, beforeMinutes 시각에 스냅샷이 통째로 없으면(장
-     * 시작 직후 첫 발송이 매일 여기 걸린다 — 08:10 발송의 before는 07:55인데 수집은 08:00부터다)
-     * topSectors가 빈 목록이 된다. 그 처리는 호출부(SectorRankingTextBuilder)가 한다.
-     */
-    public List<SectorRankingSummary> getTopSectorRankings(
-            MarketQuery marketQuery,
-            LocalDateTime snapshotTime,
-            int beforeMinutes,
-            AverageMode averageMode,
-            boolean sectorFilter) {
-        SnapshotResponse<SectorChangeRateMarketRanking> ranking =
-                getSectorChangeRates(marketQuery, snapshotTime, beforeMinutes);
-        Long userId = customDataUserId();
-        Set<Long> excludedTierIds = excludedTierIds(userId);
-        Map<Long, CustomSector> sectorById = findSectorById(userId);
-        return ranking.items().stream()
-                .map(marketRanking ->
-                        toSectorRankingSummary(marketRanking, excludedTierIds, averageMode, sectorFilter, sectorById))
-                .toList();
-    }
-
-    /**
-     * 맵 발송(코스피+코스닥 앨범) 캡션용 — 두 마켓의 섹터별 breakdown을 먼저 합친 뒤 가중평균을 낸
-     * **등락률(now, %) 기준** TOP2. 마켓 구분이 없어 반환 타입도 마켓별 랭킹(SectorRankingSummary)이
-     * 아니라 List&lt;TopSectorItem&gt; 하나다. buildCustomHeatmap의 All Stocks 병합과 같은 패턴
-     * (섹터별 breakdown을 합친 뒤 한 번만 나눈다 — 이미 나뉜 평균끼리 다시 평균내면 틀린다)이지만,
-     * 화면 트리 없이 랭킹만 필요해서 별도로 조립한다.
-     *
-     * <p>캡션 전용이다. 이 결과로 "어느 마켓을 캡처할지"를 정하면 안 된다 — 맵과 캡션이 같은 가격
-     * 행(sector_price_snapshot)을 쓰더라도, 한 마켓만 그 시각 가격 행이 없으면 이 메서드는 "하나라도
-     * 비면 빈 목록" 규칙에 걸려 통째로 비는 반면 맵은 나머지 마켓만으로도 그려진다. 그 시각 가격 행이
-     * 통째로 없거나 요청 마켓 중 하나라도 합산이 비면 빈 목록을 돌려주므로, 호출부가 캡션을 붙일지
-     * 말지 판단한다.
-     */
-    public List<TopSectorItem> getMergedTopSectorRanking(
-            MarketQuery marketQuery, LocalDateTime snapshotTime, AverageMode averageMode, boolean sectorFilter) {
-        return getMergedSectorRanking(marketQuery, snapshotTime, averageMode, sectorFilter).stream()
-                .limit(TOP_N)
-                .toList();
-    }
-
-    /**
-     * {@link #getMergedTopSectorRanking}과 같은 조건의 전체 순위 — 등락률이 높은 순이고 개수를 자르지 않는다. 정기 발송 캡션이 맨 위(상위)와
-     * 맨 아래(하위) 한 개씩 고르는 데 쓴다.
+     * <p>캡션 전용이다. 이 결과로 "어느 마켓을 캡처할지"를 정하면 안 된다 — 그 시각 가격 행이 통째로 없거나 요청 마켓 중 하나라도 합산이
+     * 비면 빈 목록을 돌려주지만, 지도는 나머지 마켓만으로도 그려진다. 호출부가 캡션을 붙일지 말지 판단한다.
      */
     public List<TopSectorItem> getMergedSectorRanking(
             MarketQuery marketQuery, LocalDateTime snapshotTime, AverageMode averageMode, boolean sectorFilter) {
@@ -470,7 +311,7 @@ public class HeatmapQueryService {
                 .map(sectorTierAggregationService::aggregateBySector)
                 .toList();
         // 결정 2 — 요청한 마켓 중 하나라도 합산 결과가 비면 빈 목록을 돌려준다. 한 마켓만 수집에
-        // 실패해도 나머지 마켓만으로 TOP2를 뽑으면, 지도 이미지는 markets 전체 기준인데 캡션은 일부
+        // 실패해도 나머지 마켓만으로 순위를 뽑으면, 지도 이미지는 markets 전체 기준인데 캡션은 일부
         // 마켓 기준이 되어 틀린 캡션이 조용히 나간다.
         if (breakdownsByMarket.stream().anyMatch(Map::isEmpty)) {
             return List.of();
@@ -516,18 +357,6 @@ public class HeatmapQueryService {
                 .collect(Collectors.toMap(CustomSector::getId, Function.identity()));
     }
 
-    /** sectorFilter가 꺼져 있으면 전부 포함. 켜져 있으면 그 섹터의 isExcluded만 본다(결정 4 —
-     * getSectorChangeRates가 아니라 TOP2 경로에만 거는 필터). 세 호출부 모두 sectorId가
-     * sectorById에 이미 존재함을 보장한 뒤 부른다(getMergedTopSectorRanking은 앞선 containsKey
-     * 필터, 나머지 둘은 decorateRanking이 이미 걸러냄) — sector가 null인 경로는 현재 없다. */
-    private boolean isSectorIncluded(Long sectorId, boolean sectorFilter, Map<Long, CustomSector> sectorById) {
-        if (!sectorFilter) {
-            return true;
-        }
-        CustomSector sector = sectorById.get(sectorId);
-        return sector != null && !sector.isExcluded();
-    }
-
     private Set<Long> excludedTierIds(Long userId) {
         return customValueTierThresholdService.getValueTiers(userId).stream()
                 .filter(CustomValueTierItem::isExcludedByDefault)
@@ -535,46 +364,7 @@ public class HeatmapQueryService {
                 .collect(Collectors.toSet());
     }
 
-    private SectorRankingSummary toSectorRankingSummary(
-            SectorChangeRateMarketRanking marketRanking,
-            Set<Long> excludedTierIds,
-            AverageMode averageMode,
-            boolean sectorFilter,
-            Map<Long, CustomSector> sectorById) {
-        List<TopSectorItem> topSectors = marketRanking.items().stream()
-                .filter(item -> item.depth() == 0)
-                .filter(item -> isSectorIncluded(item.sectorId(), sectorFilter, sectorById))
-                .map(item -> toTopSectorItem(item, excludedTierIds, averageMode))
-                .filter(Objects::nonNull)
-                .sorted(Comparator.comparing(TopSectorItem::changeRate).reversed())
-                .limit(TOP_N)
-                .toList();
-        // 지수는 캡션 본문과 달리 현재 등락률 그대로다 — 이 값을 쓰는 buildRankingText 쪽 서식이
-        // "#코스피 +x.xx%"라 델타가 아니라 현재값을 기대한다.
-        BigDecimal indexChangeRate =
-                marketRanking.index() != null ? marketRanking.index().now() : null;
-        return new SectorRankingSummary(marketRanking.market(), indexChangeRate, topSectors);
-    }
-
-    /**
-     * 캡션이 "N분 전 대비"라 now와 before의 가중평균 차이(%p)를 담는다. before가 없으면 null을 돌려
-     * 순위에서 빠진다 — 없는 것을 0으로 치면 now가 그대로 델타가 되어 조용히 틀린 값이 1위로 올라온다.
-     * combine()이 빈 목록에 0을 돌려주므로 빈 목록도 같이 걸러야 한다.
-     */
-    private TopSectorItem toTopSectorItem(
-            SectorChangeRateItem item, Set<Long> excludedTierIds, AverageMode averageMode) {
-        if (item.before() == null) {
-            return null;
-        }
-        BigDecimal now = avgOf(item.now(), excludedTierIds, averageMode);
-        BigDecimal before = avgOf(item.before(), excludedTierIds, averageMode);
-        if (now == null || before == null) {
-            return null;
-        }
-        return new TopSectorItem(item.sectorName(), now.subtract(before));
-    }
-
-    /** 등락률(now) 기준 TOP2용 — before 없이 now의 평균 하나만 담는다. */
+    /** 등락률(now)의 평균 하나를 담는다. 평균 낼 종목이 없으면 null이라 순위에서 빠진다. */
     private TopSectorItem toTopSectorItemByChangeRate(
             String sectorName, List<SectorTierBreakdown> now, Set<Long> excludedTierIds, AverageMode averageMode) {
         BigDecimal avg = avgOf(now, excludedTierIds, averageMode);
@@ -614,18 +404,14 @@ public class HeatmapQueryService {
     }
 
     /**
-     * 텔레그램 랭킹 조회(toMarketRanking·getMergedTopSectorRanking)가 그 시각 섹터별 합산을 만들
+     * 텔레그램 순위 조회(getMergedSectorRanking)가 그 시각 섹터별 합산을 만들
      * 때 쓰는 원본 트리. 변화율 데코레이션은 필요 없어서(어차피 안 쓰임) buildSectorTree만 노출한다.
      * snapshotTime은 호출부가 이미 들고 있는 값을 그대로 받는다 — "최신 시각"을 다시 조회하면, 특정
      * market 수집이 실패했을 때 예전 시각 데이터를 지금 시각인 것처럼 섞어 쓰게 된다. 대신 정확히 이
-     * snapshotTime에 데이터가 없으면 빈 트리를 반환해서 호출부가 그 마켓을 결과에서 빼도록 한다.
+     * snapshotTime에 데이터가 없으면 빈 트리를 반환해서 호출부가 알 수 있게 한다.
+     * nxtOnly면 NXT 거래 가능 종목만 담는다 — NXT 단독 시간대에 화면이 보여 주는 종목 구성과 같다.
      */
-    public List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime) {
-        return getCustomHeatmapTree(market, snapshotTime, false);
-    }
-
-    /** nxtOnly면 NXT 거래 가능 종목만 담는다 — NXT 단독 시간대에 화면이 보여 주는 종목 구성과 같다. */
-    public List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
+    private List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
         if (sectorPriceSnapshotService.notExistsSnapshot(market, snapshotTime)) {
             return List.of();
         }

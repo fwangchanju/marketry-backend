@@ -69,10 +69,6 @@ public class StockTradingSuspension {
         this.updatedAt = now;
     }
 
-    public boolean isOpen() {
-        return endedOn == null;
-    }
-
     public boolean isExcludedOn(LocalDate date) {
         return excludedFrom != null && !date.isBefore(excludedFrom) && (endedOn == null || date.isBefore(endedOn));
     }

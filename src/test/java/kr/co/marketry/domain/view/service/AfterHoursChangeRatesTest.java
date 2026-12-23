@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.Map;
 import kr.co.marketry.domain.stock.service.ClosingPrices;
 import kr.co.marketry.domain.stock.service.SectorPriceCacheService.CachedStockPrice;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 class AfterHoursChangeRatesTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 2);
-    private static final LocalTime AFTER_HOURS_START = LocalTime.of(15, 40);
     private static final LocalDateTime SNAPSHOT_TIME = TODAY.atTime(17, 0);
 
     private static CachedStockPrice price(String current, String kiwoomRate) {
@@ -72,34 +70,5 @@ class AfterHoursChangeRatesTest {
         Map<String, CachedStockPrice> result = AfterHoursChangeRates.apply(prices, closing);
 
         assertThat(result).containsOnlyKeys("OK");
-    }
-
-    @Test
-    void 그날의_15시40분_이후_스냅샷에는_적용할_수_있다() {
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.atTime(15, 40), AFTER_HOURS_START))
-                .isTrue();
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.atTime(20, 0), AFTER_HOURS_START))
-                .isTrue();
-    }
-
-    @Test
-    void 장중_스냅샷에는_적용할_수_없다() {
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.atTime(15, 39), AFTER_HOURS_START))
-                .isFalse();
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.atTime(9, 0), AFTER_HOURS_START))
-                .isFalse();
-    }
-
-    @Test
-    void 지난_날짜의_15시40분_이후_스냅샷에도_적용할_수_있다() {
-        // 장이 끝난 뒤 다음 개장까지는 전 거래일 마지막 스냅샷이 계속 보인다.
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.minusDays(1).atTime(17, 0), AFTER_HOURS_START))
-                .isTrue();
-    }
-
-    @Test
-    void 지난_날짜의_장중_스냅샷에는_적용할_수_없다() {
-        assertThat(AfterHoursChangeRates.isApplicable(TODAY.minusDays(1).atTime(10, 0), AFTER_HOURS_START))
-                .isFalse();
     }
 }
