@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 로그인 사용자의 전체 커스텀 데이터 스냅샷을 관리한다. */
+/** 로그인 사용자의 전체 내 기준 데이터 스냅샷을 관리한다. */
 @Service
 @Transactional
 @RequiredArgsConstructor

@@ -47,13 +47,13 @@ import kr.co.marketry.domain.stock.service.StockDailyPriceService;
 import kr.co.marketry.domain.stock.service.StockIndustryNameResolver;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
+import kr.co.marketry.domain.view.dto.HeatmapResponse;
+import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.SectorChangeRateMarketRanking;
 import kr.co.marketry.domain.view.dto.SectorRankingSummary;
 import kr.co.marketry.domain.view.dto.SnapshotResponse;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
-import kr.co.marketry.domain.view.dto.TreemapResponse;
-import kr.co.marketry.domain.view.dto.TreemapSectorNode;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
@@ -66,7 +66,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-class TreemapQueryServiceTest {
+class HeatmapQueryServiceTest {
 
     private static final long LEGACY_OWNER_ID = 999999L;
     // 로그인 사용자(LEGACY_OWNER_ID)와 다른 값으로 둬서, 비로그인일 때·MARKETRY일 때 실제로 이 프로퍼티 값을
@@ -77,8 +77,8 @@ class TreemapQueryServiceTest {
     private final SectorPriceSnapshotRepository sectorPriceSnapshotRepository =
             Mockito.mock(SectorPriceSnapshotRepository.class);
     private final SectorPriceCacheService sectorPriceCacheService = Mockito.mock(SectorPriceCacheService.class);
-    private final CustomSectorRepository treemapSectorRepository = Mockito.mock(CustomSectorRepository.class);
-    private final CustomStockSectorRepository treemapStockSectorRepository =
+    private final CustomSectorRepository heatmapSectorRepository = Mockito.mock(CustomSectorRepository.class);
+    private final CustomStockSectorRepository heatmapStockSectorRepository =
             Mockito.mock(CustomStockSectorRepository.class);
     private final CustomStockAliasRepository customStockAliasRepository =
             Mockito.mock(CustomStockAliasRepository.class);
@@ -107,12 +107,12 @@ class TreemapQueryServiceTest {
     private final MarketCalendarTimeService calendarTimeService = Mockito.mock(MarketCalendarTimeService.class);
     private final StockTradingSuspensionService stockTradingSuspensionService =
             Mockito.mock(StockTradingSuspensionService.class);
-    private final TreemapQueryService service = new TreemapQueryService(
+    private final HeatmapQueryService service = new HeatmapQueryService(
             stockInfoCacheService,
             sectorPriceSnapshotService,
             sectorPriceCacheService,
-            treemapSectorRepository,
-            treemapStockSectorRepository,
+            heatmapSectorRepository,
+            heatmapStockSectorRepository,
             customStockAliasRepository,
             customSnapshotRepository,
             sectorTierAggregationService,
@@ -145,11 +145,11 @@ class TreemapQueryServiceTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(
                         new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
-        Mockito.doAnswer(invocation -> treemapSectorRepository.findAll())
-                .when(treemapSectorRepository)
+        Mockito.doAnswer(invocation -> heatmapSectorRepository.findAll())
+                .when(heatmapSectorRepository)
                 .findAllByUserIdAndMarket(ArgumentMatchers.anyLong(), ArgumentMatchers.eq(ClassificationMarket.KOREA));
-        Mockito.doAnswer(invocation -> treemapStockSectorRepository.findAll())
-                .when(treemapStockSectorRepository)
+        Mockito.doAnswer(invocation -> heatmapStockSectorRepository.findAll())
+                .when(heatmapStockSectorRepository)
                 .findAllByIdUserIdAndMarket(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.eq(ClassificationMarket.KOREA));
         Mockito.doReturn(List.of()).when(customStockAliasRepository).findAllByIdUserId(ArgumentMatchers.anyLong());
@@ -184,12 +184,12 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(customUpdatedAt);
 
-        TreemapResponse exchange = service.getDefaultTreemap(MarketQuery.KOSPI, null);
-        TreemapResponse nxt = service.getDefaultTreemap(MarketQuery.KOSPI, null, true);
-        TreemapResponse custom = service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
+        HeatmapResponse exchange = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
+        HeatmapResponse nxt = service.getDefaultHeatmap(MarketQuery.KOSPI, null, true);
+        HeatmapResponse custom = service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
 
         assertThat(exchange.taxonomyUpdatedAt()).isEqualTo(exchangeUpdatedAt);
         assertThat(nxt.taxonomyUpdatedAt()).isEqualTo(exchangeUpdatedAt);
@@ -207,20 +207,20 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(sectorUpdatedAt));
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(assignmentUpdatedAt);
-        when(treemapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(sectorUpdatedAt);
 
-        assertThat(service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
+        assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
                 .isEqualTo(sectorUpdatedAt);
 
         LocalDateTime newerAssignmentUpdatedAt = sectorUpdatedAt.plusHours(1);
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(newerAssignmentUpdatedAt);
 
-        assertThat(service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
+        assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
                 .isEqualTo(newerAssignmentUpdatedAt);
     }
@@ -240,16 +240,16 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(restoredDataUpdatedAt));
-        when(treemapSectorRepository.findFirstByUserIdAndMarketOrderByIdAsc(
+        when(heatmapSectorRepository.findFirstByUserIdAndMarketOrderByIdAsc(
                         PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(Optional.of(liveSector));
-        when(treemapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(restoredDataUpdatedAt);
         when(customSnapshotRepository.findByIdAndUserIdAndMarket(
                         7L, PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(Optional.of(version));
 
-        assertThat(service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
+        assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
                 .isEqualTo(versionCreatedAt);
     }
@@ -264,10 +264,10 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(sectorUpdatedAt));
-        when(treemapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(sectorUpdatedAt);
 
-        assertThat(service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
+        assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
                 .isEqualTo(sectorUpdatedAt);
     }
@@ -289,7 +289,7 @@ class TreemapQueryServiceTest {
         when(stockTradingSuspensionService.findExcludedStockCodes(snapshotTime.toLocalDate()))
                 .thenReturn(java.util.Set.of("000660"));
 
-        TreemapResponse krx = service.getDefaultTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse krx = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(krx.items()).hasSize(1);
         assertThat(krx.items().get(0).items()).extracting("stockCode").containsExactly("005930");
@@ -312,9 +312,9 @@ class TreemapQueryServiceTest {
         when(stockTradingSuspensionService.findExcludedStockCodes(snapshotTime.toLocalDate()))
                 .thenReturn(java.util.Set.of("000660"));
 
-        TreemapResponse excluded = service.getDefaultTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
-        TreemapResponse included =
-                service.getDefaultTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY, true);
+        HeatmapResponse excluded = service.getDefaultHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
+        HeatmapResponse included =
+                service.getDefaultHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY, true);
 
         assertThat(excluded.items().stream().flatMap(node -> node.items().stream()))
                 .extracting("stockCode")
@@ -345,25 +345,25 @@ class TreemapQueryServiceTest {
         when(sectorPriceCacheService.getCache(Market.KOSPI, snapshotTime))
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         Mockito.doReturn(List.of())
-                .when(treemapSectorRepository)
+                .when(heatmapSectorRepository)
                 .findAllByUserIdAndMarket(LEGACY_OWNER_ID, ClassificationMarket.KOREA);
         Mockito.doReturn(List.of())
-                .when(treemapStockSectorRepository)
+                .when(heatmapStockSectorRepository)
                 .findAllByIdUserIdAndMarket(LEGACY_OWNER_ID, ClassificationMarket.KOREA);
         CustomSector publishedSector =
                 CustomSector.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "공개 반도체");
         ReflectionTestUtils.setField(publishedSector, "id", 1L);
         Mockito.doReturn(List.of(publishedSector))
-                .when(treemapSectorRepository)
+                .when(heatmapSectorRepository)
                 .findAllByUserIdAndMarket(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA);
         Mockito.doReturn(List.of(
                         CustomStockSector.create(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "005930", 1L)))
-                .when(treemapStockSectorRepository)
+                .when(heatmapStockSectorRepository)
                 .findAllByIdUserIdAndMarket(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA);
 
-        TreemapResponse mine = service.getCustomTreemap(MarketQuery.KOSPI, null);
-        TreemapResponse published = service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
-        TreemapResponse krx = service.getDefaultTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse mine = service.getCustomHeatmap(MarketQuery.KOSPI, null);
+        HeatmapResponse published = service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
+        HeatmapResponse krx = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(mine.items()).isEmpty();
         assertThat(published.items()).hasSize(1);
@@ -374,7 +374,7 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getPublishedTreemap_로그인_없이도_발행_사용자_분류로_조회한다() {
+    void getPublishedHeatmap_로그인_없이도_발행_사용자_분류로_조회한다() {
         SecurityContextHolder.clearContext();
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 10, 7, 10, 0);
         LocalDateTime publishedAt = LocalDateTime.of(2026, 10, 7, 9, 0);
@@ -382,10 +382,10 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(publishedAt);
 
-        TreemapResponse response = service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
+        HeatmapResponse response = service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
 
         assertThat(response.taxonomyUpdatedAt()).isEqualTo(publishedAt);
     }
@@ -398,12 +398,12 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(treemapStockSectorRepository.findLatestUpdatedAt(LEGACY_OWNER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(LEGACY_OWNER_ID, ClassificationMarket.KOREA))
                 .thenReturn(myUpdatedAt);
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(LocalDateTime.of(2026, 10, 7, 9, 0));
 
-        assertThat(service.getCustomTreemap(MarketQuery.KOSPI, null).taxonomyUpdatedAt())
+        assertThat(service.getCustomHeatmap(MarketQuery.KOSPI, null).taxonomyUpdatedAt())
                 .isEqualTo(myUpdatedAt);
     }
 
@@ -414,9 +414,9 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "내 업종")));
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "내 업종")));
 
-        assertThat(service.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
+        assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
                 .isNull();
     }
@@ -428,10 +428,10 @@ class TreemapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(treemapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(LocalDateTime.of(2026, 10, 6, 18, 0));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.taxonomyUpdatedAt()).isNull();
     }
@@ -446,15 +446,15 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_트리집계와_섹터명_매칭이_정확히_반영된다() {
+    void getCustomHeatmap_트리집계와_섹터명_매칭이_정확히_반영된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
         CustomSector electronics = sector(1L, null, "전기/전자");
         CustomSector semiconductor = sector(2L, 1L, "반도체");
         CustomSector chemical = sector(3L, null, "화학");
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(electronics, semiconductor, chemical));
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(electronics, semiconductor, chemical));
 
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 2L),
@@ -481,20 +481,20 @@ class TreemapQueryServiceTest {
                         priceSnapshot("051910", snapshotTime, BigDecimal.ONE)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.snapshotTime()).isEqualTo(snapshotTime);
-        List<TreemapSectorNode> nodes = response.items();
+        List<HeatmapSectorNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        TreemapSectorNode electronicsNode = nodes.stream()
+        HeatmapSectorNode electronicsNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("전기/전자"))
                 .findFirst()
                 .orElseThrow();
         assertThat(electronicsNode.items()).extracting("stockCode").containsExactly("009150");
         assertThat(electronicsNode.children()).hasSize(1);
 
-        TreemapSectorNode semiconductorNode = electronicsNode.children().get(0);
+        HeatmapSectorNode semiconductorNode = electronicsNode.children().get(0);
         assertThat(semiconductorNode.sectorName()).isEqualTo("반도체");
         assertThat(semiconductorNode.items()).extracting("stockCode").containsExactlyInAnyOrder("005930", "000660");
         assertThat(semiconductorNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(2000));
@@ -502,7 +502,7 @@ class TreemapQueryServiceTest {
         // 전기/전자 총액 = 직속(009150: 5*200=1000) + 자식(반도체: 2000) = 3000
         assertThat(electronicsNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(3000));
 
-        TreemapSectorNode chemicalNode = nodes.stream()
+        HeatmapSectorNode chemicalNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("화학"))
                 .findFirst()
                 .orElseThrow();
@@ -512,11 +512,11 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_nxtOnly면_내_분류에서_NXT_거래_가능_종목만_남긴다() {
+    void getCustomHeatmap_nxtOnly면_내_분류에서_NXT_거래_가능_종목만_남긴다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         CustomSector semiconductor = sector(1L, null, "반도체");
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
@@ -533,21 +533,21 @@ class TreemapQueryServiceTest {
                         priceSnapshot("000660", snapshotTime, BigDecimal.TEN)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse nxtOnly = service.getCustomTreemap(MarketQuery.KOSPI, null, true);
-        TreemapResponse all = service.getCustomTreemap(MarketQuery.KOSPI, null, false);
+        HeatmapResponse nxtOnly = service.getCustomHeatmap(MarketQuery.KOSPI, null, true);
+        HeatmapResponse all = service.getCustomHeatmap(MarketQuery.KOSPI, null, false);
 
         assertThat(nxtOnly.items())
-                .flatExtracting(TreemapSectorNode::items)
+                .flatExtracting(HeatmapSectorNode::items)
                 .extracting("stockCode")
                 .containsExactly("005930");
         assertThat(all.items())
-                .flatExtracting(TreemapSectorNode::items)
+                .flatExtracting(HeatmapSectorNode::items)
                 .extracting("stockCode")
                 .containsExactlyInAnyOrder("005930", "000660");
     }
 
     @Test
-    void getDefaultTreemap_nxtOnly면_NXT_거래_가능_종목만_담는다() {
+    void getDefaultHeatmap_nxtOnly면_NXT_거래_가능_종목만_담는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         StockInfo samsung = StockInfo.create("005930", "삼성전자", Market.KOSPI, "0", null, 100L, BigDecimal.TEN, true);
         StockInfo lgChem = StockInfo.create("051910", "LG화학", Market.KOSPI, "0", null, 500L, BigDecimal.ONE, false);
@@ -562,24 +562,24 @@ class TreemapQueryServiceTest {
                         priceSnapshot("051910", snapshotTime, BigDecimal.ONE)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse nxtOnly = service.getDefaultTreemap(MarketQuery.KOSPI, null, true);
-        TreemapResponse all = service.getDefaultTreemap(MarketQuery.KOSPI, null, false);
+        HeatmapResponse nxtOnly = service.getDefaultHeatmap(MarketQuery.KOSPI, null, true);
+        HeatmapResponse all = service.getDefaultHeatmap(MarketQuery.KOSPI, null, false);
 
         assertThat(nxtOnly.items())
-                .flatExtracting(TreemapSectorNode::items)
+                .flatExtracting(HeatmapSectorNode::items)
                 .extracting("stockCode")
                 .containsExactly("005930");
         assertThat(all.items())
-                .flatExtracting(TreemapSectorNode::items)
+                .flatExtracting(HeatmapSectorNode::items)
                 .extracting("stockCode")
                 .containsExactlyInAnyOrder("005930", "051910");
     }
 
     @Test
-    void getDefaultTreemap_industry_info_id로_업종을_찾아_1뎁스_노드로_묶는다() {
+    void getDefaultHeatmap_industry_info_id로_업종을_찾아_1뎁스_노드로_묶는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        // 기본 마켓맵은 custom_sector를 쓰지 않고 industry_info를 조회한다.
+        // 거래소 히트맵은 custom_sector를 쓰지 않고 industry_info를 조회한다.
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
         StockInfo skHynix = stockInfo("000660", "SK하이닉스", 50L, BigDecimal.valueOf(20));
         StockInfo lgChem = stockInfo("051910", "LG화학", 500L, BigDecimal.ONE);
@@ -603,13 +603,13 @@ class TreemapQueryServiceTest {
                         priceSnapshot("051910", snapshotTime, BigDecimal.ONE)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.snapshotTime()).isEqualTo(snapshotTime);
-        List<TreemapSectorNode> nodes = response.items();
+        List<HeatmapSectorNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        TreemapSectorNode semiconductorNode = nodes.stream()
+        HeatmapSectorNode semiconductorNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
@@ -619,7 +619,7 @@ class TreemapQueryServiceTest {
         assertThat(semiconductorNode.sectorId()).isEqualTo(0L);
         assertThat(semiconductorNode.isExcluded()).isFalse();
 
-        TreemapSectorNode unsectoredNode = nodes.stream()
+        HeatmapSectorNode unsectoredNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("미분류"))
                 .findFirst()
                 .orElseThrow();
@@ -629,14 +629,14 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_제외되었거나_빈_섹터도_필터링없이_그대로_응답된다() {
+    void getCustomHeatmap_제외되었거나_빈_섹터도_필터링없이_그대로_응답된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
         CustomSector semiconductor = sector(1L, null, "반도체");
         CustomSector empty = sector(2L, null, "빈섹터");
         empty.exclude();
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(semiconductor, empty));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor, empty));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(
                         List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
 
@@ -652,19 +652,19 @@ class TreemapQueryServiceTest {
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
-        List<TreemapSectorNode> nodes = response.items();
+        List<HeatmapSectorNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        TreemapSectorNode semiconductorNode = nodes.stream()
+        HeatmapSectorNode semiconductorNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
         assertThat(semiconductorNode.sectorId()).isEqualTo(1L);
         assertThat(semiconductorNode.isExcluded()).isFalse();
 
-        TreemapSectorNode emptyNode = nodes.stream()
+        HeatmapSectorNode emptyNode = nodes.stream()
                 .filter(node -> node.sectorName().equals("빈섹터"))
                 .findFirst()
                 .orElseThrow();
@@ -675,13 +675,13 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_자식_섹터가_있는_노드의_총액은_자기_items와_자식_합계다() {
+    void getCustomHeatmap_자식_섹터가_있는_노드의_총액은_자기_items와_자식_합계다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
         CustomSector parent = sector(1L, null, "전기/전자");
         CustomSector child = sector(2L, 1L, "반도체");
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(parent, child));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(parent, child));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "009150", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L)));
@@ -701,9 +701,9 @@ class TreemapQueryServiceTest {
                         priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
-        TreemapSectorNode parentNode = response.items().stream()
+        HeatmapSectorNode parentNode = response.items().stream()
                 .filter(node -> node.sectorName().equals("전기/전자"))
                 .findFirst()
                 .orElseThrow();
@@ -712,12 +712,12 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_가격_스냅샷이_없는_종목은_제외된다() {
+    void getCustomHeatmap_가격_스냅샷이_없는_종목은_제외된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
         CustomSector semiconductor = sector(1L, null, "반도체");
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(List.of(
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
                         CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
@@ -736,9 +736,9 @@ class TreemapQueryServiceTest {
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
-        TreemapSectorNode semiconductorNode = response.items().stream()
+        HeatmapSectorNode semiconductorNode = response.items().stream()
                 .filter(node -> node.sectorName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
@@ -746,10 +746,10 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_가격이_있어도_미배정_종목은_표시하지_않는다() {
+    void getCustomHeatmap_가격이_있어도_미배정_종목은_표시하지_않는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(
                         List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
         when(stockInfoCacheService.getCache())
@@ -764,7 +764,7 @@ class TreemapQueryServiceTest {
                         priceSnapshot("005930", snapshotTime, BigDecimal.TEN),
                         priceSnapshot("000660", snapshotTime, BigDecimal.valueOf(20))));
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.items()).hasSize(1);
         assertThat(response.items().get(0).items()).extracting("stockCode").containsExactly("005930");
@@ -772,10 +772,10 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_박스_시가총액은_전일_종가_기준이고_지금_시가총액은_따로_준다() {
+    void getCustomHeatmap_박스_시가총액은_전일_종가_기준이고_지금_시가총액은_따로_준다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        when(treemapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
-        when(treemapStockSectorRepository.findAll())
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
+        when(heatmapStockSectorRepository.findAll())
                 .thenReturn(
                         List.of(CustomStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
         when(stockInfoCacheService.getCache())
@@ -786,7 +786,7 @@ class TreemapQueryServiceTest {
         when(sectorPriceCacheService.getCache(Market.KOSPI, snapshotTime))
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.valueOf(20))));
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
         var item = response.items().get(0).items().get(0);
         assertThat(item.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(1000));
@@ -806,11 +806,11 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_섹터가_하나도_없으면_빈_리스트를_반환한다() {
+    void getCustomHeatmap_섹터가_하나도_없으면_빈_리스트를_반환한다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        when(treemapSectorRepository.findAll()).thenReturn(List.of());
-        when(treemapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache())
                 .thenReturn(Map.of("005930", stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN)));
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
@@ -820,17 +820,17 @@ class TreemapQueryServiceTest {
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.items()).isEmpty();
     }
 
     @Test
-    void getCustomTreemap_그_시각에_지수_스냅샷이_있으면_marketOverview로_붙는다() {
+    void getCustomHeatmap_그_시각에_지수_스냅샷이_있으면_marketOverview로_붙는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        when(treemapSectorRepository.findAll()).thenReturn(List.of());
-        when(treemapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
@@ -838,7 +838,7 @@ class TreemapQueryServiceTest {
         when(marketOverviewSnapshotRepository.findBySnapshotTime(snapshotTime))
                 .thenReturn(List.of(marketOverviewSnapshot(Market.KOSPI, snapshotTime, BigDecimal.valueOf(1.23))));
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.marketOverview()).isNotNull();
         assertThat(response.marketOverview().market()).isEqualTo(Market.KOSPI);
@@ -846,18 +846,18 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_마켓이_여럿이면_단일_지수값이_없어_marketOverview가_null이다() {
+    void getCustomHeatmap_마켓이_여럿이면_단일_지수값이_없어_marketOverview가_null이다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         List<Market> markets = List.of(Market.KOSPI, Market.KOSDAQ);
 
-        when(treemapSectorRepository.findAll()).thenReturn(List.of());
-        when(treemapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(markets), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.ALL_STOCK, null);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.ALL_STOCK, null);
 
         // 마켓이 여럿이면 합쳐서 보여줄 단일 지수값이 없으므로, 지수 스냅샷 자체를 조회하지 않고 곧장 null.
         assertThat(response.marketOverview()).isNull();
@@ -865,16 +865,16 @@ class TreemapQueryServiceTest {
     }
 
     @Test
-    void getCustomTreemap_snapshotTime을_명시하면_최신이_아니라_그_시각_그대로_쓴다() {
+    void getCustomHeatmap_snapshotTime을_명시하면_최신이_아니라_그_시각_그대로_쓴다() {
         LocalDateTime requestedTime = LocalDateTime.of(2026, 7, 31, 10, 5);
-        when(treemapSectorRepository.findAll()).thenReturn(List.of());
-        when(treemapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(Market.KOSPI, requestedTime))
                 .thenReturn(true);
         when(marketOverviewSnapshotRepository.findBySnapshotTime(requestedTime)).thenReturn(List.of());
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.KOSPI, requestedTime);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.KOSPI, requestedTime);
 
         assertThat(response.snapshotTime()).isEqualTo(requestedTime);
         // 명시한 시각이 있으면 "최신 공통 시각" 조회는 부르지 않는다 — 가까운 시각으로 대체하지 않는다.
@@ -884,16 +884,16 @@ class TreemapQueryServiceTest {
 
     // ALL_STOCK인데 그 시각에 코스피만 있고 코스닥은 없는 경우 — 반쪽 트리를 내려주면 안 된다(결정 4).
     @Test
-    void getCustomTreemap_snapshotTime에_요청_마켓_중_하나라도_없으면_빈_응답이다() {
+    void getCustomHeatmap_snapshotTime에_요청_마켓_중_하나라도_없으면_빈_응답이다() {
         LocalDateTime requestedTime = LocalDateTime.of(2026, 7, 31, 10, 5);
         when(sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(Market.KOSPI, requestedTime))
                 .thenReturn(true);
         when(sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(Market.KOSDAQ, requestedTime))
                 .thenReturn(false);
 
-        TreemapResponse response = service.getCustomTreemap(MarketQuery.ALL_STOCK, requestedTime);
+        HeatmapResponse response = service.getCustomHeatmap(MarketQuery.ALL_STOCK, requestedTime);
 
-        assertThat(response).isEqualTo(TreemapResponse.empty());
+        assertThat(response).isEqualTo(HeatmapResponse.empty());
     }
 
     @Test
@@ -1511,8 +1511,8 @@ class TreemapQueryServiceTest {
     }
 
     private void stubSectorTree(List<CustomSector> sectors, List<CustomStockSector> assignments) {
-        when(treemapSectorRepository.findAll()).thenReturn(sectors);
-        when(treemapStockSectorRepository.findAll()).thenReturn(assignments);
+        when(heatmapSectorRepository.findAll()).thenReturn(sectors);
+        when(heatmapStockSectorRepository.findAll()).thenReturn(assignments);
     }
 
     private void stubStockCache(StockInfo... stocks) {
@@ -1631,10 +1631,10 @@ class TreemapQueryServiceTest {
             when(sectorPriceCacheService.getCache(Market.KOSPI, time))
                     .thenReturn(Map.of("005930", new CachedStockPrice(BigDecimal.valueOf(110), BigDecimal.ONE, time)));
         }
-        TreemapResponse before =
-                service.getDefaultTreemap(MarketQuery.KOSPI, date.atTime(16, 35), false, ChangeRateMode.AFTER_HOURS);
-        TreemapResponse boundary =
-                service.getDefaultTreemap(MarketQuery.KOSPI, date.atTime(16, 40), false, ChangeRateMode.AFTER_HOURS);
+        HeatmapResponse before =
+                service.getDefaultHeatmap(MarketQuery.KOSPI, date.atTime(16, 35), false, ChangeRateMode.AFTER_HOURS);
+        HeatmapResponse boundary =
+                service.getDefaultHeatmap(MarketQuery.KOSPI, date.atTime(16, 40), false, ChangeRateMode.AFTER_HOURS);
         assertThat(before.items().get(0).items().get(0).changeRate()).isEqualByComparingTo(BigDecimal.ONE);
         assertThat(boundary.items().get(0).items().get(0).changeRate()).isEqualByComparingTo(BigDecimal.TEN);
     }
@@ -1650,7 +1650,7 @@ class TreemapQueryServiceTest {
                 .thenReturn(true);
         when(sectorPriceCacheService.getCache(Market.KOSPI, time))
                 .thenReturn(Map.of("005930", new CachedStockPrice(BigDecimal.TEN, BigDecimal.ONE, time)));
-        assertThat(service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.AFTER_HOURS)
+        assertThat(service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.AFTER_HOURS)
                         .items()
                         .get(0)
                         .items()
@@ -1678,7 +1678,7 @@ class TreemapQueryServiceTest {
         when(stockInfoCacheService.getCache()).thenReturn(Map.of(stock.getStockCode(), stock));
         stubOfficialClose(Map.of("005930", BigDecimal.valueOf(110)), Map.of("005930", BigDecimal.valueOf(100)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time);
 
         var item = response.items().get(0).items().get(0);
         assertThat(response.snapshotTime()).isEqualTo(time);
@@ -1705,7 +1705,7 @@ class TreemapQueryServiceTest {
                         "444444", BigDecimal.valueOf(50)),
                 Map.of("222222", BigDecimal.ZERO, "333333", BigDecimal.valueOf(10), "444444", BigDecimal.valueOf(40)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time);
 
         var items = response.items().get(0).items();
         assertThat(items).extracting(item -> item.stockCode()).containsExactly("444444");
@@ -1719,7 +1719,7 @@ class TreemapQueryServiceTest {
         when(stockInfoCacheService.getCache()).thenReturn(Map.of(stock.getStockCode(), stock));
         stubOfficialClose(Map.of("005930", BigDecimal.valueOf(120)), Map.of("005930", BigDecimal.valueOf(100)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
 
         assertThat(response.items().get(0).items().get(0).changeRate()).isEqualByComparingTo("20");
         Mockito.verify(sectorPriceSnapshotRepository, Mockito.never())
@@ -1733,7 +1733,7 @@ class TreemapQueryServiceTest {
         when(stockInfoCacheService.getCache()).thenReturn(Map.of(stock.getStockCode(), stock));
         stubOfficialClose(Map.of("005930", BigDecimal.valueOf(120)), Map.of("005930", BigDecimal.valueOf(100)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
 
         assertThat(response.items().get(0).items().get(0).changeRate()).isEqualByComparingTo("20");
         Mockito.verify(sectorPriceSnapshotRepository, Mockito.never())
@@ -1745,7 +1745,7 @@ class TreemapQueryServiceTest {
         LocalDateTime time = OFFICIAL_DAY.atTime(15, 41);
         stubOfficialClose(Map.of("005930", BigDecimal.valueOf(120)), Map.of("005930", BigDecimal.valueOf(100)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY);
 
         assertThat(response.items()).isEmpty();
     }
@@ -1762,7 +1762,7 @@ class TreemapQueryServiceTest {
                 .thenReturn(
                         Map.of("005930", new CachedStockPrice(BigDecimal.valueOf(110), BigDecimal.valueOf(10), time)));
 
-        var item = service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY)
+        var item = service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.DAILY)
                 .items()
                 .get(0)
                 .items()
@@ -1784,7 +1784,7 @@ class TreemapQueryServiceTest {
                 .thenReturn(
                         Map.of("005930", new CachedStockPrice(BigDecimal.valueOf(110), BigDecimal.valueOf(10), time)));
 
-        var item = service.getDefaultTreemap(MarketQuery.KOSPI, time, false, ChangeRateMode.AFTER_HOURS)
+        var item = service.getDefaultHeatmap(MarketQuery.KOSPI, time, false, ChangeRateMode.AFTER_HOURS)
                 .items()
                 .get(0)
                 .items()
@@ -1809,7 +1809,7 @@ class TreemapQueryServiceTest {
                         "005930", new CachedStockPrice(BigDecimal.valueOf(103), BigDecimal.valueOf(3), time),
                         "000660", new CachedStockPrice(BigDecimal.valueOf(9), BigDecimal.valueOf(2), time)));
 
-        TreemapResponse response = service.getDefaultTreemap(MarketQuery.KOSPI, time);
+        HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, time);
 
         var items = response.items().stream()
                 .flatMap(node -> node.items().stream())
@@ -1837,7 +1837,7 @@ class TreemapQueryServiceTest {
                         new CachedStockPrice(
                                 BigDecimal.valueOf(3380), BigDecimal.ZERO, time, BigDecimal.valueOf(3380))));
 
-        var item = service.getDefaultTreemap(MarketQuery.KOSPI, time)
+        var item = service.getDefaultHeatmap(MarketQuery.KOSPI, time)
                 .items()
                 .get(0)
                 .items()
@@ -1866,7 +1866,7 @@ class TreemapQueryServiceTest {
                                 new CachedStockPrice(
                                         BigDecimal.valueOf(100), BigDecimal.ONE, time, BigDecimal.valueOf(99))));
 
-        var items = service.getDefaultTreemap(MarketQuery.KOSPI, time).items().stream()
+        var items = service.getDefaultHeatmap(MarketQuery.KOSPI, time).items().stream()
                 .flatMap(node -> node.items().stream())
                 .collect(Collectors.toMap(item -> item.stockCode(), Function.identity()));
 
@@ -1881,7 +1881,7 @@ class TreemapQueryServiceTest {
         when(stockInfoCacheService.getCache()).thenReturn(Map.of("203400", stock));
         stubOfficialClose(Map.of("203400", BigDecimal.valueOf(3380)), Map.of("203400", BigDecimal.valueOf(676)));
 
-        var item = service.getDefaultTreemap(MarketQuery.KOSPI, time)
+        var item = service.getDefaultHeatmap(MarketQuery.KOSPI, time)
                 .items()
                 .get(0)
                 .items()
@@ -1906,7 +1906,7 @@ class TreemapQueryServiceTest {
                         new CachedStockPrice(
                                 BigDecimal.valueOf(3380), BigDecimal.ZERO, time, BigDecimal.valueOf(3380))));
 
-        var item = service.getDefaultTreemap(MarketQuery.KOSPI, time)
+        var item = service.getDefaultHeatmap(MarketQuery.KOSPI, time)
                 .items()
                 .get(0)
                 .items()

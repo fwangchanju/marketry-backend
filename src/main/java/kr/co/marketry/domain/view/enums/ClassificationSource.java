@@ -9,7 +9,7 @@ import kr.co.marketry.common.exception.ErrorCode;
  * <ul>
  *   <li>{@code KRX} — 한국거래소 분류. 누구나
  *   <li>{@code MARKETRY} — 운영자가 올려 둔 고정본. 로그인 없이 누구나 읽기만 한다
- *   <li>{@code MINE} — 로그인한 본인의 분류(내 분류)
+ *   <li>{@code MINE} — 로그인한 본인의 분류(내 기준)
  * </ul>
  */
 public enum ClassificationSource {
@@ -31,7 +31,7 @@ public enum ClassificationSource {
         throw new BadRequestException(ErrorCode.CLASSIFICATION_SOURCE_INVALID, source);
     }
 
-    /** {@code source}가 없으면 옛 {@code isCustom}대로(true=내 분류, false=거래소), 있으면 {@code isCustom}은 무시한다. */
+    /** {@code source}가 없으면 옛 {@code isCustom}대로(true=내 기준, false=거래소), 있으면 {@code isCustom}은 무시한다. */
     public static ClassificationSource resolve(String source, boolean isCustom) {
         if (source == null) {
             if (isCustom) {

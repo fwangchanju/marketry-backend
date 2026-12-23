@@ -23,26 +23,26 @@ class CalendarReadTransactionBoundaryTest {
     @Test
     void 달력을_읽는_HTTP_진입점은_바깥_트랜잭션_없이_시작한다() throws NoSuchMethodException {
         List<Method> entryPoints = List.of(
-                TreemapQueryService.class.getMethod(
-                        "getDefaultTreemap",
+                HeatmapQueryService.class.getMethod(
+                        "getDefaultHeatmap",
                         MarketQuery.class,
                         LocalDateTime.class,
                         boolean.class,
                         ChangeRateMode.class),
-                TreemapQueryService.class.getMethod(
-                        "getCustomTreemap",
+                HeatmapQueryService.class.getMethod(
+                        "getCustomHeatmap",
                         MarketQuery.class,
                         LocalDateTime.class,
                         boolean.class,
                         ChangeRateMode.class),
-                TreemapQueryService.class.getMethod(
-                        "getPublishedTreemap",
+                HeatmapQueryService.class.getMethod(
+                        "getPublishedHeatmap",
                         MarketQuery.class,
                         LocalDateTime.class,
                         boolean.class,
                         ChangeRateMode.class),
-                TreemapQueryService.class.getMethod("getClosingSnapshotDays", MarketQuery.class, YearMonth.class),
-                TreemapQueryService.class.getMethod("getTradingDayGap", LocalDate.class, LocalDate.class),
+                HeatmapQueryService.class.getMethod("getClosingSnapshotDays", MarketQuery.class, YearMonth.class),
+                HeatmapQueryService.class.getMethod("getTradingDayGap", LocalDate.class, LocalDate.class),
                 MarketQueryService.class.getMethod("getMarketSummary"),
                 MarketIndexHistoryService.class.getMethod("getClosingHistory", YearMonth.class),
                 SectorPriceSnapshotService.class.getMethod("findClosingSnapshotTimes", List.class, YearMonth.class));

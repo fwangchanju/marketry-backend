@@ -17,25 +17,25 @@ import kr.co.marketry.domain.custom.service.CustomScaleService;
 import kr.co.marketry.domain.custom.service.CustomSectorService;
 import kr.co.marketry.domain.custom.service.CustomValueTierThresholdService;
 import kr.co.marketry.domain.stock.enums.MarketCalendarStatus;
+import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse.TimeWindow;
-import kr.co.marketry.domain.view.dto.TreemapResponse;
 import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
+import kr.co.marketry.domain.view.service.HeatmapQueryService;
 import kr.co.marketry.domain.view.service.MarketTradingScheduleService;
-import kr.co.marketry.domain.view.service.TreemapQueryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 // 이 레포엔 컨트롤러 테스트도 @WebMvcTest 의존성도 없다(테스트 기준 문서 참고) — 여기서만 standaloneSetup으로
 // 날짜 바인딩과 시간표 응답 형식을 좁게 확인한다. @WebMvcTest 등 새 의존성은 더하지 않는다.
-class TreemapControllerTest {
+class HeatmapControllerTest {
 
-    private final TreemapQueryService treemapQueryService = mock(TreemapQueryService.class);
+    private final HeatmapQueryService heatmapQueryService = mock(HeatmapQueryService.class);
     private final MarketTradingScheduleService tradingScheduleService = mock(MarketTradingScheduleService.class);
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new TreemapController(
-                    treemapQueryService,
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new HeatmapController(
+                    heatmapQueryService,
                     mock(kr.co.marketry.domain.stock.service.PriceAdjustmentService.class),
                     mock(CustomSectorService.class),
                     mock(CustomScaleService.class),
@@ -67,111 +67,111 @@ class TreemapControllerTest {
     }
 
     @Test
-    void getTreemap_snapshotTime이_LocalDateTime으로_바인딩된다() throws Exception {
+    void getHeatmap_snapshotTime이_LocalDateTime으로_바인딩된다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 9, 22, 10, 5, 0);
-        when(treemapQueryService.getCustomTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
-                .thenReturn(TreemapResponse.empty());
+        when(heatmapQueryService.getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=true&snapshotTime=2026-09-22T10:05:00"));
 
-        verify(treemapQueryService)
-                .getCustomTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false);
+        verify(heatmapQueryService)
+                .getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false);
     }
 
     @Test
-    void getTreemap_nxtOnly가_내_분류에도_전달된다() throws Exception {
-        when(treemapQueryService.getCustomTreemap(
+    void getHeatmap_nxtOnly가_내_분류에도_전달된다() throws Exception {
+        when(heatmapQueryService.getCustomHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=true&nxtOnly=true"));
 
-        verify(treemapQueryService)
-                .getCustomTreemap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
+        verify(heatmapQueryService)
+                .getCustomHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
     }
 
     @Test
-    void getTreemap_snapshotTime이_없으면_null로_바인딩된다() throws Exception {
-        when(treemapQueryService.getDefaultTreemap(
+    void getHeatmap_snapshotTime이_없으면_null로_바인딩된다() throws Exception {
+        when(heatmapQueryService.getDefaultHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=false"));
 
-        verify(treemapQueryService)
-                .getDefaultTreemap(eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false));
+        verify(heatmapQueryService)
+                .getDefaultHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false));
     }
 
     @Test
-    void getTreemap_nxtOnly가_거래소_분류에_전달된다() throws Exception {
-        when(treemapQueryService.getDefaultTreemap(
+    void getHeatmap_nxtOnly가_거래소_분류에_전달된다() throws Exception {
+        when(heatmapQueryService.getDefaultHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=false&nxtOnly=true"));
 
-        verify(treemapQueryService)
-                .getDefaultTreemap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
+        verify(heatmapQueryService)
+                .getDefaultHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(true), eq(ChangeRateMode.DAILY), eq(false));
     }
 
     @Test
-    void getTreemap_basis가_afterHours면_시간외_기준으로_전달된다() throws Exception {
-        when(treemapQueryService.getDefaultTreemap(
+    void getHeatmap_basis가_afterHours면_시간외_기준으로_전달된다() throws Exception {
+        when(heatmapQueryService.getDefaultHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.AFTER_HOURS), eq(false)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=false&basis=afterHours"));
 
-        verify(treemapQueryService)
-                .getDefaultTreemap(
+        verify(heatmapQueryService)
+                .getDefaultHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.AFTER_HOURS), eq(false));
     }
 
     @Test
-    void getTreemap_includeSuspended가_분류별로_전달된다() throws Exception {
-        when(treemapQueryService.getDefaultTreemap(
+    void getHeatmap_includeSuspended가_분류별로_전달된다() throws Exception {
+        when(heatmapQueryService.getDefaultHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true)))
-                .thenReturn(TreemapResponse.empty());
-        when(treemapQueryService.getPublishedTreemap(
+                .thenReturn(HeatmapResponse.empty());
+        when(heatmapQueryService.getPublishedHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true)))
-                .thenReturn(TreemapResponse.empty());
-        when(treemapQueryService.getCustomTreemap(
+                .thenReturn(HeatmapResponse.empty());
+        when(heatmapQueryService.getCustomHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=ALL_STOCK&source=KRX&includeSuspended=true"));
         mockMvc.perform(get("/api/map?market=ALL_STOCK&source=MARKETRY&includeSuspended=true"));
         mockMvc.perform(get("/api/map?market=ALL_STOCK&source=MINE&includeSuspended=true"));
 
-        verify(treemapQueryService)
-                .getDefaultTreemap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
-        verify(treemapQueryService)
-                .getPublishedTreemap(
+        verify(heatmapQueryService)
+                .getDefaultHeatmap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
+        verify(heatmapQueryService)
+                .getPublishedHeatmap(
                         eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
-        verify(treemapQueryService)
-                .getCustomTreemap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
+        verify(heatmapQueryService)
+                .getCustomHeatmap(eq(MarketQuery.ALL_STOCK), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(true));
     }
 
     @Test
-    void getTreemap_모르는_basis_값은_기본_기준으로_본다() throws Exception {
-        when(treemapQueryService.getDefaultTreemap(
+    void getHeatmap_모르는_basis_값은_기본_기준으로_본다() throws Exception {
+        when(heatmapQueryService.getDefaultHeatmap(
                         eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false)))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&isCustom=false&basis=whatever"));
 
-        verify(treemapQueryService)
-                .getDefaultTreemap(eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false));
+        verify(heatmapQueryService)
+                .getDefaultHeatmap(eq(MarketQuery.KOSPI), isNull(), eq(false), eq(ChangeRateMode.DAILY), eq(false));
     }
 
-    private static TreemapResponse filledResponse(LocalDateTime snapshotTime) {
-        return new TreemapResponse(snapshotTime, List.of(), null, null, null, 0);
+    private static HeatmapResponse filledResponse(LocalDateTime snapshotTime) {
+        return new HeatmapResponse(snapshotTime, List.of(), null, null, null, 0);
     }
 
     @Test
     void 지난_시각의_공용_분류_지도는_Cloudflare가_10분_보관하고_브라우저는_보관하지_않는다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
-        when(treemapQueryService.getPublishedTreemap(
+        when(heatmapQueryService.getPublishedHeatmap(
                         MarketQuery.ALL_STOCK, snapshotTime, false, ChangeRateMode.DAILY, false))
                 .thenReturn(filledResponse(snapshotTime));
 
@@ -183,7 +183,7 @@ class TreemapControllerTest {
     @Test
     void 거래소_분류의_지난_시각_지도도_보관한다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
-        when(treemapQueryService.getDefaultTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+        when(heatmapQueryService.getDefaultHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
                 .thenReturn(filledResponse(snapshotTime));
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=KRX&snapshotTime=2026-12-16T10:00:00"))
@@ -193,7 +193,7 @@ class TreemapControllerTest {
     @Test
     void 내_분류_지도는_사람마다_달라_보관하지_않는다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 16, 10, 0, 0);
-        when(treemapQueryService.getCustomTreemap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
+        when(heatmapQueryService.getCustomHeatmap(MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
                 .thenReturn(filledResponse(snapshotTime));
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=MINE&snapshotTime=2026-12-16T10:00:00"))
@@ -202,7 +202,7 @@ class TreemapControllerTest {
 
     @Test
     void 시각을_주지_않은_최신_지도는_보관하지_않는다() throws Exception {
-        when(treemapQueryService.getPublishedTreemap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY, false))
+        when(heatmapQueryService.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY, false))
                 .thenReturn(filledResponse(LocalDateTime.of(2026, 12, 17, 10, 0, 0)));
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=MARKETRY")).andExpect(header().doesNotExist("Cache-Control"));
@@ -211,9 +211,9 @@ class TreemapControllerTest {
     @Test
     void 그_시각_자료가_없는_빈_응답은_보관하지_않는다() throws Exception {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 12, 9, 10, 0, 0);
-        when(treemapQueryService.getPublishedTreemap(
+        when(heatmapQueryService.getPublishedHeatmap(
                         MarketQuery.KOSPI, snapshotTime, false, ChangeRateMode.DAILY, false))
-                .thenReturn(TreemapResponse.empty());
+                .thenReturn(HeatmapResponse.empty());
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=MARKETRY&snapshotTime=2026-12-09T10:00:00"))
                 .andExpect(header().doesNotExist("Cache-Control"));

@@ -24,9 +24,9 @@ class MarketQueryServiceTest {
 
     private final MarketOverviewSnapshotRepository repository = mock(MarketOverviewSnapshotRepository.class);
     private final SectorPriceSnapshotService sectorPriceSnapshotService = mock(SectorPriceSnapshotService.class);
-    private final TreemapQueryService treemapQueryService = mock(TreemapQueryService.class);
+    private final HeatmapQueryService heatmapQueryService = mock(HeatmapQueryService.class);
     private final MarketQueryService service =
-            new MarketQueryService(repository, sectorPriceSnapshotService, treemapQueryService);
+            new MarketQueryService(repository, sectorPriceSnapshotService, heatmapQueryService);
 
     @Test
     void 시장_추이는_마켓별_날짜별_마지막_수집값_최근_5일을_반환한다() {

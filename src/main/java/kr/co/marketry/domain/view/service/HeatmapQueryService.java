@@ -45,6 +45,10 @@ import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
 import kr.co.marketry.domain.stock.service.StockIndustryNameResolver;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
+import kr.co.marketry.domain.view.dto.HeatmapItem;
+import kr.co.marketry.domain.view.dto.HeatmapResponse;
+import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
+import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
 import kr.co.marketry.domain.view.dto.MarketIndexChangeRate;
 import kr.co.marketry.domain.view.dto.MarketOverviewItem;
 import kr.co.marketry.domain.view.dto.SectorChangeRateItem;
@@ -56,10 +60,6 @@ import kr.co.marketry.domain.view.dto.SnapshotResponse;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.dto.TradingDayGapResponse;
-import kr.co.marketry.domain.view.dto.TreemapItem;
-import kr.co.marketry.domain.view.dto.TreemapResponse;
-import kr.co.marketry.domain.view.dto.TreemapSectorNode;
-import kr.co.marketry.domain.view.dto.TreemapSnapshotDay;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
@@ -73,11 +73,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class TreemapQueryService {
+public class HeatmapQueryService {
 
     private static final String UNSECTORED = "미분류";
     private static final long NO_PARENT_KEY = 0L;
-    /** 기본 마켓맵은 어드민이 구성한 섹터 트리를 안 쓰므로 exclude 판정 대상 자체가 아님 — id는 관례상 0 고정 */
+    /** 거래소 히트맵은 어드민이 구성한 섹터 트리를 안 쓰므로 exclude 판정 대상 자체가 아님 — id는 관례상 0 고정 */
     private static final Long NO_SECTOR_ID = 0L;
 
     private static final int TOP_N = 2;
@@ -113,30 +113,30 @@ public class TreemapQueryService {
                 .toList();
     }
 
-    /** 기본 마켓맵: stock_info 섹터 그대로(override 없이) 기준, 자식 없는 1뎁스 노드로 감싸서 반환
-     * (getCustomTreemap과 응답 모양 통일). snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
+    /** 거래소 히트맵: stock_info 섹터 그대로(override 없이) 기준, 자식 없는 1뎁스 노드로 감싸서 반환
+     * (getCustomHeatmap과 응답 모양 통일). snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getDefaultTreemap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
-        return getDefaultTreemap(marketQuery, snapshotTime, false);
+    public HeatmapResponse getDefaultHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
+        return getDefaultHeatmap(marketQuery, snapshotTime, false);
     }
 
     /** nxtOnly면 NXT 거래 가능 종목만 담는다. 업종 분류와 가격은 그대로다(가격은 KRX·NXT 통합 가격). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getDefaultTreemap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
-        return getDefaultTreemap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
+    public HeatmapResponse getDefaultHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
+        return getDefaultHeatmap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
     }
 
     /** basis가 AFTER_HOURS면 등락률을 그날 정규장 종가 대비로 계산해서 담는다(적용 조건은 {@link #applyBasis}). */
     // 달력 조회가 REQUIRES_NEW이므로 지도 전체에서 연결을 점유한 채 두 번째 연결을 기다리지 않는다.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getDefaultTreemap(
+    public HeatmapResponse getDefaultHeatmap(
             MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly, ChangeRateMode basis) {
-        return getDefaultTreemap(marketQuery, snapshotTime, nxtOnly, basis, false);
+        return getDefaultHeatmap(marketQuery, snapshotTime, nxtOnly, basis, false);
     }
 
     /** includeSuspended면 연속 5거래일 정지로 지도·평균에서 빼는 종목도 담는다 — 업종 표가 전체 종목 수와 맞도록 쓴다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getDefaultTreemap(
+    public HeatmapResponse getDefaultHeatmap(
             MarketQuery marketQuery,
             LocalDateTime snapshotTime,
             boolean nxtOnly,
@@ -145,11 +145,11 @@ public class TreemapQueryService {
         List<Market> markets = marketQuery.toMarkets();
         return resolveSnapshotTime(markets, snapshotTime, basis)
                 .map(resolvedSnapshotTime ->
-                        buildDefaultTreemap(markets, resolvedSnapshotTime, nxtOnly, basis, includeSuspended))
-                .orElseGet(TreemapResponse::empty);
+                        buildDefaultHeatmap(markets, resolvedSnapshotTime, nxtOnly, basis, includeSuspended))
+                .orElseGet(HeatmapResponse::empty);
     }
 
-    private TreemapResponse buildDefaultTreemap(
+    private HeatmapResponse buildDefaultHeatmap(
             List<Market> markets,
             LocalDateTime latestSnapshotTime,
             boolean nxtOnly,
@@ -166,7 +166,7 @@ public class TreemapQueryService {
                 ? stockTradingSuspensionService.findExcludedStockCodes(latestSnapshotTime.toLocalDate())
                 : Set.of();
 
-        Map<String, List<TreemapItem>> grouped = candidates.stream()
+        Map<String, List<HeatmapItem>> grouped = candidates.stream()
                 .filter(stockInfo -> priceMap.containsKey(stockInfo.getStockCode()))
                 .collect(Collectors.groupingBy(
                         stockInfo -> suspendedStockCodes.contains(stockInfo.getStockCode())
@@ -174,19 +174,19 @@ public class TreemapQueryService {
                                 : normalizeSectorName(industryNameByStockCode.get(stockInfo.getStockCode())),
                         Collectors.mapping(
                                 stockInfo ->
-                                        toTreemapItem(stockInfo, priceMap.get(stockInfo.getStockCode()), sortedTiers),
+                                        toHeatmapItem(stockInfo, priceMap.get(stockInfo.getStockCode()), sortedTiers),
                                 Collectors.toList())));
 
-        List<TreemapSectorNode> nodes = grouped.entrySet().stream()
+        List<HeatmapSectorNode> nodes = grouped.entrySet().stream()
                 .map(entry -> {
-                    List<TreemapItem> items = entry.getValue();
+                    List<HeatmapItem> items = entry.getValue();
                     BigDecimal totalMarketValue =
-                            items.stream().map(TreemapItem::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
-                    return TreemapSectorNode.leaf(NO_SECTOR_ID, entry.getKey(), totalMarketValue, items);
+                            items.stream().map(HeatmapItem::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    return HeatmapSectorNode.leaf(NO_SECTOR_ID, entry.getKey(), totalMarketValue, items);
                 })
                 .toList();
 
-        return new TreemapResponse(
+        return new HeatmapResponse(
                 latestSnapshotTime,
                 nodes,
                 findSingleMarketOverview(markets, latestSnapshotTime),
@@ -197,56 +197,56 @@ public class TreemapQueryService {
                 includeSuspended ? 0 : countSuspendedStocks(markets, latestSnapshotTime, nxtOnly, basis));
     }
 
-    /** 커스텀 마켓맵: 사용자가 구성한 섹터 트리에 배정된 종목만 반환한다.
+    /** 내 기준 히트맵: 사용자가 구성한 섹터 트리에 배정된 종목만 반환한다.
      * snapshotTime이 없으면 최신, 있으면 그 시각 그대로(결정 4). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getCustomTreemap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
-        return getCustomTreemap(marketQuery, snapshotTime, false);
+    public HeatmapResponse getCustomHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime) {
+        return getCustomHeatmap(marketQuery, snapshotTime, false);
     }
 
-    /** nxtOnly면 내 분류 트리에서 NXT 거래 가능 종목만 남긴다. 분류와 가격(KRX·NXT 통합 가격)은 그대로다. */
+    /** nxtOnly면 내 기준 트리에서 NXT 거래 가능 종목만 남긴다. 분류와 가격(KRX·NXT 통합 가격)은 그대로다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getCustomTreemap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
-        return getCustomTreemap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
+    public HeatmapResponse getCustomHeatmap(MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly) {
+        return getCustomHeatmap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getCustomTreemap(
+    public HeatmapResponse getCustomHeatmap(
             MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly, ChangeRateMode basis) {
-        return getCustomTreemap(marketQuery, snapshotTime, nxtOnly, basis, false);
+        return getCustomHeatmap(marketQuery, snapshotTime, nxtOnly, basis, false);
     }
 
     /** includeSuspended면 연속 5거래일 정지로 지도·평균에서 빼는 종목도 담는다 — 업종 표가 전체 종목 수와 맞도록 쓴다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getCustomTreemap(
+    public HeatmapResponse getCustomHeatmap(
             MarketQuery marketQuery,
             LocalDateTime snapshotTime,
             boolean nxtOnly,
             ChangeRateMode basis,
             boolean includeSuspended) {
-        return getUserTreemap(marketQuery, snapshotTime, nxtOnly, basis, CurrentUser.requireId(), includeSuspended);
+        return getUserHeatmap(marketQuery, snapshotTime, nxtOnly, basis, CurrentUser.requireId(), includeSuspended);
     }
 
     /** MARKETRY: 운영자가 올린 고정본(발행 사용자)의 분류 기준 — 로그인 없이 누구나 읽는다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getPublishedTreemap(
+    public HeatmapResponse getPublishedHeatmap(
             MarketQuery marketQuery, LocalDateTime snapshotTime, boolean nxtOnly, ChangeRateMode basis) {
-        return getPublishedTreemap(marketQuery, snapshotTime, nxtOnly, basis, false);
+        return getPublishedHeatmap(marketQuery, snapshotTime, nxtOnly, basis, false);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public TreemapResponse getPublishedTreemap(
+    public HeatmapResponse getPublishedHeatmap(
             MarketQuery marketQuery,
             LocalDateTime snapshotTime,
             boolean nxtOnly,
             ChangeRateMode basis,
             boolean includeSuspended) {
-        return getUserTreemap(
+        return getUserHeatmap(
                 marketQuery, snapshotTime, nxtOnly, basis, marketryProperties.publishedUserId(), includeSuspended);
     }
 
-    /** 비즈니스 로직: dataUserId의 분류 데이터로 커스텀 마켓맵을 만든다. */
-    private TreemapResponse getUserTreemap(
+    /** 비즈니스 로직: dataUserId의 분류 데이터로 대·중·소분류 히트맵을 만든다. */
+    private HeatmapResponse getUserHeatmap(
             MarketQuery marketQuery,
             LocalDateTime snapshotTime,
             boolean nxtOnly,
@@ -256,8 +256,8 @@ public class TreemapQueryService {
         List<Market> markets = marketQuery.toMarkets();
         return resolveSnapshotTime(markets, snapshotTime, basis)
                 .map(resolvedSnapshotTime ->
-                        buildCustomTreemap(markets, resolvedSnapshotTime, dataUserId, nxtOnly, basis, includeSuspended))
-                .orElseGet(TreemapResponse::empty);
+                        buildCustomHeatmap(markets, resolvedSnapshotTime, dataUserId, nxtOnly, basis, includeSuspended))
+                .orElseGet(HeatmapResponse::empty);
     }
 
     /** from(포함하지 않음)부터 to(포함)까지의 거래일 수. 거래일은 시장 시간표(휴장일·주말 제외)로 센다. */
@@ -268,9 +268,9 @@ public class TreemapQueryService {
 
     /** 달력에서 고를 수 있는 날짜 — 그 달의 거래일 중 종가 데이터(KRX)나 현재가 데이터의 종가가 있는 날과 그 시각. 시각을 snapshotTime으로 넘기면 그날 종가 지도를 받는다. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<TreemapSnapshotDay> getClosingSnapshotDays(MarketQuery marketQuery, YearMonth month) {
+    public List<HeatmapSnapshotDay> getClosingSnapshotDays(MarketQuery marketQuery, YearMonth month) {
         return sectorPriceSnapshotService.findClosingSnapshotTimes(marketQuery.toMarkets(), month).entrySet().stream()
-                .map(entry -> new TreemapSnapshotDay(entry.getKey(), entry.getValue()))
+                .map(entry -> new HeatmapSnapshotDay(entry.getKey(), entry.getValue()))
                 .toList();
     }
 
@@ -292,7 +292,7 @@ public class TreemapQueryService {
     }
 
     /**
-     * 마켓맵 섹터별 등락률 랭킹 — 텔레그램 발송 경로처럼 이미 확정된 dataTime을 그대로
+     * 히트맵 섹터별 등락률 랭킹 — 텔레그램 발송 경로처럼 이미 확정된 dataTime을 그대로
      * 써야 하는 호출부(getTopSectorRankings)용이라 시각을 인자로 받는다. 그 시각에 지수 스냅샷이
      * 없으면(부분 실패로 아예 없는 경우) 조용히 비워서 내려준다 — 다른 시점 값으로 대체하지 않는다.
      */
@@ -318,7 +318,7 @@ public class TreemapQueryService {
 
     /**
      * markets가 정확히 snapshotTime 시각에 가진 섹터별 현재/직전(beforeMinutes분 전) 등락률 랭킹 —
-     * 마켓마다 그 시각의 커스텀 트리를 빌드해 합산한다(결정 1). 합산 결과(섹터별 구간 원시 합계)가
+     * 마켓마다 그 시각의 대·중·소분류 트리를 빌드해 합산한다(결정 1). 합산 결과(섹터별 구간 원시 합계)가
      * 빈 마켓은 결과 목록에서 아예 빠진다 — 트리 자체가 비어 있지 않아도(섹터 노드는 있는데 가격
      * 행이 없어 종목이 0개) 합산 결과는 빌 수 있으므로, 트리가 아니라 합산 결과의 비어 있음으로
      * 판단한다. beforeMinutes 시각에 정확히 일치하는 섹터가 없으면(장 시작 직후, 수집 gap 등) 해당
@@ -337,12 +337,12 @@ public class TreemapQueryService {
     private SectorChangeRateMarketRanking toMarketRanking(
             Market market, LocalDateTime snapshotTime, LocalDateTime beforeTime) {
         Map<Long, List<SectorTierBreakdown>> now =
-                sectorTierAggregationService.aggregateBySector(getCustomTreemapTree(market, snapshotTime));
+                sectorTierAggregationService.aggregateBySector(getCustomHeatmapTree(market, snapshotTime));
         if (now.isEmpty()) {
             return null;
         }
         Map<Long, List<SectorTierBreakdown>> before =
-                sectorTierAggregationService.aggregateBySector(getCustomTreemapTree(market, beforeTime));
+                sectorTierAggregationService.aggregateBySector(getCustomHeatmapTree(market, beforeTime));
         List<SectorChangeRateItem> items = now.entrySet().stream()
                 .map(entry -> toItem(entry.getKey(), entry.getValue(), before.get(entry.getKey())))
                 .toList();
@@ -429,7 +429,7 @@ public class TreemapQueryService {
     /**
      * 맵 발송(코스피+코스닥 앨범) 캡션용 — 두 마켓의 섹터별 breakdown을 먼저 합친 뒤 가중평균을 낸
      * **등락률(now, %) 기준** TOP2. 마켓 구분이 없어 반환 타입도 마켓별 랭킹(SectorRankingSummary)이
-     * 아니라 List&lt;TopSectorItem&gt; 하나다. buildCustomTreemap의 All Stocks 병합과 같은 패턴
+     * 아니라 List&lt;TopSectorItem&gt; 하나다. buildCustomHeatmap의 All Stocks 병합과 같은 패턴
      * (섹터별 breakdown을 합친 뒤 한 번만 나눈다 — 이미 나뉜 평균끼리 다시 평균내면 틀린다)이지만,
      * 화면 트리 없이 랭킹만 필요해서 별도로 조립한다.
      *
@@ -465,7 +465,7 @@ public class TreemapQueryService {
         List<Market> markets = marketQuery.toMarkets();
         // 화면은 제외한 업종(하위 업종 포함)의 종목을 평균에서 뺀다. 순위도 같은 기준이어야 이미지와 캡션 숫자가 맞아서, 켜져 있으면 트리에서 먼저 뺀다.
         List<Map<Long, List<SectorTierBreakdown>>> breakdownsByMarket = markets.stream()
-                .map(market -> getCustomTreemapTree(market, snapshotTime, nxtOnly))
+                .map(market -> getCustomHeatmapTree(market, snapshotTime, nxtOnly))
                 .map(tree -> sectorFilter ? withoutExcludedSectors(tree) : tree)
                 .map(sectorTierAggregationService::aggregateBySector)
                 .toList();
@@ -497,10 +497,10 @@ public class TreemapQueryService {
                 .toList();
     }
 
-    private List<TreemapSectorNode> withoutExcludedSectors(List<TreemapSectorNode> nodes) {
+    private List<HeatmapSectorNode> withoutExcludedSectors(List<HeatmapSectorNode> nodes) {
         return nodes.stream()
                 .filter(node -> !node.isExcluded())
-                .map(node -> new TreemapSectorNode(
+                .map(node -> new HeatmapSectorNode(
                         node.sectorId(),
                         node.sectorName(),
                         node.isExcluded(),
@@ -620,28 +620,28 @@ public class TreemapQueryService {
      * market 수집이 실패했을 때 예전 시각 데이터를 지금 시각인 것처럼 섞어 쓰게 된다. 대신 정확히 이
      * snapshotTime에 데이터가 없으면 빈 트리를 반환해서 호출부가 그 마켓을 결과에서 빼도록 한다.
      */
-    public List<TreemapSectorNode> getCustomTreemapTree(Market market, LocalDateTime snapshotTime) {
-        return getCustomTreemapTree(market, snapshotTime, false);
+    public List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime) {
+        return getCustomHeatmapTree(market, snapshotTime, false);
     }
 
     /** nxtOnly면 NXT 거래 가능 종목만 담는다 — NXT 단독 시간대에 화면이 보여 주는 종목 구성과 같다. */
-    public List<TreemapSectorNode> getCustomTreemapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
+    public List<HeatmapSectorNode> getCustomHeatmapTree(Market market, LocalDateTime snapshotTime, boolean nxtOnly) {
         if (sectorPriceSnapshotService.notExistsSnapshot(market, snapshotTime)) {
             return List.of();
         }
         return buildSectorTree(List.of(market), snapshotTime, customDataUserId(), nxtOnly, ChangeRateMode.DAILY, false);
     }
 
-    private TreemapResponse buildCustomTreemap(
+    private HeatmapResponse buildCustomHeatmap(
             List<Market> markets,
             LocalDateTime latestSnapshotTime,
             Long userId,
             boolean nxtOnly,
             ChangeRateMode basis,
             boolean includeSuspended) {
-        List<TreemapSectorNode> tree =
+        List<HeatmapSectorNode> tree =
                 buildSectorTree(markets, latestSnapshotTime, userId, nxtOnly, basis, includeSuspended);
-        return new TreemapResponse(
+        return new HeatmapResponse(
                 latestSnapshotTime,
                 tree,
                 findSingleMarketOverview(markets, latestSnapshotTime),
@@ -683,7 +683,7 @@ public class TreemapQueryService {
     }
 
     /**
-     * 지도에 쓴 분류 데이터 주인(userId)의 분류 갱신 시각 — 내 분류이면 내가 마지막으로 고친 시각이다.
+     * 지도에 쓴 분류 데이터 주인(userId)의 분류 갱신 시각 — 내 기준이면 내가 마지막으로 고친 시각이다.
      * MARKETRY는 지금 올라가 있는 버전을 올린 시각이다. 이전 버전으로 되돌려도 그 버전을 올렸던 시각으로 돌아가야 해서,
      * 되돌릴 때 데이터가 새로 만들어지며 바뀌는 수정 시각 대신 버전의 생성 시각을 쓴다.
      */
@@ -720,7 +720,7 @@ public class TreemapQueryService {
         return sectorUpdatedAt;
     }
 
-    private List<TreemapSectorNode> buildSectorTree(
+    private List<HeatmapSectorNode> buildSectorTree(
             List<Market> markets,
             LocalDateTime latestSnapshotTime,
             Long userId,
@@ -745,14 +745,14 @@ public class TreemapQueryService {
         Map<String, CachedStockPrice> priceMap = findPrices(markets, latestSnapshotTime, basis);
         List<CustomValueTierThreshold> sortedTiers = customValueTierThresholdService.findAllSortedAscending(userId);
 
-        Map<Long, List<TreemapItem>> itemsBySectorId = candidates.stream()
+        Map<Long, List<HeatmapItem>> itemsBySectorId = candidates.stream()
                 .filter(stockInfo -> stockSectorMap.containsKey(stockInfo.getStockCode()))
                 .filter(stockInfo -> priceMap.containsKey(stockInfo.getStockCode()))
                 .collect(Collectors.groupingBy(
                         stockInfo ->
                                 stockSectorMap.get(stockInfo.getStockCode()).getSectorId(),
                         Collectors.mapping(
-                                stockInfo -> toTreemapItem(
+                                stockInfo -> toHeatmapItem(
                                         stockInfo,
                                         priceMap.get(stockInfo.getStockCode()),
                                         aliasByStockCode.get(stockInfo.getStockCode()),
@@ -764,19 +764,19 @@ public class TreemapQueryService {
                 .toList();
     }
 
-    private TreemapSectorNode toSectorNode(
+    private HeatmapSectorNode toSectorNode(
             CustomSector sector,
             Map<Long, List<CustomSector>> childrenByParentId,
-            Map<Long, List<TreemapItem>> itemsBySectorId) {
-        List<TreemapSectorNode> children = childrenByParentId.getOrDefault(sector.getId(), List.of()).stream()
+            Map<Long, List<HeatmapItem>> itemsBySectorId) {
+        List<HeatmapSectorNode> children = childrenByParentId.getOrDefault(sector.getId(), List.of()).stream()
                 .map(child -> toSectorNode(child, childrenByParentId, itemsBySectorId))
                 .toList();
-        List<TreemapItem> items = itemsBySectorId.getOrDefault(sector.getId(), List.of());
+        List<HeatmapItem> items = itemsBySectorId.getOrDefault(sector.getId(), List.of());
         BigDecimal itemsValue =
-                items.stream().map(TreemapItem::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+                items.stream().map(HeatmapItem::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal childrenValue =
-                children.stream().map(TreemapSectorNode::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new TreemapSectorNode(
+                children.stream().map(HeatmapSectorNode::totalMarketValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new HeatmapSectorNode(
                 sector.getId(),
                 sector.getName(),
                 sector.isExcluded(),
@@ -928,13 +928,13 @@ public class TreemapQueryService {
                 .collect(Collectors.toMap(CustomStockSector::getStockCode, Function.identity()));
     }
 
-    /** 기본 마켓맵용: alias 없음(커스텀 트리 전용 개념) */
-    private TreemapItem toTreemapItem(
+    /** 거래소 히트맵용: alias 없음(대·중·소분류 트리 전용 개념) */
+    private HeatmapItem toHeatmapItem(
             StockInfo stockInfo, CachedStockPrice cachedPrice, List<CustomValueTierThreshold> sortedTiers) {
-        return toTreemapItem(stockInfo, cachedPrice, (String) null, sortedTiers);
+        return toHeatmapItem(stockInfo, cachedPrice, (String) null, sortedTiers);
     }
 
-    private TreemapItem toTreemapItem(
+    private HeatmapItem toHeatmapItem(
             StockInfo stockInfo,
             CachedStockPrice cachedPrice,
             String alias,
@@ -947,7 +947,7 @@ public class TreemapQueryService {
         BigDecimal baseMarketValue =
                 CustomValueTierThresholdService.baseMarketValue(lastPrice, listCount, currentMarketValue);
 
-        return new TreemapItem(
+        return new HeatmapItem(
                 stockInfo.getStockCode(),
                 stockInfo.getStockName(),
                 alias,

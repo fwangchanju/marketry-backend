@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사용자 커스텀 데이터 전체를 저장하고 복원한다. */
+/** 사용자의 내 기준 데이터 전체를 저장하고 복원한다. */
 @Service
 @Transactional
 @RequiredArgsConstructor

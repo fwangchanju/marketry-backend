@@ -13,10 +13,10 @@ import kr.co.marketry.domain.auth.service.AuthenticatedUserPrincipal;
 import kr.co.marketry.domain.custom.entity.CustomValueTierThreshold;
 import kr.co.marketry.domain.custom.repository.CustomValueTierThresholdRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
+import kr.co.marketry.domain.view.dto.HeatmapItem;
+import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.SectorTierBreakdown;
 import kr.co.marketry.domain.view.dto.SnapshotAverages;
-import kr.co.marketry.domain.view.dto.TreemapItem;
-import kr.co.marketry.domain.view.dto.TreemapSectorNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class SectorTierAggregationServiceTest {
         when(marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(PUBLISHED_PROPERTY_USER_ID))
                 .thenReturn(List.of(large));
 
-        TreemapSectorNode node = leaf(1L, "반도체", List.of(item("005930", "대형", BigDecimal.TEN, 10_000)));
+        HeatmapSectorNode node = leaf(1L, "반도체", List.of(item("005930", "대형", BigDecimal.TEN, 10_000)));
 
         Map<Long, List<SectorTierBreakdown>> result = service.aggregateBySector(List.of(node));
 
@@ -73,8 +73,8 @@ class SectorTierAggregationServiceTest {
         when(marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEST_USER_ID))
                 .thenReturn(List.of(large));
 
-        TreemapSectorNode child = leaf(2L, "반도체 소재", List.of(item("000660", "대형", BigDecimal.TEN, 10_000)));
-        TreemapSectorNode parent = new TreemapSectorNode(
+        HeatmapSectorNode child = leaf(2L, "반도체 소재", List.of(item("000660", "대형", BigDecimal.TEN, 10_000)));
+        HeatmapSectorNode parent = new HeatmapSectorNode(
                 1L,
                 "반도체",
                 false,
@@ -101,7 +101,7 @@ class SectorTierAggregationServiceTest {
         when(marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEST_USER_ID))
                 .thenReturn(List.of(large, small));
 
-        TreemapSectorNode node = leaf(
+        HeatmapSectorNode node = leaf(
                 1L,
                 "반도체",
                 List.of(
@@ -125,7 +125,7 @@ class SectorTierAggregationServiceTest {
                 .thenReturn(List.of(large));
 
         // 시총 90,000짜리 +30%, 시총 10,000짜리 +10% — 가중합은 시총에 끌리고 산술합은 종목당 등락률 합.
-        TreemapSectorNode node = leaf(
+        HeatmapSectorNode node = leaf(
                 1L,
                 "반도체",
                 List.of(
@@ -148,7 +148,7 @@ class SectorTierAggregationServiceTest {
         when(marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEST_USER_ID))
                 .thenReturn(List.of());
 
-        TreemapSectorNode empty = leaf(1L, "빈섹터", List.of());
+        HeatmapSectorNode empty = leaf(1L, "빈섹터", List.of());
 
         Map<Long, List<SectorTierBreakdown>> result = service.aggregateBySector(List.of(empty));
 
@@ -183,12 +183,12 @@ class SectorTierAggregationServiceTest {
         return threshold;
     }
 
-    private TreemapSectorNode leaf(Long sectorId, String sectorName, List<TreemapItem> items) {
-        return new TreemapSectorNode(sectorId, sectorName, false, BigDecimal.ZERO, List.of(), items);
+    private HeatmapSectorNode leaf(Long sectorId, String sectorName, List<HeatmapItem> items) {
+        return new HeatmapSectorNode(sectorId, sectorName, false, BigDecimal.ZERO, List.of(), items);
     }
 
-    private TreemapItem item(String stockCode, String tierLabel, BigDecimal changeRate, long totalMarketValue) {
-        return new TreemapItem(
+    private HeatmapItem item(String stockCode, String tierLabel, BigDecimal changeRate, long totalMarketValue) {
+        return new HeatmapItem(
                 stockCode,
                 stockCode,
                 null,

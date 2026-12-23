@@ -111,7 +111,7 @@ public class StockInfo {
         this.updatedAt = LocalDateTime.now(Zone.KST.zoneId());
     }
 
-    /** 마켓맵이 다루는 대상인지: 활성 + 주권(코스피/코스닥)인 종목만 해당. */
+    /** 히트맵이 다루는 대상인지: 활성 + 주권(코스피/코스닥)인 종목만 해당. */
     public boolean isActiveAndOrdinary() {
         return active && StockMarketCode.isOrdinaryShare(marketCode);
     }

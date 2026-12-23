@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 회원 탈퇴 — 회원의 이메일·프로필·내 분류·설정·로그인 기록을 한 번에 즉시 지운다(보관 기간 없음).
+ * 회원 탈퇴 — 회원의 이메일·프로필·내 기준·설정·로그인 기록을 한 번에 즉시 지운다(보관 기간 없음).
  * 관리자와 시스템 회원은 탈퇴할 수 없다.
  */
 @Service
