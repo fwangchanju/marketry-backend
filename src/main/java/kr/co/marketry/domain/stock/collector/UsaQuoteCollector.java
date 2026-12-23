@@ -32,6 +32,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -266,7 +267,7 @@ public class UsaQuoteCollector {
         return value.setScale(PRICE_SCALE, RoundingMode.HALF_UP);
     }
 
-    /** 오늘 봉이나 기준이 되는 봉을 찾지 못하면 null이다. 그 종목은 저장하지 않는다. */
+    /** 오늘 봉을 찾지 못하면 null이다. 그 종목은 저장하지 않는다. */
     private OverseasStockQuote buildRow(
             String symbol,
             LocalDate day,
@@ -278,9 +279,21 @@ public class UsaQuoteCollector {
         List<DailyBar> bars = client.fetchDailyBars(Instrument.stock(Country.US, symbol), from, day);
         sleeper.accept(REQUEST_INTERVAL);
         DailyBar today = barOn(bars, day);
-        DailyBar previous = barBefore(bars, day);
-        if (today == null || previous == null) {
+        if (today == null) {
             return null;
+        }
+        DailyBar lastBar = barOn(bars, lastDay);
+        BigDecimal lastClose;
+        if (lastBar == null) {
+            lastClose = closeWithoutBar(symbol, last, today);
+        } else {
+            lastClose = lastBar.close();
+        }
+        // 직전 거래일 봉이 비었으면 그보다 앞선 봉은 이틀 전 종가라 전일 종가로 쓰지 않는다.
+        DailyBar previous = barBefore(bars, day);
+        BigDecimal rawPreviousClose = lastClose;
+        if (previous != null && previous.date().isAfter(lastDay)) {
+            rawPreviousClose = previous.close();
         }
         BigDecimal baseMarketValue;
         BigDecimal baseClose;
@@ -291,15 +304,11 @@ public class UsaQuoteCollector {
             baseMarketValue = marketValue.value();
             baseClose = closeOn(bars, marketValue.date());
         } else {
-            DailyBar lastBar = barOn(bars, lastDay);
-            if (lastBar == null) {
-                return null;
-            }
             baseMarketValue = last.getTotalMarketValue();
-            baseClose = lastBar.close();
+            baseClose = lastClose;
         }
         BigDecimal price = today.close().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
-        BigDecimal previousClose = previous.close().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+        BigDecimal previousClose = rawPreviousClose.setScale(PRICE_SCALE, RoundingMode.HALF_UP);
         candles.add(OverseasStockDaily.create(
                 MARKET,
                 symbol,
@@ -316,6 +325,20 @@ public class UsaQuoteCollector {
                 previousClose,
                 changeRateOf(price, previousClose),
                 marketValueOf(baseMarketValue, baseClose, today.close()));
+    }
+
+    /**
+     * 야후가 직전 거래일 일봉을 비워 줬을 때 쓸 그날 종가. 2026-12-22 봉이 거의 모든 종목에서 비어 다음 날 종가를 3/500만 받고 저장하지 못했다.
+     * 그날 저장해 둔 종가를 쓰고, 저장값이 없거나 분할이 의심될 만큼 벌어졌으면 야후가 시세 응답에 따로 주는 전일 종가를 받는다.
+     */
+    private BigDecimal closeWithoutBar(String symbol, OverseasStockQuote last, DailyBar today) {
+        if (last != null && OverseasSplitAdjuster.isJump(last.getCurrentPrice(), today.close()) == false) {
+            return last.getCurrentPrice();
+        }
+        BigDecimal previousClose =
+                client.fetchQuote(Instrument.stock(Country.US, symbol)).previousClose();
+        sleeper.accept(REQUEST_INTERVAL);
+        return previousClose;
     }
 
     static BigDecimal changeRateOf(BigDecimal price, BigDecimal previousClose) {

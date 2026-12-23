@@ -109,6 +109,7 @@ public class UsaCloseReconciler {
             return new Result(0, List.of());
         }
         Map<String, OverseasStockQuote> previousClose = previousCloseRows(date);
+        LocalDate previousDate = previousCloseDate(date).orElse(null);
         Map<String, OverseasStockQuote> corrected = new LinkedHashMap<>();
         List<OverseasStockDaily> candles = new ArrayList<>();
         for (int pass = 0; pass < MAX_PASSES && pending.isEmpty() == false; pass++) {
@@ -126,13 +127,14 @@ public class UsaCloseReconciler {
                     DailyBar previous = bars.stream()
                             .filter(bar -> bar.date().isBefore(date))
                             .reduce((a, b) -> b)
-                            .orElseThrow();
+                            .orElse(null);
                     OverseasStockQuote base = saved.containsKey(symbol) ? saved.get(symbol) : previousClose.get(symbol);
                     if (base == null) {
                         throw new IllegalStateException("시가총액 기준 없음");
                     }
                     BigDecimal price = today.close().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
-                    BigDecimal prior = previous.close().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+                    BigDecimal prior = priorClose(previous, previousDate, saved.get(symbol), base)
+                            .setScale(PRICE_SCALE, RoundingMode.HALF_UP);
                     OverseasStockQuote quote = OverseasStockQuote.create(
                             new OverseasStockQuoteId(MARKET, symbol, closeTime),
                             price,
@@ -178,6 +180,21 @@ public class UsaCloseReconciler {
             repository.saveAll(corrected.values());
         }
         return new Result(corrected.size(), List.copyOf(pending));
+    }
+
+    /**
+     * 전일 종가. 야후가 직전 거래일 일봉을 비워 주면(2026-12-22) 받은 봉 중 마지막 것은 이틀 전 종가라 등락률이 틀린다. 그때는 종가 수집이
+     * 저장해 둔 전일 종가를, 그날 줄이 없는 종목은 직전 거래일에 저장한 종가를 쓴다.
+     */
+    private static BigDecimal priorClose(
+            DailyBar previous, LocalDate previousDate, OverseasStockQuote savedToday, OverseasStockQuote base) {
+        if (previous != null && (previousDate == null || previous.date().isBefore(previousDate) == false)) {
+            return previous.close();
+        }
+        if (savedToday != null) {
+            return savedToday.getLastPrice();
+        }
+        return base.getCurrentPrice();
     }
 
     /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
