@@ -312,6 +312,56 @@ class UsaQuoteCollectorTest {
     }
 
     @Test
+    void 직전_거래일_봉이_비어_있으면_저장해_둔_종가를_전일_종가로_쓴다() {
+        givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
+        // 야후가 11/11 봉을 비워 줬다. 11/10 종가(90)를 전일 종가로 쓰면 등락률이 틀린다.
+        givenBars("AAPL", bar("2026-11-10", "90"), bar("2026-11-12", "110"));
+
+        UsaQuoteCollector.Result result = collector(AFTER_DELAY, "AAPL").collect();
+
+        assertThat(result.saved()).isTrue();
+        OverseasStockQuote saved = savedRows().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("100.00");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("10.00");
+        assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("1100000");
+        verify(client, never()).fetchQuote(any());
+    }
+
+    @Test
+    void 직전_거래일_봉도_저장값도_없는_종목은_야후가_따로_주는_전일_종가를_쓴다() {
+        givenLast(LAST_TIME, lastRow("AAPL", "100.00", "1000000"));
+        givenBars("LNG", bar("2026-11-10", "90"), bar("2026-11-12", "110"));
+        when(client.fetchMarketValue(eq(Instrument.stock(Country.US, "LNG")), any(), any()))
+                .thenReturn(new MarketValue(LocalDate.parse("2026-11-10"), new BigDecimal("900000")));
+        givenPreviousClose("LNG", "110", "100");
+
+        collector(AFTER_DELAY, "LNG").collect();
+
+        OverseasStockQuote saved = savedRows().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("100.00");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("10.00");
+        assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("1100000");
+    }
+
+    @Test
+    void 직전_거래일_봉이_비고_분할이_의심되면_저장값_대신_야후의_전일_종가를_쓴다() {
+        givenLast(LAST_TIME, lastRow("AAPL", "1000.00", "1000000"));
+        givenBars("AAPL", bar("2026-11-12", "110"));
+        givenPreviousClose("AAPL", "110", "100");
+
+        collector(AFTER_DELAY, "AAPL").collect();
+
+        OverseasStockQuote saved = savedRows().getFirst();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("100.00");
+        assertThat(saved.getTotalMarketValue()).isEqualByComparingTo("1100000");
+    }
+
+    private void givenPreviousClose(String symbol, String price, String previousClose) {
+        when(client.fetchQuote(Instrument.stock(Country.US, symbol)))
+                .thenReturn(new QuoteSource.Quote(new BigDecimal(price), new BigDecimal(previousClose), CLOSE));
+    }
+
+    @Test
     void 일부_종목을_받지_못해도_90퍼센트_이상이면_받은_종목만_저장하고_빠진_종목은_채우지_않는다() {
         String[] symbols = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"};
         givenLast(LAST_TIME, rows(symbols));

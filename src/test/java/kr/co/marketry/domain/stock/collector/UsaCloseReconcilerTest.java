@@ -133,6 +133,33 @@ class UsaCloseReconcilerTest {
     }
 
     @Test
+    void 직전_거래일_봉이_비어_있으면_이틀_전_종가를_쓰지_않고_저장해_둔_전일_종가를_지킨다() {
+        OverseasStockQuote collected = OverseasStockQuote.create(
+                new OverseasStockQuoteId("USA", "AAPL", CLOSE),
+                new BigDecimal("110.00"),
+                new BigDecimal("100.00"),
+                new BigDecimal("10.00"),
+                new BigDecimal("1100000"));
+        when(repository.findAllByIdMarketAndIdSnapshotTime("USA", CLOSE)).thenReturn(List.of(collected));
+        when(repository.findSnapshotTimes("USA")).thenReturn(List.of(PREVIOUS_DAY.atTime(16, 0), CLOSE));
+        when(repository.findAllByIdMarketAndIdSnapshotTime("USA", PREVIOUS_DAY.atTime(16, 0)))
+                .thenReturn(List.of(row("HUBB", PREVIOUS_DAY.atTime(16, 0), "400.00", "2000000", false)));
+        for (String symbol : List.of("AAPL", "HUBB")) {
+            String close = symbol.equals("AAPL") ? "111.00" : "440.00";
+            when(client.fetchDailyBars(eq(Instrument.stock(Country.US, symbol)), any(), eq(DAY)))
+                    .thenReturn(List.of(bar(PREVIOUS_DAY.minusDays(1), "90.00"), bar(DAY, close)));
+        }
+
+        reconciler("AAPL", "HUBB").reconcile(DAY);
+
+        List<OverseasStockQuote> saved = savedRows();
+        assertThat(saved.get(0).getLastPrice()).isEqualByComparingTo("100.00");
+        assertThat(saved.get(0).getChangeRate()).isEqualByComparingTo("11.00");
+        assertThat(saved.get(1).getLastPrice()).isEqualByComparingTo("400.00");
+        assertThat(saved.get(1).getChangeRate()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
     void 저장_때_빠진_종목은_앞선_종가_줄의_시가총액에_이어_붙여_채운다() {
         when(repository.findAllByIdMarketAndIdSnapshotTime("USA", CLOSE))
                 .thenReturn(List.of(row("AAPL", CLOSE, "110.00", "1100000", true)));
