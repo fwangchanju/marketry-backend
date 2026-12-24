@@ -30,3 +30,7 @@ DROP TABLE program_trading_ranking_snapshot;
 DROP TABLE short_selling_daily;
 DROP TABLE telegram_image_setting;
 DROP TABLE watch_stock;
+
+-- 이름을 바꾼 뒤(V61) 옛 서버를 위해 남겨 두었던 옛 이름 뷰와 회원 표의 옛 칸. 2026-12-24에 소유자가 운영에서 지웠다.
+DROP VIEW custom_sector, custom_stock_sector, custom_stock_alias, custom_snapshot, custom_scale_threshold, custom_value_tier_threshold;
+ALTER TABLE users DROP COLUMN first_custom_classification_at;
