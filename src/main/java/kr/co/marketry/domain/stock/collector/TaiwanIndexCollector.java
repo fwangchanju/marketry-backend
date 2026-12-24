@@ -44,18 +44,35 @@ public class TaiwanIndexCollector {
 
     /** 저장한 칸 수. 휴장일이나 개장 전이라 오늘 값이 없으면 0이다. */
     public int collect(Instant now) {
-        QuoteSource source = sources.forTaiwanIndex();
-        Instrument index = Instrument.index(Country.TW);
-        LocalDate today = now.atZone(TAIPEI).toLocalDate();
-        List<QuoteSource.ExtendedQuote> fetched = source.fetchIntradayQuotes(List.of(index));
+        return collectDay(now, fetchPrices(), now.atZone(TAIPEI).toLocalDate());
+    }
+
+    /** 가장 최근 거래일의 값을 저장한다. 서버가 꺼져 있던 동안 놓친 값을 장이 끝난 뒤에도 채우려고 켜질 때 한 번 부른다. */
+    public int collectLatest(Instant now) {
+        List<QuoteSource.PricePoint> prices = fetchPrices();
+        if (prices.isEmpty()) {
+            return 0;
+        }
+        return collectDay(now, prices, LocalDate.ofInstant(prices.getLast().time(), TAIPEI));
+    }
+
+    private List<QuoteSource.PricePoint> fetchPrices() {
+        List<QuoteSource.ExtendedQuote> fetched =
+                sources.forTaiwanIndex().fetchIntradayQuotes(List.of(Instrument.index(Country.TW)));
         if (fetched.isEmpty()) {
             throw new IllegalStateException("대만 지수 응답에 값이 없습니다");
         }
-        Map<LocalDateTime, BigDecimal> values = valuesOf(fetched.getFirst().prices(), today, now);
+        return fetched.getFirst().prices();
+    }
+
+    private int collectDay(Instant now, List<QuoteSource.PricePoint> prices, LocalDate day) {
+        QuoteSource source = sources.forTaiwanIndex();
+        Instrument index = Instrument.index(Country.TW);
+        Map<LocalDateTime, BigDecimal> values = valuesOf(prices, day, now);
         if (values.isEmpty()) {
             return 0;
         }
-        BigDecimal base = previousClose(source, index, today);
+        BigDecimal base = previousClose(source, index, day);
         quotes.saveAll(values.entrySet().stream()
                 .map(entry -> toEntity(entry.getKey(), entry.getValue(), base))
                 .toList());
@@ -64,18 +81,16 @@ public class TaiwanIndexCollector {
 
     /**
      * 5분 칸이 끝난 시각의 값. 아직 끝나지 않은 칸은 뺀다. 마감 동시호가 칸(13:30 시작)은 마감 시각에 넣어 그 앞 칸의 값을 덮는다.
-     * 휴장일에는 앞 거래일 값이 오므로 오늘 값만 쓴다.
+     * 휴장일에는 앞 거래일 값이 오므로 그날(day) 값만 쓴다.
      */
-    static Map<LocalDateTime, BigDecimal> valuesOf(List<QuoteSource.PricePoint> prices, LocalDate today, Instant now) {
+    static Map<LocalDateTime, BigDecimal> valuesOf(List<QuoteSource.PricePoint> prices, LocalDate day, Instant now) {
         Map<LocalDateTime, BigDecimal> values = new TreeMap<>();
-        LocalDateTime close = today.atTime(CLOSE_TIME);
+        LocalDateTime close = day.atTime(CLOSE_TIME);
         LocalDateTime current = LocalDateTime.ofInstant(now, TAIPEI);
         for (QuoteSource.PricePoint price : prices) {
             LocalDateTime slotStart = LocalDateTime.ofInstant(price.time(), TAIPEI);
             LocalDateTime slotEnd = slotStart.plusMinutes(SLOT_MINUTES);
-            if (slotStart.toLocalDate().equals(today) == false
-                    || slotStart.isAfter(close)
-                    || slotEnd.isAfter(current)) {
+            if (slotStart.toLocalDate().equals(day) == false || slotStart.isAfter(close) || slotEnd.isAfter(current)) {
                 continue;
             }
             values.put(slotEnd.isAfter(close) ? close : slotEnd, price.price());
@@ -84,18 +99,18 @@ public class TaiwanIndexCollector {
     }
 
     // 전 거래일 종가를 아직 저장하지 못했으면 이틀 치가 하루 등락률로 보이므로 저장하지 않는다.
-    private BigDecimal previousClose(QuoteSource source, Instrument index, LocalDate today) {
-        LocalDate from = today.minusDays(CLOSE_LOOKBACK_DAYS);
-        LocalDate yesterday = today.minusDays(1);
+    private BigDecimal previousClose(QuoteSource source, Instrument index, LocalDate day) {
+        LocalDate from = day.minusDays(CLOSE_LOOKBACK_DAYS);
+        LocalDate until = day.minusDays(1);
         List<MarketIndexDaily> saved =
-                closes.findByIdMarketAndIdTradeDateBetweenOrderByIdTradeDateAsc(INDEX_MARKET, from, yesterday);
+                closes.findByIdMarketAndIdTradeDateBetweenOrderByIdTradeDateAsc(INDEX_MARKET, from, until);
         if (saved.isEmpty()) {
             throw new IllegalStateException("대만 지수의 전 거래일 종가가 없습니다");
         }
         MarketIndexDaily last = saved.getLast();
         LocalDate lastSavedDay = last.getId().getTradeDate();
-        boolean missed = source.fetchDailyBars(index, lastSavedDay, yesterday).stream()
-                .anyMatch(bar -> bar.date().isAfter(lastSavedDay) && bar.date().isBefore(today));
+        boolean missed = source.fetchDailyBars(index, lastSavedDay, until).stream()
+                .anyMatch(bar -> bar.date().isAfter(lastSavedDay) && bar.date().isBefore(day));
         if (missed) {
             throw new IllegalStateException("대만 지수의 전 거래일 종가가 아직 저장되지 않았습니다. 마지막 종가: " + lastSavedDay);
         }

@@ -40,6 +40,17 @@ class TaiwanIndexSchedulerTest {
     }
 
     @Test
+    void 켜질_때_한_번_받고_실패해도_알리지_않는다() {
+        new TaiwanIndexScheduler(collector, publisher, false).collectOnStartup();
+        verifyNoInteractions(collector);
+
+        when(collector.collectLatest(any())).thenThrow(new IllegalStateException("실패"));
+        new TaiwanIndexScheduler(collector, publisher, true).collectOnStartup();
+        verify(collector).collectLatest(any());
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
     void 세_번_이어서_실패해야_알린다() {
         when(collector.collect(any())).thenThrow(new IllegalStateException("실패"));
         var scheduler = new TaiwanIndexScheduler(collector, publisher, true);
