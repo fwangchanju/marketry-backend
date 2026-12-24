@@ -521,4 +521,56 @@ class JapanQuoteCollectorTest {
     private static QuoteSource.Quote quote(String price, String previousClose, Instant time) {
         return new QuoteSource.Quote(new BigDecimal(price), new BigDecimal(previousClose), time);
     }
+
+    // 2026-11-09 15:35 KST — 야후 15:30 칸(마감 동시호가)의 끝
+    private static final Instant CLOSE_SLOT_END = Instant.parse("2026-11-09T06:35:00Z");
+    private static final LocalDateTime TODAY_CLOSE = COLLECTION_DATE.atTime(15, 30);
+
+    private OverseasStockQuote givenTodayClose(String price) {
+        OverseasStockQuote quote = OverseasStockQuote.create(
+                new OverseasStockQuoteId("JAPAN", "7203", TODAY_CLOSE),
+                new BigDecimal(price),
+                new BigDecimal("1000"),
+                BigDecimal.ZERO,
+                new BigDecimal("1000000"));
+        when(repository.findFirstByIdMarketOrderByIdSnapshotTimeDesc("JAPAN")).thenReturn(Optional.of(quote));
+        when(repository.findAllByIdMarketAndIdSnapshotTime("JAPAN", TODAY_CLOSE))
+                .thenReturn(List.of(quote));
+        return quote;
+    }
+
+    @Test
+    void 마감_동시호가_가격은_15시_30분_종가로_저장한다() {
+        givenLastQuotes(lastQuote("7203", "1000.00", "1000000"));
+        givenQuote("7203", quote("1100", "1000", CLOSE_SLOT_END));
+        when(client.fetchQuote(Instrument.index(Country.JP))).thenReturn(quote("101", "100", CLOSE_SLOT_END));
+
+        JapanQuoteCollector.Result result = collector.collect(COLLECTION_DATE);
+
+        assertThat(result.snapshotTime()).isEqualTo(TODAY_CLOSE);
+        assertThat(savedQuotes().getFirst().getId().getSnapshotTime()).isEqualTo(TODAY_CLOSE);
+        ArgumentCaptor<OverseasIndexQuote> index = ArgumentCaptor.forClass(OverseasIndexQuote.class);
+        verify(indexQuotes).save(index.capture());
+        assertThat(index.getValue().getId().getSnapshotTime()).isEqualTo(TODAY_CLOSE);
+    }
+
+    @Test
+    void 확인_전_종가는_남은_회차에_늦게_온_마감_가격으로_덮어쓴다() {
+        givenTodayClose("1090");
+        givenQuote("7203", quote("1100", "1000", CLOSE_SLOT_END));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isTrue();
+
+        assertThat(savedQuotes().getFirst().getCurrentPrice()).isEqualByComparingTo("1100");
+    }
+
+    @Test
+    void 저녁에_확인한_종가는_덮어쓰지_않는다() {
+        givenTodayClose("1090").markCloseVerified();
+        givenQuote("7203", quote("1100", "1000", CLOSE_SLOT_END));
+
+        assertThat(collector.collect(COLLECTION_DATE).saved()).isFalse();
+
+        verify(repository, never()).saveAll(any());
+    }
 }

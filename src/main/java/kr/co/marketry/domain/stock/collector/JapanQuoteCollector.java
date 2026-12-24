@@ -119,7 +119,8 @@ public class JapanQuoteCollector {
         }
 
         LocalDateTime snapshotTime = snapshotTimeOf(fetched);
-        if (snapshotTime.isAfter(lastSnapshotTime) == false) {
+        if (snapshotTime.isAfter(lastSnapshotTime) == false
+                && isUnverifiedClose(snapshotTime, collectionDate, lastQuotes) == false) {
             return Result.skipped("새 시세가 없습니다", todayQuoteCount, otherDateQuoteCount, failureCount, lastQuotes.size());
         }
         // 개장 직후에는 야후가 종목마다 오늘 시세를 늦게 준다. 일부만 왔을 때 저장하면 나머지 종목이 어제 값으로 들어가
@@ -325,6 +326,10 @@ public class JapanQuoteCollector {
     }
 
     // 야후의 체결 시각을 5분 단위로 내려 저장한다. 수집 시각을 쓰면 지연된 시세가 최신처럼 보이기 때문이다.
+    /**
+     * 가장 늦은 체결 시각을 5분 단위로 내린 시각. 마감 동시호가 가격은 야후 15:30 칸에 있어 체결 시각이 15:35로 오지만, 일본 종가는
+     * 15:30이므로 그 뒤의 시각은 15:30으로 저장한다. 저녁 종가 확인·전일 종가·날짜별 정리가 모두 15:30을 종가로 본다.
+     */
     private static LocalDateTime snapshotTimeOf(List<Fetched> fetched) {
         Instant latest = fetched.stream()
                 .filter(item -> item.quote() != null)
@@ -332,9 +337,24 @@ public class JapanQuoteCollector {
                 .max(Instant::compareTo)
                 .orElseThrow();
         LocalDateTime time = LocalDateTime.ofInstant(latest, Zone.KST.zoneId());
+        if (time.toLocalTime().isAfter(CLOSE_TIME)) {
+            return time.toLocalDate().atTime(CLOSE_TIME);
+        }
         return time.withSecond(0)
                 .withNano(0)
                 .withMinute(time.getMinute() / SNAPSHOT_GRID_MINUTES * SNAPSHOT_GRID_MINUTES);
+    }
+
+    /**
+     * 오늘 15:30 시세가 이미 있지만 아직 확인 전인지. 마감 가격이 늦게 온 종목은 마감 직전 가격으로 저장돼 있으므로(2026-12-02 약
+     * 150종목) 남은 회차에 다시 덮어쓴다. 저녁에 확인한 종가는 덮어쓰지 않는다.
+     */
+    private static boolean isUnverifiedClose(
+            LocalDateTime snapshotTime, LocalDate collectionDate, List<OverseasStockQuote> lastQuotes) {
+        return snapshotTime.equals(collectionDate.atTime(CLOSE_TIME))
+                && lastQuotes.stream()
+                        .allMatch(quote -> quote.getId().getSnapshotTime().equals(snapshotTime)
+                                && Boolean.TRUE.equals(quote.getCloseVerified()) == false);
     }
 
     private static List<OverseasStockQuote> toQuotes(
