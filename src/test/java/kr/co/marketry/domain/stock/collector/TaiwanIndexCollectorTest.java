@@ -91,6 +91,26 @@ class TaiwanIndexCollectorTest {
     }
 
     @Test
+    void 켜질_때는_휴장일이나_밤에도_가장_최근_거래일_값을_그_앞_거래일_종가로_저장한다() {
+        yahooReturns(point(TODAY, 9, 0, "37874.51"), point(TODAY, 13, 30, "38040.02"));
+
+        assertThat(collector.collectLatest(taipei(TODAY.plusDays(2), 3, 0))).isEqualTo(2);
+
+        verify(closes).findByIdMarketAndIdTradeDateBetweenOrderByIdTradeDateAsc(eq("TAIEX"), any(), eq(PREVIOUS));
+        assertThat(saved.getLast().getId().getSnapshotTime()).isEqualTo(TODAY.atTime(13, 30));
+        assertThat(saved.getLast().getChangeRate()).isEqualByComparingTo("2.06");
+    }
+
+    @Test
+    void 켜질_때_받은_값이_없으면_저장하지_않는다() {
+        yahooReturns();
+
+        assertThat(collector.collectLatest(AFTER_CLOSE)).isZero();
+
+        verify(quotes, never()).saveAll(any());
+    }
+
+    @Test
     void 전_거래일_종가를_아직_못_받았으면_저장하지_않고_실패로_알린다() {
         yahooReturns(point(TODAY, 9, 0, "37874"));
         when(closes.findByIdMarketAndIdTradeDateBetweenOrderByIdTradeDateAsc(eq("TAIEX"), any(), any()))
