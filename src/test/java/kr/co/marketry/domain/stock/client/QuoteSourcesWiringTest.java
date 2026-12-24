@@ -29,7 +29,8 @@ class QuoteSourcesWiringTest {
                         "marketry.quote-source.jp=" + properties.getProperty("marketry.quote-source.jp"),
                         "marketry.quote-source.us=" + properties.getProperty("marketry.quote-source.us"),
                         "marketry.quote-source.exchange-rate="
-                                + properties.getProperty("marketry.quote-source.exchange-rate"))
+                                + properties.getProperty("marketry.quote-source.exchange-rate"),
+                        "marketry.quote-source.tw-index=" + properties.getProperty("marketry.quote-source.tw-index"))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     QuoteSources sources = context.getBean(QuoteSources.class);
@@ -46,7 +47,8 @@ class QuoteSourcesWiringTest {
                 .withPropertyValues(
                         "marketry.quote-source.jp=none",
                         "marketry.quote-source.us=yahoo",
-                        "marketry.quote-source.exchange-rate=yahoo")
+                        "marketry.quote-source.exchange-rate=yahoo",
+                        "marketry.quote-source.tw-index=yahoo")
                 .run(context -> assertThat(context).hasFailed());
     }
 

@@ -20,18 +20,18 @@ class KoreaQuoteSourcesTest {
         Properties properties = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"));
         String name = properties.getProperty("marketry.quote-source.kr");
 
-        var sources = new KoreaQuoteSources(List.of(kiwoom), new QuoteSourceProperties(null, null, null, name));
+        var sources = new KoreaQuoteSources(List.of(kiwoom), new QuoteSourceProperties(null, null, null, name, null));
 
         assertThat(sources.get()).isSameAs(kiwoom);
     }
 
     @Test
     void 없는_출처_이름이면_시작하지_않는다() {
-        assertThatThrownBy(() ->
-                        new KoreaQuoteSources(List.of(kiwoom), new QuoteSourceProperties(null, null, null, "none")))
+        assertThatThrownBy(() -> new KoreaQuoteSources(
+                        List.of(kiwoom), new QuoteSourceProperties(null, null, null, "none", null)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(
-                        () -> new KoreaQuoteSources(List.of(kiwoom), new QuoteSourceProperties(null, null, null, null)))
+        assertThatThrownBy(() ->
+                        new KoreaQuoteSources(List.of(kiwoom), new QuoteSourceProperties(null, null, null, null, null)))
                 .isInstanceOf(IllegalStateException.class);
     }
 }

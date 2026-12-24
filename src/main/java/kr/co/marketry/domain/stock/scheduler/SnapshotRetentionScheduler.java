@@ -7,6 +7,7 @@ import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.notification.listener.EscalationPublisher;
 import kr.co.marketry.domain.stock.service.JapanQuoteRetentionService;
 import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
+import kr.co.marketry.domain.stock.service.TaiwanIndexRetentionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,6 +28,7 @@ public class SnapshotRetentionScheduler {
 
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
     private final JapanQuoteRetentionService japanQuoteRetentionService;
+    private final TaiwanIndexRetentionService taiwanIndexRetentionService;
     private final EscalationPublisher escalationPublisher;
 
     @Scheduled(cron = "0 0 4 * * *", zone = KST_ZONE_ID)
@@ -42,6 +44,7 @@ public class SnapshotRetentionScheduler {
         }
         run("일본시세정리", () -> japanQuoteRetentionService.cleanup(RETAINED_TRADING_DAYS));
         run("미국시세정리", () -> japanQuoteRetentionService.cleanupUsa(RETAINED_TRADING_DAYS));
+        run("대만지수정리", () -> taiwanIndexRetentionService.cleanup(today, RETAINED_TRADING_DAYS));
         log.info("스냅샷 정리 배치 종료");
     }
 

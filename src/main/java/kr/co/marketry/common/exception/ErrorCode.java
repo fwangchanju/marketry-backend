@@ -57,6 +57,7 @@ public enum ErrorCode {
     USA_QUOTE_MISSING("미국 시세가 개장 전까지 저장되지 않았습니다."),
     USA_INDEX_MISSING("미국 지수 종가가 개장 전까지 저장되지 않았습니다."),
     TAIWAN_QUOTE_COLLECT_FAILED("대만 시세 수집에 실패했습니다."),
+    TAIWAN_INDEX_COLLECT_FAILED("대만 지수 수집에 실패했습니다."),
     IMAGE_STITCH_FAILED("이미지 병합에 실패했습니다."),
     TELEGRAM_IMAGE_SEND_FAILED("텔레그램 이미지 발송에 실패했습니다."),
     TELEGRAM_SEND_SETTING_INVALID("텔레그램 발송 설정 값이 올바르지 않습니다."),

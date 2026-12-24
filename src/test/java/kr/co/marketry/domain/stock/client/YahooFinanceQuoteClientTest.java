@@ -381,6 +381,8 @@ class YahooFinanceQuoteClientTest {
                 .isEqualTo("BRK-B");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.index(Country.US)))
                 .isEqualTo("^GSPC");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.index(Country.TW)))
+                .isEqualTo("^TWII");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.US)))
                 .isEqualTo("KRW=X");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.JP)))

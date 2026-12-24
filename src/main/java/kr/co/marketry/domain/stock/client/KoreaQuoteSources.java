@@ -29,7 +29,8 @@ public class KoreaQuoteSources {
 
     /** 시험용: 이 출처 하나. */
     public static KoreaQuoteSources of(KoreaQuoteSource source) {
-        return new KoreaQuoteSources(List.of(source), new QuoteSourceProperties(null, null, null, source.sourceName()));
+        return new KoreaQuoteSources(
+                List.of(source), new QuoteSourceProperties(null, null, null, source.sourceName(), null));
     }
 
     public KoreaQuoteSource get() {

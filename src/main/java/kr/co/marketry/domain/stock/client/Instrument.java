@@ -20,11 +20,12 @@ public record Instrument(Kind kind, Country country, String code) {
         return new Instrument(Kind.STOCK, country, code);
     }
 
-    /** 일본은 닛케이 225(N225), 미국은 S&amp;P 500(SPX). */
+    /** 일본은 닛케이 225(N225), 미국은 S&amp;P 500(SPX), 대만은 가권(TAIEX). */
     public static Instrument index(Country country) {
         return switch (country) {
             case JP -> new Instrument(Kind.INDEX, country, "N225");
             case US -> new Instrument(Kind.INDEX, country, "SPX");
+            case TW -> new Instrument(Kind.INDEX, country, "TAIEX");
             default -> throw new IllegalArgumentException("대표 지수가 정해지지 않은 시장입니다: " + country);
         };
     }
