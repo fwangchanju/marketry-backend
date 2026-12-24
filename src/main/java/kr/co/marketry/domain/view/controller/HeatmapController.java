@@ -8,12 +8,15 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import kr.co.marketry.common.enums.Zone;
+import kr.co.marketry.common.util.SharedSnapshotResponse;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.service.MineSectorService;
 import kr.co.marketry.domain.setting.dto.ColorScaleResponse;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.service.ColorScaleService;
 import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
+import kr.co.marketry.domain.stock.dto.DayFlow;
+import kr.co.marketry.domain.stock.service.DayFlowService;
 import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
@@ -58,6 +61,7 @@ public class HeatmapController {
     private final MarketValueTierThresholdService marketValueTierThresholdService;
     private final MarketTradingScheduleService marketTradingScheduleService;
     private final NxtBlockedStockService nxtBlockedStockService;
+    private final DayFlowService dayFlowService;
 
     @GetMapping
     public ResponseEntity<HeatmapResponse> getHeatmap(
@@ -117,6 +121,15 @@ public class HeatmapController {
     }
 
     /** from(포함하지 않음)~to(포함) 사이의 거래일 수 — 날짜는 yyyy-MM-dd. */
+    /** GRAPH의 선이 쓴다. 하루 안의 두 시각 사이에 저장된 종목별 등락률을 한 번에 준다(코스피·코스닥 함께). */
+    @GetMapping("/day-flow")
+    public ResponseEntity<DayFlow> getDayFlow(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        DayFlow flow = dayFlowService.findKorea(from, to);
+        return SharedSnapshotResponse.of(flow, flow.isCompleteUntil(to));
+    }
+
     @GetMapping("/price-adjustments")
     public Map<String, BigDecimal> getPriceAdjustments(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
