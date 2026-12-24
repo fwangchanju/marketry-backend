@@ -151,8 +151,8 @@ public class YahooFinanceQuoteClient implements QuoteSource {
     }
 
     /**
-     * 5분 가격의 마지막 값을 현재가로, 그 5분 칸의 끝(아직 진행 중이면 지금)을 체결 시각으로 쓴다. 칸 끝을 쓰는 것은 마감 직전 15:25 칸이 15:30
-     * 종가 시세로 저장되게 하려는 것이다. 가격이 하나도 없으면 null이다. 개장 전에는 어제 칸이 와서 체결 시각이 어제 날짜가 되므로 오늘 시세로 세지 않는다.
+     * 5분 가격의 마지막 값을 현재가로, 그 5분 칸의 끝(아직 진행 중이면 지금)을 체결 시각으로 쓴다. 마감 동시호가
+     * 가격은 15:30 칸에 있어 체결 시각이 15:35가 된다. 이를 15:30 종가로 저장하는 것은 수집기가 한다. 가격이 하나도 없으면 null이다. 개장 전에는 어제 칸이 와서 체결 시각이 어제 날짜가 되므로 오늘 시세로 세지 않는다.
      */
     static Quote toTokyoQuote(ExtendedQuote extended, Instant now) {
         if (extended.prices().isEmpty()) {
