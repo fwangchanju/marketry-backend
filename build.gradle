@@ -42,6 +42,9 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-oauth2-jose'
 	implementation 'org.springframework.retry:spring-retry:2.0.12'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// 실제 PostgreSQL을 임시로 띄우는 DB 시험(DatabaseTest)에 쓴다. 버전은 Spring Boot가 정한다.
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
 	// test
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
@@ -74,6 +77,17 @@ dependencies {
 	rewrite(platform('org.openrewrite.recipe:rewrite-recipe-bom:3.32.0'))
 	rewrite('org.openrewrite.recipe:rewrite-migrate-java')
 	rewrite('org.openrewrite.recipe:rewrite-static-analysis')
+}
+
+// 개발 컴퓨터에는 기본 Docker 소켓이 없어서 DB 시험이 개발용 OrbStack을 찾도록 알려 준다. CI는 기본 소켓을 그대로 쓴다.
+def orbStackSocket = file("${System.getProperty('user.home')}/.orbstack/run/docker.sock")
+tasks.withType(Test).configureEach {
+	// DB 시험은 누구나 받을 수 있는 이미지만 쓴다. 저장된 Docker 로그인 정보를 찾으면 맥이 키체인 암호 창을 띄우므로 빈 설정 폴더를 보게 한다.
+	environment 'DOCKER_CONFIG', layout.buildDirectory.dir('docker-config').get().asFile.path
+	if (System.getenv('DOCKER_HOST') == null && orbStackSocket.exists()) {
+		environment 'DOCKER_HOST', "unix://${orbStackSocket}"
+		environment 'TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE', '/var/run/docker.sock'
+	}
 }
 
 tasks.named('test') {

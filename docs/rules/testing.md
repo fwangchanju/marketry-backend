@@ -32,12 +32,30 @@
 
 DB도 Spring 컨텍스트도 없이 도는 것을 기본으로 한다. Mockito로 협력 객체를 대체한다.
 
-CI가 DB 없이 돌아야 하므로 이게 기본값이어야 한다. 기존 `MineSectorServiceTest`,
+빠르고 실패 원인이 좁으므로 이게 기본값이다. 기존 `MineSectorServiceTest`,
 `MineSectorTreeServiceTest`가 이 형태다.
+
+### DB 테스트 — 문자열 SQL과 제약이 걸린 저장
+
+임시 PostgreSQL을 띄워 마이그레이션을 모두 적용하고 실제 서비스를 돌린다. `support/DatabaseTest`를 상속하고
+이름을 `<대상>DatabaseTest`로 짓는다. 일반 `test`에 포함되어 로컬과 CI에서 항상 돈다. Docker가 없으면
+건너뛰지 않고 실패한다. 로컬은 OrbStack을 켜 둔다.
+
+아래를 새로 만들거나 고치면 DB 테스트로 확인한다. mock 테스트로는 오타와 제약 위반이 드러나지 않는다.
+
+- `JdbcTemplate`·`nativeQuery`로 쓴 SQL
+- 회원 데이터를 지우거나 한꺼번에 바꾸는 코드: 다른 회원의 데이터가 그대로인지도 확인한다
+- 지우고 다시 넣는 순서가 중요한 저장(스냅샷 복원 등)
+
+외래키가 커밋할 때 검사되므로 테스트에 `@Transactional`을 붙이지 않는다. DB 하나를 같이 쓰니 테스트마다 새 회원과
+새 종목을 만들고 자기가 만든 것만 확인한다.
+
+소유자가 운영 DB를 직접 바꾸면(제약 풀기, 표 삭제) `src/test/resources/flyway-owner/R__owner_changes.sql`에도
+같은 변경을 적는다. 적지 않으면 DB 테스트가 운영과 다른 구조를 확인하게 된다.
 
 ### Spring 컨텍스트 테스트 — 꼭 필요할 때만
 
-`@SpringBootTest`는 느리고 DB를 요구한다. 배선 자체를 검증해야 하는 경우가 아니면 쓰지 않는다.
+`@SpringBootTest`는 느리다. DB 테스트이거나 배선 자체를 검증해야 하는 경우가 아니면 쓰지 않는다.
 
 ### 매뉴얼 테스트 — 일반 테스트에서 분리
 
