@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.enums.Market;
+import kr.co.marketry.domain.stock.dto.DayFlow;
 import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 
 public interface SectorPriceSnapshotRepositoryCustom {
@@ -21,6 +22,9 @@ public interface SectorPriceSnapshotRepositoryCustom {
 
     /** 하루 전체의 서로 다른 시각 수와 시간외 시작 이전 latest를 시장별로 함께 집계한다. */
     List<SnapshotDaySummary> findSnapshotDaySummaries(List<TimeWindow> windows);
+
+    /** 두 시각 사이(양 끝 포함)에 저장된 종목별 등락률. 하루 40만 줄이라 엔티티 대신 필요한 칸만 읽는다. */
+    List<DayFlow.Point> findFlowPoints(List<Market> markets, LocalDateTime from, LocalDateTime to);
 
     List<SectorPriceSnapshot> findByMarketSnapshotTimes(List<MarketSnapshotTime> times);
 

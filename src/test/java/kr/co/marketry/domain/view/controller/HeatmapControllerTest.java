@@ -41,7 +41,8 @@ class HeatmapControllerTest {
                     mock(ColorScaleService.class),
                     mock(MarketValueTierThresholdService.class),
                     tradingScheduleService,
-                    mock(kr.co.marketry.domain.view.service.NxtBlockedStockService.class)))
+                    mock(kr.co.marketry.domain.view.service.NxtBlockedStockService.class),
+                    mock(kr.co.marketry.domain.stock.service.DayFlowService.class)))
             .build();
 
     @Test
