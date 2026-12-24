@@ -3,6 +3,7 @@ package kr.co.marketry.domain.stock.collector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -115,6 +116,7 @@ public class JapanCloseReconciler {
         if (!tradingDay) return new Result(0, List.of("닛케이 일봉 없음: 휴장 또는 야후 제공 지연 확인 필요"));
         saveIndexClose(indexBars, date);
 
+        LocalDate previousDate = previousTradingDate(date);
         Map<String, OverseasStockQuote> pending = new LinkedHashMap<>();
         baseline.forEach(quote -> pending.put(quote.getId().getStockCode(), quote));
         Map<String, OverseasStockQuote> corrected = new LinkedHashMap<>();
@@ -133,10 +135,11 @@ public class JapanCloseReconciler {
                     DailyBar previous = bars.stream()
                             .filter(bar -> bar.date().isBefore(date))
                             .reduce((a, b) -> b)
-                            .orElseThrow();
-                    BigDecimal price = today.close().setScale(2, RoundingMode.HALF_UP);
-                    BigDecimal prior = previous.close().setScale(2, RoundingMode.HALF_UP);
+                            .orElse(null);
                     OverseasStockQuote old = pending.get(code);
+                    BigDecimal price = today.close().setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal prior =
+                            priorClose(previous, previousDate, old, date).setScale(2, RoundingMode.HALF_UP);
                     BigDecimal cap = old.getTotalMarketValue()
                             .multiply(price)
                             .divide(old.getCurrentPrice(), 0, RoundingMode.HALF_UP);
@@ -196,6 +199,30 @@ public class JapanCloseReconciler {
         if (corrected.isEmpty()) return new Result(0, List.copyOf(pending.keySet()));
         repository.saveAll(corrected.values());
         return new Result(corrected.size(), List.copyOf(pending.keySet()));
+    }
+
+    /** date 앞에서 시세가 저장된 가장 가까운 날. 없으면 null이다. */
+    private LocalDate previousTradingDate(LocalDate date) {
+        return repository.findSnapshotTimes(MARKET).stream()
+                .map(LocalDateTime::toLocalDate)
+                .filter(day -> day.isBefore(date))
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+    }
+
+    /**
+     * 전일 종가. 야후가 직전 거래일 일봉을 비워 주면(미국 2026-12-22) 받은 봉 중 마지막 것은 이틀 전 종가라 등락률이 틀린다. 그때는 장중
+     * 수집이 저장해 둔 전일 종가를, 그날 시세가 없으면 직전 거래일에 저장한 종가를 쓴다(미국 {@link UsaCloseReconciler}와 같은 방식).
+     */
+    private static BigDecimal priorClose(
+            DailyBar previous, LocalDate previousDate, OverseasStockQuote old, LocalDate date) {
+        if (previous != null && (previousDate == null || previous.date().isBefore(previousDate) == false)) {
+            return previous.close();
+        }
+        if (old.getId().getSnapshotTime().toLocalDate().equals(date)) {
+            return old.getLastPrice();
+        }
+        return old.getCurrentPrice();
     }
 
     /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
