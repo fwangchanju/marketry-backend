@@ -23,6 +23,7 @@ class JapanControllerTest {
     private final OverseasIndexQuoteService indexQuotes = mock(OverseasIndexQuoteService.class);
     private final JapanController controller = new JapanController(
             mock(OverseasStockQuoteService.class),
+            mock(kr.co.marketry.domain.stock.service.DayFlowService.class),
             mock(kr.co.marketry.domain.mine.service.PublishedClassificationService.class),
             names,
             indexCloses,
