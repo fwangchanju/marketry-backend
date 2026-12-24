@@ -13,6 +13,7 @@ public class QuoteSources {
     private final QuoteSource japan;
     private final QuoteSource usa;
     private final QuoteSource exchangeRate;
+    private final QuoteSource taiwanIndex;
 
     public QuoteSources(List<QuoteSource> sources, QuoteSourceProperties properties) {
         Map<String, QuoteSource> byName = new HashMap<>();
@@ -27,12 +28,13 @@ public class QuoteSources {
         this.japan = pick(byName, "marketry.quote-source.jp", properties.jp());
         this.usa = pick(byName, "marketry.quote-source.us", properties.us());
         this.exchangeRate = pick(byName, "marketry.quote-source.exchange-rate", properties.exchangeRate());
+        this.taiwanIndex = pick(byName, "marketry.quote-source.tw-index", properties.twIndex());
     }
 
     /** 시험용: 모든 시장에 같은 출처. */
     public static QuoteSources of(QuoteSource source) {
         String name = source.sourceName();
-        return new QuoteSources(List.of(source), new QuoteSourceProperties(name, name, name, null));
+        return new QuoteSources(List.of(source), new QuoteSourceProperties(name, name, name, null, name));
     }
 
     public QuoteSource of(Country country) {
@@ -45,6 +47,11 @@ public class QuoteSources {
 
     public QuoteSource forExchangeRate() {
         return exchangeRate;
+    }
+
+    /** 대만은 지수의 장중 값만 이 출처에서 받는다. 종목과 종가는 거래소에서 받아 {@link #of}에 넣지 않는다. */
+    public QuoteSource forTaiwanIndex() {
+        return taiwanIndex;
     }
 
     private static QuoteSource pick(Map<String, QuoteSource> byName, String key, String name) {

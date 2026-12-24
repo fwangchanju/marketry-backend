@@ -11,4 +11,6 @@ public interface OverseasIndexQuoteRepository extends JpaRepository<OverseasInde
     List<OverseasIndexQuote>
             findByIdMarketAndIdSnapshotTimeGreaterThanEqualAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeAsc(
                     String market, LocalDateTime from, LocalDateTime to);
+
+    List<OverseasIndexQuote> findByIdMarketAndIdSnapshotTimeLessThan(String market, LocalDateTime before);
 }

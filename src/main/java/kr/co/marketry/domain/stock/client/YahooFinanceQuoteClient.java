@@ -86,6 +86,7 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 switch (instrument.country()) {
                     case JP -> "^N225";
                     case US -> "^GSPC";
+                    case TW -> "^TWII";
                     default -> throw unsupported(instrument);
                 };
             case EXCHANGE_RATE ->
