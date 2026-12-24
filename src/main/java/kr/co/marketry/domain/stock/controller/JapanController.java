@@ -10,6 +10,8 @@ import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Category;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Classification;
+import kr.co.marketry.domain.stock.dto.DayFlow;
+import kr.co.marketry.domain.stock.service.DayFlowService;
 import kr.co.marketry.domain.stock.service.JapanStockKoreanNameService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService.IndexClose;
@@ -36,6 +38,7 @@ public class JapanController {
     private static final String INDEX_MARKET = "NIKKEI225";
 
     private final OverseasStockQuoteService quoteService;
+    private final DayFlowService dayFlowService;
     private final PublishedClassificationService publishedClassifications;
     private final JapanStockKoreanNameService nameService;
     private final OverseasIndexCloseService indexCloseService;
@@ -52,6 +55,15 @@ public class JapanController {
                 && snapshot.snapshotTime() != null
                 && !snapshot.quotes().isEmpty();
         return SharedSnapshotResponse.of(snapshot, shared);
+    }
+
+    // GRAPH의 선이 쓴다. 하루 안의 두 시각 사이에 저장된 종목별 등락률을 한 번에 준다.
+    @GetMapping("/quotes/day-flow")
+    public ResponseEntity<DayFlow> findDayFlow(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        DayFlow flow = dayFlowService.findOverseas(MARKET, from, to);
+        return SharedSnapshotResponse.of(flow, flow.isCompleteUntil(to));
     }
 
     @GetMapping("/quotes/snapshots")

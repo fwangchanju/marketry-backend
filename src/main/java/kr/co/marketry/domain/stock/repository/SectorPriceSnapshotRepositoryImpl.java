@@ -4,6 +4,7 @@ import static kr.co.marketry.domain.stock.entity.QMarketCalendar.marketCalendar;
 import static kr.co.marketry.domain.stock.entity.QSectorPriceSnapshot.sectorPriceSnapshot;
 
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.JPAExpressions;
@@ -18,6 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Market;
+import kr.co.marketry.domain.stock.dto.DayFlow;
 import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 import kr.co.marketry.domain.stock.enums.MarketCalendarStatus;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +76,19 @@ public class SectorPriceSnapshotRepositoryImpl implements SectorPriceSnapshotRep
                 .orderBy(marketCalendar.date.desc())
                 .limit(1)
                 .fetchOne();
+    }
+
+    @Override
+    public List<DayFlow.Point> findFlowPoints(List<Market> markets, LocalDateTime from, LocalDateTime to) {
+        return queryFactory
+                .select(Projections.constructor(
+                        DayFlow.Point.class,
+                        sectorPriceSnapshot.stockCode,
+                        sectorPriceSnapshot.snapshotTime,
+                        sectorPriceSnapshot.changeRate))
+                .from(sectorPriceSnapshot)
+                .where(sectorPriceSnapshot.marketType.in(markets), sectorPriceSnapshot.snapshotTime.between(from, to))
+                .fetch();
     }
 
     @Override
