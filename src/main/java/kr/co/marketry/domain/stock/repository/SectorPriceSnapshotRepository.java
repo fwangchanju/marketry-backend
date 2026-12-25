@@ -5,11 +5,20 @@ import java.util.List;
 import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface SectorPriceSnapshotRepository
         extends JpaRepository<SectorPriceSnapshot, Long>, SectorPriceSnapshotRepositoryCustom {
 
     boolean existsByMarketTypeAndSnapshotTime(Market market, LocalDateTime snapshotTime);
+
+    @Modifying
+    @Query(
+            "DELETE FROM SectorPriceSnapshot snapshot WHERE snapshot.marketType = :market AND snapshot.snapshotTime = :snapshotTime")
+    int deleteByMarketAndSnapshotTime(
+            @Param("market") Market market, @Param("snapshotTime") LocalDateTime snapshotTime);
 
     List<SectorPriceSnapshot> findByMarketTypeInAndSnapshotTime(List<Market> markets, LocalDateTime snapshotTime);
 

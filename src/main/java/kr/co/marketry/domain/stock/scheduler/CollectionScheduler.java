@@ -82,6 +82,24 @@ public class CollectionScheduler {
         sendJapanMapIfDue(snapshotTime);
     }
 
+    /** 정규장이 열리고 1분 뒤에 개장 시각 칸을 다시 받는다. 늦게 여는 날(10시)도 있어 두 시각에 깨어나 그날의 개장 시각인지 본다. */
+    @Scheduled(cron = "0 1 9,10 * * MON-FRI", zone = KST_ZONE_ID)
+    public void recollectOpening() {
+        recollectOpening(KstClock.getNowTruncateMinute().minusMinutes(1));
+    }
+
+    void recollectOpening(LocalDateTime openingTime) {
+        run("개장시세재수집", () -> {
+            boolean opening = marketCalendarTimeService
+                    .findRegularMarketStart(openingTime.toLocalDate())
+                    .filter(openingTime::equals)
+                    .isPresent();
+            if (opening) {
+                marketSnapshotCollector.recollectOpening(openingTime);
+            }
+        });
+    }
+
     // 일본 지도는 국내 발송과 별개로 같은 발송 격자에서 따로 보낸다 — 국내가 지연 개장하거나 휴장하는 날(수능일 등)에도
     // 일본장은 평소대로 열리기 때문이다. 같은 시세는 발송기가 다시 보내지 않는다.
     private void sendJapanMapIfDue(LocalDateTime snapshotTime) {

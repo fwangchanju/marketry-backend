@@ -11,6 +11,7 @@ import kr.co.marketry.domain.stock.config.SectorPriceCacheConfig;
 import kr.co.marketry.domain.stock.entity.SectorPriceSnapshot;
 import kr.co.marketry.domain.stock.repository.SectorPriceSnapshotRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +34,8 @@ public class SectorPriceCacheService {
 
     /**
      * 빈 결과는 캐시하지 않는다 — 수집 커밋 전에 어떤 시각을 조회하면 빈 맵이 그대로 2시간 동안 굳어
-     * 버려서, 그 시각은 그동안 지도·섹터·텔레그램 전부 빈다. 과거 시각의 가격 행은 한 번 쓰이면 안
-     * 바뀌므로, 비어 있지 않은 결과만 캐시하면 별도 무효화가 필요 없다.
+     * 버려서, 그 시각은 그동안 지도·섹터·텔레그램 전부 빈다. 과거 시각의 가격 행은 개장 시각을 다시 받을
+     * 때만 바뀌고, 그때는 수집기가 {@link #evict}로 비운다.
      */
     @Cacheable(
             value = CacheKey.SECTOR_PRICE,
@@ -49,6 +50,9 @@ public class SectorPriceCacheService {
                         .collect(Collectors.toMap(
                                 SectorPriceSnapshot::getStockCode, SectorPriceCacheService::toCachedPrice)));
     }
+
+    @CacheEvict(value = CacheKey.SECTOR_PRICE, cacheManager = SectorPriceCacheConfig.SECTOR_PRICE_CACHE_MANAGER)
+    public void evict(Market market, LocalDateTime snapshotTime) {}
 
     private static CachedStockPrice toCachedPrice(SectorPriceSnapshot snapshot) {
         // 현재가 데이터의 등락률은 키움이 자기 기준의 전일 종가로 계산해 저장한 값이다. 전일 종가도 같은 출처(현재가 − 변동액)로 맞춰야
