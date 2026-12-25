@@ -67,6 +67,28 @@ public class MarketSnapshotCollector {
         }
     }
 
+    /**
+     * 개장 시각 칸을 다시 받아 바꾼다. 개장 정각에 받으면 키움이 지수는 전일 종가를, 종목은 개장 전 값을 준다(2026-12-26 확인:
+     * 103거래일 동안 09:00:29까지 받은 지수는 모두 전일 값, 09:00:30부터는 모두 정상). 새 값을 다 받은 뒤에 지우고 넣으므로, 받지 못하면
+     * 먼저 저장한 값이 그대로 남는다.
+     */
+    @Retryable(retryFor = Exception.class, maxAttempts = 5, backoff = @Backoff(delay = 10000))
+    public void recollectOpening(LocalDateTime snapshotTime) {
+        Map<String, StockInfo> stockInfoCache = stockInfoCacheService.getCache();
+        for (Market market : Market.values()) {
+            MarketOverviewSnapshot overview = fetchMarketOverview(market, snapshotTime);
+            List<SectorPriceSnapshot> prices = fetchSectorPrices(market, snapshotTime, stockInfoCache);
+            transactionTemplate.executeWithoutResult(status -> {
+                marketOverviewSnapshotRepository.deleteByMarketAndSnapshotTime(market, snapshotTime);
+                marketOverviewSnapshotRepository.save(overview);
+                sectorPriceSnapshotRepository.deleteByMarketAndSnapshotTime(market, snapshotTime);
+                sectorPriceSnapshotRepository.saveAll(prices);
+            });
+            sectorPriceCacheService.evict(market, snapshotTime);
+            warmSectorPriceCache(market, snapshotTime);
+        }
+    }
+
     // 결정 5의 캐시 적재(워밍) — 마켓 트랜잭션이 커밋된 직후, 그 마켓에 대해 캐시 메서드를 한 번 불러
     // DB에서 다시 읽어 캐시에 채운다. collectSectorPrice의 API 응답을 직접 넣지 않는 이유는, 그 메서드가
     // 행이 이미 있으면 저장을 건너뛰면서도 API 응답은 그대로 돌려주기 때문이다(응답과 DB가 다를 수 있음).
@@ -84,8 +106,12 @@ public class MarketSnapshotCollector {
         if (marketOverviewSnapshotRepository.existsByMarketTypeAndSnapshotTime(market, snapshotTime)) {
             return;
         }
+        marketOverviewSnapshotRepository.save(fetchMarketOverview(market, snapshotTime));
+    }
+
+    private MarketOverviewSnapshot fetchMarketOverview(Market market, LocalDateTime snapshotTime) {
         KoreaQuoteSource.MarketOverview overview = koreaQuoteSources.get().fetchMarketOverview(market);
-        marketOverviewSnapshotRepository.save(MarketOverviewSnapshot.create(
+        return MarketOverviewSnapshot.create(
                 market,
                 snapshotTime,
                 overview.indexValue(),
@@ -98,13 +124,18 @@ public class MarketSnapshotCollector {
                 overview.unchangedCount(),
                 overview.upperLimitCount(),
                 overview.lowerLimitCount(),
-                LocalDateTime.now(Zone.KST.zoneId())));
+                LocalDateTime.now(Zone.KST.zoneId()));
     }
 
     private void collectSectorPrice(Market market, LocalDateTime snapshotTime, Map<String, StockInfo> stockInfoCache) {
         if (sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(market, snapshotTime)) {
             return;
         }
+        sectorPriceSnapshotRepository.saveAll(fetchSectorPrices(market, snapshotTime, stockInfoCache));
+    }
+
+    private List<SectorPriceSnapshot> fetchSectorPrices(
+            Market market, LocalDateTime snapshotTime, Map<String, StockInfo> stockInfoCache) {
         // 화면은 코스피·코스닥 주권만 쓰므로 ELW·ETF 등과 stock_info에 없는 신규 상장 종목은 저장하지 않는다
         List<KoreaQuoteSource.StockPrice> prices = koreaQuoteSources
                 .get()
@@ -112,7 +143,7 @@ public class MarketSnapshotCollector {
                     StockInfo stockInfo = stockInfoCache.get(stockCode);
                     return stockInfo != null && StockMarketCode.isOrdinaryShare(stockInfo.getMarketCode());
                 });
-        sectorPriceSnapshotRepository.saveAll(prices.stream()
+        return prices.stream()
                 .map(price -> SectorPriceSnapshot.create(
                         market,
                         snapshotTime,
@@ -122,6 +153,6 @@ public class MarketSnapshotCollector {
                         price.currentPrice(),
                         price.changeValue(),
                         price.changeRate()))
-                .toList());
+                .toList();
     }
 }

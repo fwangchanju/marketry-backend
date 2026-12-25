@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.domain.notification.exception.TelegramSendException;
@@ -348,5 +349,25 @@ class CollectionSchedulerTest {
         verify(stockInfoCollector).sync();
         verify(stockSuspensionCollector).sync();
         verifyNoInteractions(timeService);
+    }
+
+    @Test
+    void 정규장이_열린_시각만_1분_뒤에_다시_받는다() {
+        when(timeService.findRegularMarketStart(DATE)).thenReturn(Optional.of(DATE.atTime(10, 0)));
+
+        scheduler.recollectOpening(DATE.atTime(9, 0));
+        verifyNoInteractions(snapshotCollector);
+
+        scheduler.recollectOpening(DATE.atTime(10, 0));
+        verify(snapshotCollector).recollectOpening(DATE.atTime(10, 0));
+    }
+
+    @Test
+    void 휴장일에는_개장_시세를_다시_받지_않는다() {
+        when(timeService.findRegularMarketStart(DATE)).thenReturn(Optional.empty());
+
+        scheduler.recollectOpening(DATE.atTime(9, 0));
+
+        verifyNoInteractions(snapshotCollector);
     }
 }

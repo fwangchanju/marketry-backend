@@ -3,6 +3,7 @@ package kr.co.marketry.domain.stock.service;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -29,6 +30,8 @@ public class MarketCalendarTimeService {
 
     // 긴 연휴(추석 등)도 넘길 수 있는 탐색 범위
     private static final int PREVIOUS_TRADING_DAY_LOOKBACK = 30;
+
+    private static final LocalTime DEFAULT_REGULAR_START = LocalTime.of(9, 0);
 
     private final MarketCalendarService marketCalendarService;
     private final MarketHoursProperties marketHoursProperties;
@@ -124,6 +127,22 @@ public class MarketCalendarTimeService {
         return marketCalendarService.findByCountryAndDateIn(Country.KR, dates).values().stream()
                 .filter(calendar -> calendar.getStatus() == MarketCalendarStatus.TRADING_DAY)
                 .count();
+    }
+
+    /** 정규장이 열리는 시각. 1월 첫 거래일·수능일처럼 늦게 여는 날은 거래일 시간표를 따르고, 시간표가 없으면 기본 시각이다. 휴장일은 비어 있다. */
+    public Optional<LocalDateTime> findRegularMarketStart(LocalDate date) {
+        MarketCalendar calendar =
+                marketCalendarService.findByCountryAndDate(Country.KR, date).orElse(null);
+        if (isTradingDay(date, calendar) == false) {
+            return Optional.empty();
+        }
+        if (calendar == null
+                || calendar.getStatus() == MarketCalendarStatus.FAILED
+                || calendar.getIntegrated().regularMarket() == null) {
+            return Optional.of(date.atTime(DEFAULT_REGULAR_START));
+        }
+        return Optional.of(
+                toDomesticTime(calendar.getIntegrated().regularMarket().startTime()));
     }
 
     public CalendarDayTimes resolveForCollection(LocalDate date) {

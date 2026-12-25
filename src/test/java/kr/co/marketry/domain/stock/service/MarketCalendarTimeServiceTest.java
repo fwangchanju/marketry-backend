@@ -359,4 +359,19 @@ class MarketCalendarTimeServiceTest {
     private OffsetDateTime time(int hour, int minute) {
         return DATE.atTime(hour, minute).atOffset(ZoneOffset.ofHours(9));
     }
+
+    @Test
+    void 개장_시각은_시간표를_따르고_없으면_9시이며_휴장일은_비어_있다() {
+        LocalDate monday = LocalDate.of(2026, 1, 5);
+        LocalDate saturday = LocalDate.of(2026, 1, 3);
+        when(calendarService.findByCountryAndDate(Country.KR, DATE))
+                .thenReturn(Optional.of(trading(new IntegratedSessions(
+                        null, session(10, 0, 15, 30, null), session(15, 30, 20, 0, time(15, 40))))));
+        when(calendarService.findByCountryAndDate(Country.KR, monday)).thenReturn(Optional.empty());
+        when(calendarService.findByCountryAndDate(Country.KR, saturday)).thenReturn(Optional.empty());
+
+        assertThat(service.findRegularMarketStart(DATE)).contains(DATE.atTime(10, 0));
+        assertThat(service.findRegularMarketStart(monday)).contains(monday.atTime(9, 0));
+        assertThat(service.findRegularMarketStart(saturday)).isEmpty();
+    }
 }
