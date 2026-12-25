@@ -139,9 +139,10 @@ public class TaiwanController {
 
     public record PublishedAt(LocalDateTime publishedAt) {}
 
+    /** 화면에 보이는 시가총액 상위 종목. 시세·분류는 전 종목을 그대로 받는다. */
     @GetMapping("/stocks")
     public List<StockInfo> findStocks() {
-        return stocks.all().stream()
+        return stocks.top().stream()
                 .map(stock -> new StockInfo(stock.code(), stock.name(), stock.listing(), stock.industry()))
                 .toList();
     }

@@ -142,10 +142,34 @@ class YahooFinanceQuoteClientTest {
                 bar(LocalDate.of(2026, 3, 27), "10"),
                 bar(LocalDate.of(2026, 3, 30), "11"));
 
-        var value = YahooFinanceQuoteClient.marketValueFromShares("LNG", shares, bars);
+        var value = YahooFinanceQuoteClient.marketValueFromShares(Instrument.stock(Country.US, "LNG"), shares, bars);
 
         assertThat(value.date()).isEqualTo(LocalDate.of(2026, 3, 27));
         assertThat(value.value()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void 주식_수_날짜_뒤에_상장한_종목은_상장_첫_종가로_시가총액을_낸다() {
+        // 2026-11-19 상장한 ANT의 최근 주식 수는 상장 전인 09-30 기록이다.
+        var shares = new QuoteSource.MarketValue(LocalDate.of(2026, 9, 30), new BigDecimal("100"));
+        var bars = List.of(bar(LocalDate.of(2026, 11, 19), "97"), bar(LocalDate.of(2026, 11, 20), "89"));
+
+        var value = YahooFinanceQuoteClient.marketValueFromShares(Instrument.stock(Country.US, "ANT"), shares, bars);
+
+        assertThat(value.date()).isEqualTo(LocalDate.of(2026, 11, 19));
+        assertThat(value.value()).isEqualByComparingTo("9700");
+    }
+
+    @Test
+    void 예탁증서는_본국_주식_수를_비율로_나눠_시가총액을_낸다() {
+        // 야후 주식 수는 대만 본주 기준이고 미국의 TSM 1주는 본주 5주다. 나누지 않으면 시가총액이 5배로 나온다.
+        var shares = new QuoteSource.MarketValue(LocalDate.of(2026, 9, 30), new BigDecimal("1000"));
+        var bars = List.of(bar(LocalDate.of(2026, 9, 30), "300"));
+
+        var value = YahooFinanceQuoteClient.marketValueFromShares(
+                Instrument.stock(Country.US, "TSM", new BigDecimal("5")), shares, bars);
+
+        assertThat(value.value()).isEqualByComparingTo("60000");
     }
 
     private static QuoteSource.DailyBar bar(LocalDate date, String close) {

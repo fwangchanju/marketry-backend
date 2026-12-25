@@ -16,6 +16,7 @@ import kr.co.marketry.domain.stock.client.Instrument;
 import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
 import kr.co.marketry.domain.stock.client.QuoteSource.MarketValue;
 import kr.co.marketry.domain.stock.client.QuoteSources;
+import kr.co.marketry.domain.stock.collector.JapanMarketReference;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.repository.HistoryBackfillProgressRepository;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
@@ -70,6 +71,25 @@ public class JapanHistoryBackfillService {
         return backfill.start(from, to, "japan-history-backfill", () -> run(from, to));
     }
 
+    /**
+     * 목록에 새로 넣어 저장된 시세가 하나도 없는 종목만 받는다. 5분 수집은 직전 칸에 있는 종목만 이어 받으므로, 장이 닫힌
+     * 동안 끝내야 다음 장부터 새 종목이 빠짐없이 들어온다.
+     */
+    public OverseasBackfillStatus startNew(LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new BadRequestException(ErrorCode.INVALID_INPUT, "시작일이 종료일보다 늦습니다");
+        }
+        List<String> items = newItems();
+        return backfill.start(from, to, "japan-history-backfill", () -> run(from, to, items));
+    }
+
+    List<String> newItems() {
+        return JapanMarketReference.constituentCodes().stream()
+                .filter(code -> quotes.existsByIdMarketAndIdStockCode(MARKET, code) == false)
+                .sorted()
+                .toList();
+    }
+
     void run(LocalDate from, LocalDate to) {
         List<String> items = new ArrayList<>();
         items.add(INDEX_MARKET);
@@ -77,6 +97,10 @@ public class JapanHistoryBackfillService {
                 .ifPresent(latest -> quotes.findAllByIdMarketAndIdSnapshotTime(
                                 MARKET, latest.getId().getSnapshotTime())
                         .forEach(quote -> items.add(quote.getId().getStockCode())));
+        run(from, to, items);
+    }
+
+    void run(LocalDate from, LocalDate to, List<String> items) {
         backfill.run(
                 from,
                 to,
@@ -110,6 +134,7 @@ public class JapanHistoryBackfillService {
         later.forEach(quote -> quote.changeMarketValue(
                 OverseasBackfillRows.marketValueOf(marketValue.value(), baseClose, quote.getCurrentPrice())));
         quotes.saveAll(later);
+        OverseasBackfillRows.saveAtLatestSnapshot(quotes, rows);
         return rows.size();
     }
 

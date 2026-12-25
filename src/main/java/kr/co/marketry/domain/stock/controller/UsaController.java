@@ -117,7 +117,7 @@ public class UsaController {
 
     @GetMapping("/stocks")
     public List<StockInfo> findStocks(@AuthenticationPrincipal AuthenticatedUserPrincipal principal) {
-        return constituents.all().stream()
+        return constituents.top().stream()
                 .map(constituent -> new StockInfo(constituent.symbol(), constituent.name()))
                 .toList();
     }

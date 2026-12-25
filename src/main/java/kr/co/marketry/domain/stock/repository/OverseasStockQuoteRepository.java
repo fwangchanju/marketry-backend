@@ -46,6 +46,8 @@ public interface OverseasStockQuoteRepository
 
     List<OverseasStockQuote> findAllByIdMarketAndIdStockCode(String market, String stockCode);
 
+    boolean existsByIdMarketAndIdStockCode(String market, String stockCode);
+
     List<OverseasStockQuote> findAllByIdMarketAndIdSnapshotTime(String market, LocalDateTime snapshotTime);
 
     Optional<OverseasStockQuote> findFirstByIdMarketOrderByIdSnapshotTimeDesc(String market);

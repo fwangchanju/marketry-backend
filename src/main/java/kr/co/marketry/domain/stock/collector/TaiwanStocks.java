@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -18,21 +19,32 @@ import org.springframework.stereotype.Component;
 @Component
 public class TaiwanStocks {
     private static final String RESOURCE = "taiwan-stocks.csv";
+    private static final String TOP_RESOURCE = "taiwan-top-500.txt";
 
     private final List<Stock> stocks;
+    private final List<Stock> top;
 
     @Autowired
     public TaiwanStocks() {
-        this(openResource());
+        this.stocks = parse(openResource());
+        Set<String> topCodes = TopStockCodes.read(TOP_RESOURCE);
+        this.top =
+                stocks.stream().filter(stock -> topCodes.contains(stock.code())).toList();
     }
 
     /** 목록 파일 대신 다른 입력을 읽는 생성자. 테스트에서 작은 목록을 만들 때 쓴다. */
     public TaiwanStocks(InputStream csv) {
         this.stocks = parse(csv);
+        this.top = stocks;
     }
 
     public List<Stock> all() {
         return stocks;
+    }
+
+    /** 화면에 보이는 시가총액 상위 종목(2026-12-25 사용자 결정, 상장·장외를 합쳐 500개). */
+    public List<Stock> top() {
+        return top;
     }
 
     private static InputStream openResource() {

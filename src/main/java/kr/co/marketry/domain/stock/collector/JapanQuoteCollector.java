@@ -45,8 +45,8 @@ public class JapanQuoteCollector {
     static final String INDEX_MARKET = "NIKKEI225";
     static final double MIN_SUCCESS_RATIO = 0.9;
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
-    // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 225종목은 그 뒤 5회차(약 25분) 안에 다 받는다.
-    static final int OPEN_FETCHES_PER_RUN = 45;
+    // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 505종목은 그 뒤 6회차(약 30분) 안에 다 받는다.
+    static final int OPEN_FETCHES_PER_RUN = 100;
     private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
     // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
     private static final int CLOSE_LOOKBACK_DAYS = 10;

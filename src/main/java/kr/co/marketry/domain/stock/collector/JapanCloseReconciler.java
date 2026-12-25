@@ -191,7 +191,7 @@ public class JapanCloseReconciler {
             }
         }
         saveCandles(candles, date);
-        // 같은 시각의 225종목이 이미 있으면 성공 종목만 보정해도 나머지 종목이 유지된다.
+        // 같은 시각의 종목이 이미 있으면 성공 종목만 보정해도 나머지 종목이 유지된다.
         // 새 스냅샷을 만들 때는 일부만 저장하지 않는다. 다음 수집 대상이 누락되기 때문이다.
         if (!pending.isEmpty() && !latest.getId().getSnapshotTime().equals(date.atTime(CLOSE_TIME))) {
             return new Result(0, List.copyOf(pending.keySet()));

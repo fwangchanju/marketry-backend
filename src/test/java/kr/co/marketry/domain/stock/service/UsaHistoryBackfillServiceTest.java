@@ -171,6 +171,14 @@ class UsaHistoryBackfillServiceTest {
     }
 
     @Test
+    void 새_종목만_받으면_저장된_시세가_있는_종목과_지수는_건너뛴다() {
+        when(quotes.existsByIdMarketAndIdStockCode("USA", "AAPL")).thenReturn(true);
+        UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "TSM");
+
+        assertThat(service.newItems()).containsExactly("TSM");
+    }
+
+    @Test
     void 종목마다_일봉을_저장하고_끝난_항목을_기록한다() {
         UsaHistoryBackfillService service = service(CLOSE.plus(Duration.ofHours(1)), "AAPL", "MSFT");
         givenBars("AAPL");
