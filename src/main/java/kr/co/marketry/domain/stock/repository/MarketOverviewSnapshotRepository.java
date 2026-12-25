@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.enums.Market;
@@ -23,6 +24,9 @@ public interface MarketOverviewSnapshotRepository extends JpaRepository<MarketOv
     Optional<MarketOverviewSnapshot> findFirstByOrderBySnapshotTimeDesc();
 
     List<MarketOverviewSnapshot> findBySnapshotTime(LocalDateTime snapshotTime);
+
+    List<MarketOverviewSnapshot> findBySnapshotTimeInOrderBySnapshotTimeAscMarketTypeAsc(
+            Collection<LocalDateTime> snapshotTimes);
 
     List<MarketOverviewSnapshot> findBySnapshotTimeGreaterThanEqualAndSnapshotTimeLessThanOrderBySnapshotTimeAsc(
             LocalDateTime from, LocalDateTime to);

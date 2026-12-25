@@ -1,8 +1,11 @@
 package kr.co.marketry.domain.stock.controller;
 
 import java.time.LocalDate;
+import java.util.List;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService;
 import kr.co.marketry.domain.stock.service.HistoryBackfillService.Status;
+import kr.co.marketry.domain.stock.service.IndexOpeningRepairService;
+import kr.co.marketry.domain.stock.service.IndexOpeningRepairService.OpeningChange;
 import kr.co.marketry.domain.stock.service.JapanHistoryBackfillService;
 import kr.co.marketry.domain.stock.service.OverseasBackfillStatus;
 import kr.co.marketry.domain.stock.service.TaiwanHistoryBackfillService;
@@ -24,6 +27,7 @@ public class AdminHistoryBackfillController {
     private final JapanHistoryBackfillService japanService;
     private final UsaHistoryBackfillService usaService;
     private final TaiwanHistoryBackfillService taiwanService;
+    private final IndexOpeningRepairService indexOpeningService;
 
     @GetMapping
     public Status status() {
@@ -76,6 +80,21 @@ public class AdminHistoryBackfillController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return taiwanService.start(from, to);
+    }
+
+    /** 바꿀 칸과 바꾸기 전 값을 보여 주기만 한다. */
+    @GetMapping("/index-opening")
+    public List<OpeningChange> previewIndexOpening(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return indexOpeningService.preview(from, to);
+    }
+
+    @PostMapping("/index-opening")
+    public List<OpeningChange> repairIndexOpening(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return indexOpeningService.repair(from, to);
     }
 
     @PostMapping("/{job}")
