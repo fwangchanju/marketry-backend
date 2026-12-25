@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.enums.Zone;
@@ -104,5 +105,18 @@ public class MarketOverviewSnapshot {
         entity.lastCollectedAt = lastCollectedAt;
         entity.createdAt = LocalDateTime.now(Zone.KST.zoneId());
         return entity;
+    }
+
+    /** 등락이 없으면 아직 전일 종가가 들어 있는 칸이다. */
+    public boolean isUnchanged() {
+        return changeValue.signum() == 0 && changeRate.signum() == 0;
+    }
+
+    /** 전일 종가가 들어간 개장 칸을 실제 시가로 바꾼다. 지금 값이 전일 종가이므로 등락은 그 값과의 차이다. */
+    public void replaceWithOpening(BigDecimal openValue) {
+        BigDecimal lastClose = indexValue;
+        indexValue = openValue;
+        changeValue = openValue.subtract(lastClose);
+        changeRate = changeValue.multiply(BigDecimal.valueOf(100)).divide(lastClose, 2, RoundingMode.HALF_UP);
     }
 }
