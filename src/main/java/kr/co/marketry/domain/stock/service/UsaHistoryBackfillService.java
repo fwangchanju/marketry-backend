@@ -103,6 +103,18 @@ public class UsaHistoryBackfillService {
         return start(from, to, List.of(symbol));
     }
 
+    /** 목록에 새로 넣어 저장된 시세가 하나도 없는 종목만 받는다. */
+    public OverseasBackfillStatus startNew(LocalDate from, LocalDate to) {
+        return start(from, to, newItems());
+    }
+
+    List<String> newItems() {
+        return constituents.all().stream()
+                .map(Constituent::symbol)
+                .filter(symbol -> quotes.existsByIdMarketAndIdStockCode(MARKET, symbol) == false)
+                .toList();
+    }
+
     private OverseasBackfillStatus start(LocalDate from, LocalDate to, List<String> items) {
         if (from.isAfter(to)) {
             throw new BadRequestException(ErrorCode.INVALID_INPUT, "시작일이 종료일보다 늦습니다");
@@ -166,6 +178,7 @@ public class UsaHistoryBackfillService {
                 OverseasBackfillRows.toQuotes(MARKET, CLOSE_TIME, symbol, bars, marketValue.value(), baseClose, from);
         quotes.saveAll(rows);
         dailies.saveAll(OverseasBackfillRows.toDailies(MARKET, symbol, bars, from, LocalDateTime.now(clock)));
+        OverseasBackfillRows.saveAtLatestSnapshot(quotes, rows);
         return rows.size();
     }
 
@@ -175,7 +188,7 @@ public class UsaHistoryBackfillService {
      */
     private MarketValue marketValueOf(String symbol, LocalDate from, LocalDate to) {
         try {
-            return client.fetchMarketValue(Instrument.stock(Country.US, symbol), from.minusDays(LOOKBACK_DAYS), to);
+            return client.fetchMarketValue(instrumentOf(symbol), from.minusDays(LOOKBACK_DAYS), to);
         } catch (IllegalStateException missing) {
             return quotes.findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
                             MARKET, symbol, to.atTime(CLOSE_TIME).plusMinutes(1))
@@ -183,6 +196,15 @@ public class UsaHistoryBackfillService {
                             new MarketValue(quote.getId().getSnapshotTime().toLocalDate(), quote.getTotalMarketValue()))
                     .orElseThrow(() -> missing);
         }
+    }
+
+    /** 예탁증서 비율은 종목 목록에만 있다. */
+    private Instrument instrumentOf(String symbol) {
+        return constituents.all().stream()
+                .filter(constituent -> constituent.symbol().equals(symbol))
+                .findFirst()
+                .map(Constituent::instrument)
+                .orElseThrow();
     }
 
     void pause(Duration duration) throws InterruptedException {

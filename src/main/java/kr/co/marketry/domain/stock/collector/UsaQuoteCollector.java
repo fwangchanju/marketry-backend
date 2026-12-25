@@ -145,7 +145,7 @@ public class UsaQuoteCollector {
             }
             try {
                 OverseasStockQuote row = buildRow(
-                        constituent.symbol(),
+                        constituent,
                         day,
                         lastSnapshotTime.toLocalDate(),
                         lastByCode.get(constituent.symbol()),
@@ -269,12 +269,13 @@ public class UsaQuoteCollector {
 
     /** 오늘 봉을 찾지 못하면 null이다. 그 종목은 저장하지 않는다. */
     private OverseasStockQuote buildRow(
-            String symbol,
+            Constituent constituent,
             LocalDate day,
             LocalDate lastDay,
             OverseasStockQuote last,
             LocalDateTime snapshotTime,
             List<OverseasStockDaily> candles) {
+        String symbol = constituent.symbol();
         LocalDate from = last == null ? day.minusDays(NEW_STOCK_LOOKBACK_DAYS) : lastDay;
         List<DailyBar> bars = client.fetchDailyBars(Instrument.stock(Country.US, symbol), from, day);
         sleeper.accept(REQUEST_INTERVAL);
@@ -298,8 +299,8 @@ public class UsaQuoteCollector {
         BigDecimal baseMarketValue;
         BigDecimal baseClose;
         if (last == null) {
-            MarketValue marketValue = client.fetchMarketValue(
-                    Instrument.stock(Country.US, symbol), day.minusDays(NEW_STOCK_LOOKBACK_DAYS), day);
+            MarketValue marketValue =
+                    client.fetchMarketValue(constituent.instrument(), day.minusDays(NEW_STOCK_LOOKBACK_DAYS), day);
             sleeper.accept(REQUEST_INTERVAL);
             baseMarketValue = marketValue.value();
             baseClose = closeOn(bars, marketValue.date());

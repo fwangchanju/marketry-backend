@@ -38,6 +38,14 @@ class TaiwanStocksTest {
     }
 
     @Test
+    void 화면에는_시가총액_상위_500종목만_보인다() {
+        assertThat(new TaiwanStocks().top())
+                .hasSize(500)
+                .extracting(TaiwanStocks.Stock::code)
+                .contains("2330", "2454");
+    }
+
+    @Test
     void MARKETRY_분류의_이름은_서로_겹치지_않는다() {
         // 화면이 이름으로 업종을 찾으므로 자리가 다른 업종은 이름도 달라야 한다.
         var pathsByName = new TaiwanStocks()

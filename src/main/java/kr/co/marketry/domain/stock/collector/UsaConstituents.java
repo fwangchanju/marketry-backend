@@ -5,9 +5,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.Instrument;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -15,32 +19,62 @@ import org.springframework.stereotype.Component;
 /**
  * 미국 시세 수집 대상 종목 목록. 회사당 대표 티커 하나만 둔다(구글은 GOOGL, 폭스는 FOXA, 뉴스코프는 NWSA).
  *
- * <p>출처는 위키백과 "List of S&amp;P 500 companies"(CC BY-SA)이고 종목 코드는 야후 표기(BRK-B)다. S&amp;P가 종목을 바꾸면
- * 목록을 직접 갱신해야 한다.
+ * <p>파일이 둘이다. usa-constituents.csv는 S&amp;P 500이고 출처는 위키백과 "List of S&amp;P 500 companies"(CC BY-SA)다.
+ * usa-large-caps.csv는 S&amp;P 500 밖에서 시가총액이 큰 미국 상장 종목이다(2026-12-25 사용자 결정). 지수에 들어올 때까지 기다리면 스페이스X·
+ * 앤트로픽처럼 막 상장한 큰 종목이 지도에서 계속 빠진다. 해외 기업(TSM·ASML)도 넣고, 예탁증서는 shares_per_unit에 1주가 본국 주식 몇 주인지
+ * 적는다. 종목 코드는 야후 표기(BRK-B)다.
+ *
+ * <p>시세는 두 파일의 종목을 모두 받고, 화면에는 usa-top-500.txt의 시가총액 상위 500개만 보인다. 500위 밖 종목의 시세와 분류를 남겨 두어야
+ * 순위가 바뀔 때 다시 받거나 분류하지 않는다.
+ *
+ * <p>S&amp;P가 종목을 바꾸면 목록을 직접 갱신해야 한다. 큰 종목이 S&amp;P 500에 들어오면 usa-large-caps.csv에서 지우고
+ * usa-constituents.csv로 옮긴다. 두 파일에 같은 종목이 있으면 시험이 실패한다.
  */
 @Component
 public class UsaConstituents {
-    private static final String RESOURCE = "usa-constituents.csv";
+    static final String SP500_RESOURCE = "usa-constituents.csv";
+    static final String LARGE_CAP_RESOURCE = "usa-large-caps.csv";
+    private static final String TOP_RESOURCE = "usa-top-500.txt";
 
     private final List<Constituent> constituents;
+    private final List<Constituent> top;
 
     @Autowired
     public UsaConstituents() {
-        this(openResource());
+        this.constituents = parseAll(openResource(SP500_RESOURCE), openResource(LARGE_CAP_RESOURCE));
+        Set<String> topCodes = TopStockCodes.read(TOP_RESOURCE);
+        this.top = constituents.stream()
+                .filter(constituent -> topCodes.contains(constituent.symbol()))
+                .toList();
     }
 
     /** 목록 파일 대신 다른 입력을 읽는 생성자. 테스트에서 작은 목록을 만들 때 쓴다. */
-    public UsaConstituents(InputStream csv) {
-        this.constituents = parse(csv);
+    public UsaConstituents(InputStream... files) {
+        this.constituents = parseAll(files);
+        this.top = constituents;
     }
 
+    /** 시세를 받는 모든 종목. */
     public List<Constituent> all() {
         return constituents;
     }
 
-    private static InputStream openResource() {
+    /** 화면에 보이는 시가총액 상위 종목. */
+    public List<Constituent> top() {
+        return top;
+    }
+
+    private static List<Constituent> parseAll(InputStream... files) {
+        List<Constituent> all = new ArrayList<>();
+        for (InputStream csv : files) {
+            all.addAll(parse(csv));
+        }
+        return List.copyOf(all);
+    }
+
+    private static InputStream openResource(String resource) {
         try {
-            return new ClassPathResource(RESOURCE).getInputStream();
+            return new ClassPathResource(resource).getInputStream();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -53,13 +87,22 @@ public class UsaConstituents {
             String line = reader.readLine();
             while (line != null) {
                 List<String> fields = splitFields(line);
-                result.add(new Constituent(fields.get(0), fields.get(1), fields.get(2)));
+                result.add(toConstituent(fields));
                 line = reader.readLine();
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return List.copyOf(result);
+        return result;
+    }
+
+    // S&P 500 파일은 앞의 세 칸만 있고, 한글 이름과 예탁증서 비율은 usa-large-caps.csv에만 있다.
+    private static Constituent toConstituent(List<String> fields) {
+        if (fields.size() < 5) {
+            return new Constituent(fields.get(0), fields.get(1), fields.get(2), null, BigDecimal.ONE);
+        }
+        return new Constituent(
+                fields.get(0), fields.get(1), fields.get(2), fields.get(3), new BigDecimal(fields.get(4)));
     }
 
     /** 쉼표가 든 이름은 큰따옴표로 감싸 있고, 큰따옴표 두 개는 큰따옴표 한 개다. */
@@ -85,5 +128,12 @@ public class UsaConstituents {
         return fields;
     }
 
-    public record Constituent(String symbol, String name, String dateAdded) {}
+    /** koreanName은 관리자가 이름을 정하기 전에 쓰는 처음 이름이고, 없으면 null이다. */
+    public record Constituent(
+            String symbol, String name, String dateAdded, String koreanName, BigDecimal sharesPerUnit) {
+
+        public Instrument instrument() {
+            return Instrument.stock(Country.US, symbol, sharesPerUnit);
+        }
+    }
 }

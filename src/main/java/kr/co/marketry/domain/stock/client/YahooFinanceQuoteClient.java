@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.client;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -453,34 +454,43 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
         String stockCode = labelOf(instrument);
+        // 예탁증서는 야후 주식 수가 본국 주식 기준이라 그대로 곱하면 시가총액이 몇 배로 부푼다(TSM 5배). 시가총액 기록도 본국 통화일 수 있어 쓰지 않는다.
+        boolean isReceipt = instrument.sharesPerUnit().compareTo(BigDecimal.ONE) != 0;
         MarketValue reported = latestPoint(stockCode, body, MARKET_VALUE_TYPE);
-        if (reported != null) {
+        if (reported != null && isReceipt == false) {
             return reported;
         }
         MarketValue shares = latestPoint(stockCode, body, SHARES_TYPE);
         if (shares == null) {
             throw new IllegalStateException("야후 시가총액이 없습니다: " + stockCode);
         }
-        List<DailyBar> bars =
-                fetchDailyBars(instrument, shares.date().minusDays(SHARES_CLOSE_LOOKBACK_DAYS), shares.date());
-        return marketValueFromShares(stockCode, shares, bars);
+        // 끝을 주식 수 날짜로 자르지 않는다. 그 뒤에 상장한 종목(2026-11-19 ANT, 주식 수는 09-30)은 그 구간에 시세가 없어 야후가 400을 준다.
+        List<DailyBar> bars = fetchDailyBars(instrument, shares.date().minusDays(SHARES_CLOSE_LOOKBACK_DAYS), to);
+        return marketValueFromShares(instrument, shares, bars);
     }
 
-    /** 주식 수 기록 날짜 이전의 마지막 거래일 종가로 시가총액을 낸다. 그 날짜가 MarketValue의 날짜다. */
-    static MarketValue marketValueFromShares(String stockCode, MarketValue shares, List<DailyBar> bars) {
+    /**
+     * 주식 수 기록 날짜 이전의 마지막 거래일 종가로 시가총액을 낸다. 기록 날짜 뒤에 상장해 앞선 종가가 없으면 상장 첫 종가를 쓴다. 쓴 종가의
+     * 날짜가 MarketValue의 날짜다.
+     */
+    static MarketValue marketValueFromShares(Instrument instrument, MarketValue shares, List<DailyBar> bars) {
         DailyBar last = null;
+        DailyBar firstAfter = null;
         for (DailyBar bar : bars) {
             if (bar.date().isAfter(shares.date())) {
-                continue;
-            }
-            if (last == null || bar.date().isAfter(last.date())) {
+                if (firstAfter == null || bar.date().isBefore(firstAfter.date())) {
+                    firstAfter = bar;
+                }
+            } else if (last == null || bar.date().isAfter(last.date())) {
                 last = bar;
             }
         }
-        if (last == null) {
-            throw new IllegalStateException("야후 주식 수 날짜의 종가가 없습니다: " + stockCode);
+        DailyBar base = last == null ? firstAfter : last;
+        if (base == null) {
+            throw new IllegalStateException("야후 주식 수 날짜의 종가가 없습니다: " + labelOf(instrument));
         }
-        return new MarketValue(last.date(), shares.value().multiply(last.close()));
+        BigDecimal value = shares.value().multiply(base.close());
+        return new MarketValue(base.date(), value.divide(instrument.sharesPerUnit(), 0, RoundingMode.HALF_UP));
     }
 
     /** 재무 시계열 응답에서 type 항목의 가장 최근 양수 값. 항목이 없거나 비어 있으면 null이다. */

@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
+import kr.co.marketry.domain.stock.collector.UsaConstituents;
+import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import kr.co.marketry.domain.stock.entity.UsaStockKoreanName;
 import kr.co.marketry.domain.stock.repository.UsaStockKoreanNameRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,11 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UsaStockKoreanNameService {
     private final UsaStockKoreanNameRepository repository;
+    private final UsaConstituents constituents;
 
+    /** 관리자가 정한 이름이 먼저고, 없으면 종목 목록에 적힌 처음 이름을 쓴다. */
     @Transactional(readOnly = true)
     public Map<String, String> findAll() {
-        return repository.findAll().stream()
-                .collect(Collectors.toMap(UsaStockKoreanName::getSymbol, UsaStockKoreanName::getKoreanName));
+        Map<String, String> names = constituents.all().stream()
+                .filter(constituent -> constituent.koreanName() != null)
+                .collect(Collectors.toMap(Constituent::symbol, Constituent::koreanName));
+        repository.findAll().forEach(name -> names.put(name.getSymbol(), name.getKoreanName()));
+        return names;
     }
 
     @Transactional

@@ -1,5 +1,6 @@
 package kr.co.marketry.domain.stock.client;
 
+import java.math.BigDecimal;
 import kr.co.marketry.common.enums.Country;
 
 /**
@@ -7,8 +8,10 @@ import kr.co.marketry.common.enums.Country;
  *
  * <p>종목의 code는 우리 DB에 저장된 종목 코드 그대로다(일본 4자리, 미국 BRK-B 형식). 지수는 시장마다 대표 지수 하나이고 code는
  * {@link #index}가 정한다. 환율은 그 나라 통화를 원화로 바꾼 값이다.
+ *
+ * <p>sharesPerUnit은 거래되는 1주가 본국 주식 몇 주인지다. 미국에 상장된 해외 기업의 예탁증서만 1이 아니다(TSM은 5).
  */
-public record Instrument(Kind kind, Country country, String code) {
+public record Instrument(Kind kind, Country country, String code, BigDecimal sharesPerUnit) {
 
     public enum Kind {
         STOCK,
@@ -16,8 +19,17 @@ public record Instrument(Kind kind, Country country, String code) {
         EXCHANGE_RATE
     }
 
+    public Instrument(Kind kind, Country country, String code) {
+        this(kind, country, code, BigDecimal.ONE);
+    }
+
     public static Instrument stock(Country country, String code) {
         return new Instrument(Kind.STOCK, country, code);
+    }
+
+    /** 예탁증서일 수 있는 종목. 주식 수로 시가총액을 낼 때 sharesPerUnit으로 나눈다. */
+    public static Instrument stock(Country country, String code, BigDecimal sharesPerUnit) {
+        return new Instrument(Kind.STOCK, country, code, sharesPerUnit);
     }
 
     /** 일본은 닛케이 225(N225), 미국은 S&amp;P 500(SPX), 대만은 가권(TAIEX). */

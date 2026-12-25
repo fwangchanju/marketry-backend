@@ -1,16 +1,28 @@
 package kr.co.marketry.domain.stock.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
+import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
+import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
+import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class OverseasBackfillRowsTest {
+    private final OverseasStockQuoteRepository quotes = mock(OverseasStockQuoteRepository.class);
+
     private static DailyBar bar(String date, String close) {
         BigDecimal price = new BigDecimal(close);
         return new DailyBar(LocalDate.parse(date), price, price, price, price, 1);
@@ -93,5 +105,63 @@ class OverseasBackfillRowsTest {
         assertThat(rows.getFirst().getHighPrice()).isEqualByComparingTo("103");
         assertThat(rows.getFirst().getLowPrice()).isEqualByComparingTo("97");
         assertThat(rows.getFirst().getVolume()).isEqualTo(5000);
+    }
+
+    @Test
+    void 새_종목의_마지막_종가를_그날의_최근_시각_칸에도_넣는다() {
+        // 일본은 15:30 종가 뒤에 15:35 칸이 남아, 그 칸에 없으면 다음 장의 5분 수집이 새 종목을 받지 않는다.
+        givenLatestSnapshot(LocalDateTime.of(2026, 12, 25, 15, 35));
+
+        OverseasBackfillRows.saveAtLatestSnapshot(quotes, List.of(closeRow()));
+
+        OverseasStockQuote saved = savedRow();
+        assertThat(saved.getId().getStockCode()).isEqualTo("7182");
+        assertThat(saved.getId().getSnapshotTime()).isEqualTo(LocalDateTime.of(2026, 12, 25, 15, 35));
+        assertThat(saved.getCurrentPrice()).isEqualByComparingTo("110");
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("100");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void 최근_시각이_다음_날이면_변동_없음으로_넣는다() {
+        givenLatestSnapshot(LocalDateTime.of(2026, 12, 28, 10, 0));
+
+        OverseasBackfillRows.saveAtLatestSnapshot(quotes, List.of(closeRow()));
+
+        OverseasStockQuote saved = savedRow();
+        assertThat(saved.getLastPrice()).isEqualByComparingTo("110");
+        assertThat(saved.getChangeRate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 최근_시각_칸에_이미_있는_종목은_덮어쓰지_않는다() {
+        givenLatestSnapshot(LocalDateTime.of(2026, 12, 25, 15, 35));
+        when(quotes.existsById(any())).thenReturn(true);
+
+        OverseasBackfillRows.saveAtLatestSnapshot(quotes, List.of(closeRow()));
+
+        verify(quotes, never()).save(any());
+    }
+
+    private void givenLatestSnapshot(LocalDateTime time) {
+        BigDecimal price = new BigDecimal("1");
+        when(quotes.findFirstByIdMarketOrderByIdSnapshotTimeDesc("JAPAN"))
+                .thenReturn(Optional.of(OverseasStockQuote.create(
+                        new OverseasStockQuoteId("JAPAN", "7203", time), price, price, BigDecimal.ZERO, price)));
+    }
+
+    private OverseasStockQuote savedRow() {
+        ArgumentCaptor<OverseasStockQuote> saved = ArgumentCaptor.forClass(OverseasStockQuote.class);
+        verify(quotes).save(saved.capture());
+        return saved.getValue();
+    }
+
+    private static OverseasStockQuote closeRow() {
+        return OverseasStockQuote.create(
+                new OverseasStockQuoteId("JAPAN", "7182", LocalDateTime.of(2026, 12, 25, 15, 30)),
+                new BigDecimal("110"),
+                new BigDecimal("100"),
+                new BigDecimal("10"),
+                new BigDecimal("5000"));
     }
 }

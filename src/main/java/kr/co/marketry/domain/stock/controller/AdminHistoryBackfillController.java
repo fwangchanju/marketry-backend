@@ -38,7 +38,11 @@ public class AdminHistoryBackfillController {
     @PostMapping("/japan")
     public OverseasBackfillStatus startJapan(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean onlyNew) {
+        if (onlyNew) {
+            return japanService.startNew(from, to);
+        }
         return japanService.start(from, to);
     }
 
@@ -51,7 +55,11 @@ public class AdminHistoryBackfillController {
     public OverseasBackfillStatus startUsa(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) String symbol) {
+            @RequestParam(required = false) String symbol,
+            @RequestParam(defaultValue = "false") boolean onlyNew) {
+        if (onlyNew) {
+            return usaService.startNew(from, to);
+        }
         if (symbol == null) {
             return usaService.start(from, to);
         }

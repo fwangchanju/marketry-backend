@@ -104,7 +104,7 @@ class JapanCloseReconcilerTest {
         assertThat(JapanMarketReference.isKnownHoliday(LocalDate.of(2027, 3, 22)))
                 .isTrue();
         assertThat(JapanMarketReference.isKnownHoliday(date)).isFalse();
-        assertThat(JapanMarketReference.constituentCodes()).hasSize(225).contains("2914", "7203");
+        assertThat(JapanMarketReference.constituentCodes()).hasSize(505).contains("2914", "7203", "7182");
     }
 
     @Test

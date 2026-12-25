@@ -2,22 +2,67 @@ package kr.co.marketry.domain.stock.collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import kr.co.marketry.domain.stock.collector.UsaConstituents.Constituent;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 
 class UsaConstituentsTest {
     private final List<Constituent> constituents = new UsaConstituents().all();
 
     @Test
-    void 회사당_티커_하나로_500종목이고_티커가_겹치지_않는다() {
-        Set<String> symbols = new HashSet<>();
-        constituents.forEach(constituent -> symbols.add(constituent.symbol()));
+    void S_AND_P_500은_회사당_티커_하나로_500종목이다() throws IOException {
+        assertThat(allIn(UsaConstituents.SP500_RESOURCE)).hasSize(500);
+    }
 
-        assertThat(constituents).hasSize(500);
-        assertThat(symbols).hasSize(500);
+    @Test
+    void 두_목록을_합쳐도_티커가_겹치지_않는다() {
+        // 큰 종목이 S&P 500에 들어오면 usa-large-caps.csv에서 지워야 한다. 남겨 두면 같은 종목을 두 번 받는다.
+        assertThat(constituents).extracting(Constituent::symbol).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void S_AND_P_500에_아직_없는_큰_미국_기업도_받는다() throws IOException {
+        assertThat(allIn(UsaConstituents.LARGE_CAP_RESOURCE))
+                .extracting(Constituent::symbol)
+                .contains("SPCX", "ANT", "NET", "SNOW");
+        assertThat(constituents).extracting(Constituent::symbol).contains("AAPL", "SPCX", "ANT");
+    }
+
+    @Test
+    void 화면에는_시가총액_상위_500종목만_보인다() {
+        List<Constituent> top = new UsaConstituents().top();
+
+        assertThat(top).hasSize(500);
+        assertThat(top)
+                .extracting(Constituent::symbol)
+                .contains("AAPL", "SPCX", "TSM")
+                .doesNotContain("BF-B");
+    }
+
+    @Test
+    void 해외_기업은_예탁증서_비율과_처음_한글_이름을_적는다() {
+        assertThat(constituents)
+                .filteredOn(item -> item.symbol().equals("TSM"))
+                .singleElement()
+                .satisfies(tsm -> {
+                    assertThat(tsm.sharesPerUnit()).isEqualByComparingTo("5");
+                    assertThat(tsm.koreanName()).isEqualTo("TSMC");
+                });
+        assertThat(constituents)
+                .filteredOn(item -> item.symbol().equals("AAPL"))
+                .singleElement()
+                .satisfies(apple -> {
+                    assertThat(apple.sharesPerUnit()).isEqualByComparingTo("1");
+                    assertThat(apple.koreanName()).isNull();
+                });
+    }
+
+    private static List<Constituent> allIn(String resource) throws IOException {
+        return new UsaConstituents(new ClassPathResource(resource).getInputStream()).all();
     }
 
     @Test

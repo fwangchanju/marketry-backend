@@ -69,7 +69,8 @@ public final class JapanMarketReference {
                     .lines()
                     .filter(line -> !line.isBlank())
                     .collect(Collectors.toUnmodifiableSet());
-            if (codes.size() != 225) throw new IllegalStateException("일본 지도 종목 기준이 225개가 아닙니다");
+            // 시가총액 상위 500개(화면)와 500위 밖의 닛케이 225 종목을 함께 받는다(2026-12-25 사용자 결정).
+            if (codes.size() < 500) throw new IllegalStateException("일본 지도 종목 기준이 500개보다 적습니다");
             return codes;
         } catch (IOException error) {
             throw new IllegalStateException("일본 지도 종목 기준을 읽지 못했습니다", error);
