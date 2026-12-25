@@ -118,11 +118,12 @@ public class UsaController {
     @GetMapping("/stocks")
     public List<StockInfo> findStocks(@AuthenticationPrincipal AuthenticatedUserPrincipal principal) {
         return constituents.top().stream()
-                .map(constituent -> new StockInfo(constituent.symbol(), constituent.name()))
+                .map(constituent -> new StockInfo(constituent.symbol(), constituent.name(), constituent.adr()))
                 .toList();
     }
 
-    public record StockInfo(String symbol, String name) {}
+    /** adr이 참이면 화면이 종목명 뒤에 예탁증서 표시를 붙인다. */
+    public record StockInfo(String symbol, String name, boolean adr) {}
 
     @GetMapping("/stock-names")
     public Map<String, String> findStockNames(@AuthenticationPrincipal AuthenticatedUserPrincipal principal) {
