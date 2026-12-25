@@ -94,8 +94,8 @@ class UsaControllerTest {
     void 종목_목록은_티커와_영문_이름을_돌려준다() {
         assertThat(controller.findStocks(principal))
                 .containsExactly(
-                        new UsaController.StockInfo("AAPL", "Apple Inc."),
-                        new UsaController.StockInfo("XYZ", "Block, Inc."));
+                        new UsaController.StockInfo("AAPL", "Apple Inc.", false),
+                        new UsaController.StockInfo("XYZ", "Block, Inc.", false));
     }
 
     @Test

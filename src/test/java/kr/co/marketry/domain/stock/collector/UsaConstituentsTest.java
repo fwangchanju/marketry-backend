@@ -3,6 +3,7 @@ package kr.co.marketry.domain.stock.collector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,6 +60,20 @@ class UsaConstituentsTest {
                     assertThat(apple.sharesPerUnit()).isEqualByComparingTo("1");
                     assertThat(apple.koreanName()).isNull();
                 });
+    }
+
+    @Test
+    void 예탁증서만_ADR로_표시한다() {
+        List<String> adrs = constituents.stream()
+                .filter(Constituent::adr)
+                .map(Constituent::symbol)
+                .toList();
+
+        // 비율이 1인 예탁증서(NVO)는 넣고, 뉴욕 등록주(ASML)와 직접 상장한 해외 기업(SHOP·TTE)은 넣지 않는다.
+        assertThat(adrs).contains("TSM", "NVO", "KB").doesNotContain("ASML", "SHOP", "TTE", "AAPL");
+        assertThat(constituents)
+                .filteredOn(item -> item.sharesPerUnit().compareTo(BigDecimal.ONE) != 0)
+                .allMatch(Constituent::adr);
     }
 
     private static List<Constituent> allIn(String resource) throws IOException {
