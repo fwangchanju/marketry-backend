@@ -20,14 +20,14 @@ public enum OvernightIndicator {
     EWY(Instrument.stock(Country.US, "EWY"), false, true),
     US_TREASURY_10Y(Instrument.indicator(Country.US, "US_TREASURY_10Y"), false, true),
     WTI_FUTURES(Instrument.indicator(Country.US, "WTI_FUTURES"), true, true),
-    NASDAQ100_FUTURES(Instrument.indicator(Country.US, "NASDAQ100_FUTURES"), true, false),
+    NASDAQ100_FUTURES(Instrument.indicator(Country.US, "NASDAQ100_FUTURES"), true, true),
     RUSSELL2000_FUTURES(Instrument.indicator(Country.US, "RUSSELL2000_FUTURES"), true, false),
     NVIDIA(Instrument.stock(Country.US, "NVDA"), false, false),
     MICRON(Instrument.stock(Country.US, "MU"), false, false),
     GOLD_FUTURES(Instrument.indicator(Country.US, "GOLD_FUTURES"), true, false),
     COPPER_FUTURES(Instrument.indicator(Country.US, "COPPER_FUTURES"), true, false),
-    USD_KRW(Instrument.exchangeRate(Country.US), true, false),
-    VIX(Instrument.indicator(Country.US, "VIX"), false, false);
+    USD_KRW(Instrument.exchangeRate(Country.US), true, true),
+    VIX(Instrument.indicator(Country.US, "VIX"), false, true);
 
     // Instrument는 모든 필드가 바뀌지 않는 record다.
     @SuppressWarnings("ImmutableEnumChecker")
