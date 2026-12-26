@@ -492,6 +492,12 @@ class YahooFinanceQuoteClientTest {
         }
     }
 
+    @Test
+    void 간밤_지표는_야후에_한_번에_물어볼_수_있는_수를_넘지_않는다() {
+        assertThat(kr.co.marketry.domain.stock.enums.OvernightIndicator.values())
+                .hasSizeLessThanOrEqualTo(YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS);
+    }
+
     private static YahooSparkResponse recentSpark(String symbol, List<Long> times, Double first, Double second) {
         var closes = new YahooSparkResponse.Closes(java.util.Arrays.asList(first, second));
         return new YahooSparkResponse(new YahooSparkResponse.Spark(List.of(new YahooSparkResponse.Result(

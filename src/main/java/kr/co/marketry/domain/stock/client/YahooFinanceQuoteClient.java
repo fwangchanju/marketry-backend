@@ -114,6 +114,9 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                     case "COPPER_FUTURES" -> "HG=F";
                     case "US_TREASURY_10Y" -> "^TNX";
                     case "VIX" -> "^VIX";
+                    case "USD_JPY" -> "JPY=X";
+                    case "DOW_FUTURES" -> "YM=F";
+                    case "DOLLAR_INDEX" -> "DX-Y.NYB";
                     default -> throw unsupported(instrument);
                 };
         };

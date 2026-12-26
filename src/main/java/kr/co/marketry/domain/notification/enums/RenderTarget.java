@@ -48,7 +48,7 @@ public enum RenderTarget {
 
     // 프론트 라우트는 /map/korea, /map/korea/kospi, /map/korea/kosdaq다(2026-11-15 코스피·코스닥을 korea 아래로 옮겼다).
     // 전체 종목(ALL_STOCK)은 korea이고, 옛 이름 allstock은 프론트에서 없어졌다(2026-10-28 옛 주소 정리) —
-    // 그 주소를 열면 /summary/korea로 튕겨 캡처 요소가 없다.
+    // 그 주소를 열면 첫 화면(/)으로 튕겨 캡처 요소가 없다.
     private static String toSegment(String enumName) {
         return "ALL_STOCK".equals(enumName) ? "korea" : "korea/" + enumName.toLowerCase(Locale.ROOT);
     }

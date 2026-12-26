@@ -139,14 +139,14 @@ class OvernightIndicatorServiceTest {
     }
 
     @Test
-    void 선을_그리지_않는_지표는_5분_값을_주지_않는다() {
+    void 모든_지표는_5분_값을_준다() {
         RecentPrices nvidia = recent(
                 "NVDA", Map.of("2026-12-22", "134.93"), bar("2026-12-23T19:55", "136"), bar("2026-12-23T23:30", "137"));
 
         Indicator indicator = find(create(MORNING_AFTER, futures(), nvidia), OvernightIndicator.NVIDIA);
 
         assertThat(indicator.price()).isEqualByComparingTo("137");
-        assertThat(indicator.points()).isEmpty();
+        assertThat(indicator.points()).hasSize(1);
     }
 
     @Test
