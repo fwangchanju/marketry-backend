@@ -43,7 +43,7 @@ public record Instrument(Kind kind, Country country, String code, BigDecimal sha
         };
     }
 
-    /** 종목·대표 지수·환율이 아닌 시장 지표(선물·금리·변동성 지수). country는 거래되는 시장이고 code는 우리가 붙인 이름이다. */
+    /** 종목·대표 지수·환율이 아닌 시장 지표(선물·금리·변동성 지수·원화가 아닌 환율·달러인덱스). country는 거래되는 시장이고 code는 우리가 붙인 이름이다. */
     public static Instrument indicator(Country country, String code) {
         return new Instrument(Kind.INDICATOR, country, code);
     }

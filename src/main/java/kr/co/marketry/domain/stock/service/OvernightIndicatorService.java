@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * HOME의 간밤 지표. 한국 20시부터 다음 날 08시까지 미국·일본 선물, 미국 상장 종목, 금리, 유가가 얼마나 움직였는지 낸다.
+ * HOME의 간밤 지표. 한국 20시부터 다음 날 08시까지 미국·일본 선물, 미국 상장 종목, 환율, 금리, 원자재가 얼마나 움직였는지 낸다.
  *
  * <p>환율처럼 저장하지 않고 메모리에만 둔다. 출처가 최근 5거래일을 한 번에 줘서 서버를 다시 켜도 마지막 밤을 그대로 만들 수 있다. 받지 못하면
  * 마지막으로 만든 값을 그대로 둔다.
@@ -143,12 +143,7 @@ public class OvernightIndicatorService {
             end = price;
         }
         return new Indicator(
-                code,
-                price,
-                previous.getValue(),
-                findBasePrice(code, recent, night),
-                end,
-                code.isCharted() ? toChartPoints(points, end) : List.of());
+                code, price, previous.getValue(), findBasePrice(code, recent, night), end, toChartPoints(points, end));
     }
 
     /** 20시 직전의 마지막 값. 20시에 장이 닫혀 있는 지표(금리)는 그 앞 마감 값이다. */
