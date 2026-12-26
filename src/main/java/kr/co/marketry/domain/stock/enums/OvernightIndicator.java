@@ -22,17 +22,17 @@ public enum OvernightIndicator {
     VIX(Instrument.indicator(Country.US, "VIX"), false),
     SOXX(Instrument.stock(Country.US, "SOXX"), false),
     NVIDIA(Instrument.stock(Country.US, "NVDA"), false),
-    BROADCOM(Instrument.stock(Country.US, "AVGO"), false),
     MICRON(Instrument.stock(Country.US, "MU"), false),
     SANDISK(Instrument.stock(Country.US, "SNDK"), false),
     EWY(Instrument.stock(Country.US, "EWY"), false),
-    NIKKEI225_FUTURES(Instrument.indicator(Country.US, "NIKKEI225_FUTURES"), true),
-    USD_KRW(Instrument.exchangeRate(Country.US), true),
-    USD_JPY(Instrument.indicator(Country.US, "USD_JPY"), true),
     US_TREASURY_10Y(Instrument.indicator(Country.US, "US_TREASURY_10Y"), false),
     DOLLAR_INDEX(Instrument.indicator(Country.US, "DOLLAR_INDEX"), true),
+    USD_EUR(Instrument.indicator(Country.US, "USD_EUR"), true),
+    USD_JPY(Instrument.indicator(Country.US, "USD_JPY"), true),
+    USD_KRW(Instrument.exchangeRate(Country.US), true),
     WTI_FUTURES(Instrument.indicator(Country.US, "WTI_FUTURES"), true),
     GOLD_FUTURES(Instrument.indicator(Country.US, "GOLD_FUTURES"), true),
+    SILVER_FUTURES(Instrument.indicator(Country.US, "SILVER_FUTURES"), true),
     COPPER_FUTURES(Instrument.indicator(Country.US, "COPPER_FUTURES"), true);
 
     // Instrument는 모든 필드가 바뀌지 않는 record다.

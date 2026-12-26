@@ -108,12 +108,13 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                     case "SP500_FUTURES" -> "ES=F";
                     case "NASDAQ100_FUTURES" -> "NQ=F";
                     case "RUSSELL2000_FUTURES" -> "RTY=F";
-                    case "NIKKEI225_FUTURES" -> "NIY=F";
                     case "WTI_FUTURES" -> "CL=F";
                     case "GOLD_FUTURES" -> "GC=F";
+                    case "SILVER_FUTURES" -> "SI=F";
                     case "COPPER_FUTURES" -> "HG=F";
                     case "US_TREASURY_10Y" -> "^TNX";
                     case "VIX" -> "^VIX";
+                    case "USD_EUR" -> "EUR=X";
                     case "USD_JPY" -> "JPY=X";
                     case "DOW_FUTURES" -> "YM=F";
                     case "DOLLAR_INDEX" -> "DX-Y.NYB";
