@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 
 /**
  * 일본·미국 시세와 환율을 주는 출처의 공통 창구. 수집기는 이 창구만 부르고 어느 출처인지 모른다. 출처는 {@link QuoteSources}가 설정값으로
@@ -38,6 +39,9 @@ public interface QuoteSource {
 
     /** 여러 종목(또는 지수)의 오늘 5분 가격(장 밖 포함)과 전일 종가, 세션 시각. symbol은 Instrument의 code다. */
     List<ExtendedQuote> fetchIntradayQuotes(List<Instrument> instruments);
+
+    /** 여러 대상의 최근 5거래일 5분 가격(장 밖 포함)과 최근 한 달 일봉 종가. symbol은 Instrument의 code다. 응답에 없는 대상은 빠진다. */
+    List<RecentPrices> fetchRecentPrices(List<Instrument> instruments);
 
     /** 그 기간의 일봉. 값이 빈 날은 뺀다. */
     List<DailyBar> fetchDailyBars(Instrument instrument, LocalDate from, LocalDate to);
@@ -78,6 +82,9 @@ public interface QuoteSource {
 
     /** 그날 프리마켓 시작, 정규장 시작·종료, 애프터마켓 종료 시각. */
     record SessionTimes(Instant preStart, Instant regularStart, Instant regularEnd, Instant postEnd) {}
+
+    /** 한 대상의 최근 5분 가격(시각 순)과 거래소 달력 날짜별 종가. 진행 중인 날의 종가는 지금 값이다. */
+    record RecentPrices(String symbol, List<PricePoint> prices, NavigableMap<LocalDate, BigDecimal> dailyCloses) {}
 
     /** 5분 칸의 시작 시각과 그 칸의 마지막 가격. */
     record PricePoint(Instant time, BigDecimal price) {}

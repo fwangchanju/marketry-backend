@@ -5,6 +5,7 @@ import kr.co.marketry.domain.mine.service.NewInclusionAssignmentService;
 import kr.co.marketry.domain.mine.service.ProtectedSectorService;
 import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.stock.service.ExchangeRateService;
+import kr.co.marketry.domain.stock.service.OvernightIndicatorService;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public class StartupRunner implements ApplicationRunner {
     private final DelistedStockAssignmentService delistedStockAssignmentService;
     private final NewInclusionAssignmentService newInclusionAssignmentService;
     private final ExchangeRateService exchangeRateService;
+    private final OvernightIndicatorService overnightIndicatorService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -32,6 +34,7 @@ public class StartupRunner implements ApplicationRunner {
         removeDelistedAssignments();
         assignNewInclusions();
         exchangeRateService.refresh();
+        overnightIndicatorService.refresh();
     }
 
     /** 일본·미국 지수에 새로 편입된 종목을 신규 편입 업종에 넣는다. 새 종목이 없으면 아무것도 바꾸지 않는다. */
