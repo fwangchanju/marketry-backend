@@ -16,7 +16,8 @@ public record Instrument(Kind kind, Country country, String code, BigDecimal sha
     public enum Kind {
         STOCK,
         INDEX,
-        EXCHANGE_RATE
+        EXCHANGE_RATE,
+        INDICATOR
     }
 
     public Instrument(Kind kind, Country country, String code) {
@@ -40,6 +41,11 @@ public record Instrument(Kind kind, Country country, String code, BigDecimal sha
             case TW -> new Instrument(Kind.INDEX, country, "TAIEX");
             default -> throw new IllegalArgumentException("대표 지수가 정해지지 않은 시장입니다: " + country);
         };
+    }
+
+    /** 종목·대표 지수·환율이 아닌 시장 지표(선물·금리·변동성 지수). country는 거래되는 시장이고 code는 우리가 붙인 이름이다. */
+    public static Instrument indicator(Country country, String code) {
+        return new Instrument(Kind.INDICATOR, country, code);
     }
 
     /** 그 나라 통화 1단위의 원화 값. */

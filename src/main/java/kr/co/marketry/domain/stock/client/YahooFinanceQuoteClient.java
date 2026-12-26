@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
@@ -57,6 +59,10 @@ public class YahooFinanceQuoteClient implements QuoteSource {
     // 여러 종목의 오늘 5분 가격(장 밖 포함)과 전일 종가, 그날 프리·정규·애프터 시각. 한 번에 20종목까지 받는다.
     private static final String SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
             + "?symbols={symbols}&range=1d&interval=5m&includePrePost=true";
+    private static final String RECENT_PRICES_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+            + "?symbols={symbols}&range=5d&interval=5m&includePrePost=true";
+    private static final String RECENT_DAILY_URL =
+            "https://query1.finance.yahoo.com/v7/finance/spark?symbols={symbols}&range=1mo&interval=1d";
     public static final int SPARK_MAX_SYMBOLS = 20;
     private static final long SPARK_SLOT_MINUTES = 5;
     private static final String TOKYO_SUFFIX = ".T";
@@ -95,6 +101,19 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                     case US -> "KRW=X";
                     case JP -> "JPYKRW=X";
                     case TW -> "TWDKRW=X";
+                    default -> throw unsupported(instrument);
+                };
+            case INDICATOR ->
+                switch (instrument.code()) {
+                    case "SP500_FUTURES" -> "ES=F";
+                    case "NASDAQ100_FUTURES" -> "NQ=F";
+                    case "RUSSELL2000_FUTURES" -> "RTY=F";
+                    case "NIKKEI225_FUTURES" -> "NIY=F";
+                    case "WTI_FUTURES" -> "CL=F";
+                    case "GOLD_FUTURES" -> "GC=F";
+                    case "COPPER_FUTURES" -> "HG=F";
+                    case "US_TREASURY_10Y" -> "^TNX";
+                    case "VIX" -> "^VIX";
                     default -> throw unsupported(instrument);
                 };
         };
@@ -269,6 +288,65 @@ public class YahooFinanceQuoteClient implements QuoteSource {
         return toOurCodes(toExtendedQuotes(response), codeBySymbol);
     }
 
+    @Override
+    public List<RecentPrices> fetchRecentPrices(List<Instrument> instruments) {
+        Map<String, String> codeBySymbol = new LinkedHashMap<>();
+        for (Instrument instrument : instruments) {
+            codeBySymbol.put(symbolOf(instrument), instrument.code());
+        }
+        String symbols = String.join(",", codeBySymbol.keySet());
+        return toRecentPrices(
+                fetchSpark(RECENT_PRICES_URL, symbols), fetchSpark(RECENT_DAILY_URL, symbols), codeBySymbol);
+    }
+
+    private YahooSparkResponse fetchSpark(String url, String symbols) {
+        return call(() -> restClient
+                .get()
+                .uri(url, symbols)
+                .header(HttpHeaders.USER_AGENT, USER_AGENT)
+                .retrieve()
+                .body(YahooSparkResponse.class));
+    }
+
+    /** 5분 가격과 일봉 두 응답을 대상별로 합친다. 어느 한쪽이라도 없는 대상은 뺀다. */
+    static List<RecentPrices> toRecentPrices(
+            YahooSparkResponse intraday, YahooSparkResponse daily, Map<String, String> codeBySymbol) {
+        Map<String, YahooSparkResponse.Response> dailyBySymbol = responseBySymbol(daily);
+        List<RecentPrices> recent = new ArrayList<>();
+        for (Map.Entry<String, YahooSparkResponse.Response> entry :
+                responseBySymbol(intraday).entrySet()) {
+            String code = codeBySymbol.get(entry.getKey());
+            YahooSparkResponse.Response dailyBody = dailyBySymbol.get(entry.getKey());
+            if (code == null || dailyBody == null) {
+                continue;
+            }
+            ZoneId zone =
+                    zoneOf(dailyBody.meta() == null ? null : dailyBody.meta().exchangeTimezoneName());
+            NavigableMap<LocalDate, BigDecimal> closes = new TreeMap<>();
+            for (PricePoint point : pricesOf(dailyBody)) {
+                closes.put(point.time().atZone(zone).toLocalDate(), point.price());
+            }
+            recent.add(new RecentPrices(code, pricesOf(entry.getValue()), closes));
+        }
+        return recent;
+    }
+
+    private static Map<String, YahooSparkResponse.Response> responseBySymbol(YahooSparkResponse response) {
+        if (response == null || response.spark() == null || response.spark().result() == null) {
+            throw new IllegalStateException("야후 여러 종목 응답에 시세가 없습니다");
+        }
+        Map<String, YahooSparkResponse.Response> bySymbol = new LinkedHashMap<>();
+        for (YahooSparkResponse.Result result : response.spark().result()) {
+            if (result != null
+                    && result.symbol() != null
+                    && result.response() != null
+                    && result.response().isEmpty() == false) {
+                bySymbol.put(result.symbol(), result.response().getFirst());
+            }
+        }
+        return bySymbol;
+    }
+
     /** 야후 심볼을 요청한 우리 코드로 되돌린다. 요청하지 않은 심볼은 버린다. */
     static List<ExtendedQuote> toOurCodes(List<ExtendedQuote> quotes, Map<String, String> codeBySymbol) {
         List<ExtendedQuote> converted = new ArrayList<>(quotes.size());
@@ -313,6 +391,12 @@ public class YahooFinanceQuoteClient implements QuoteSource {
         if (previousClose == null || previousClose <= 0 || sessions == null) {
             return null;
         }
+        return new ExtendedQuote(
+                result.symbol(), BigDecimal.valueOf(previousClose), sessions, pricesOf(body), dayRangeOf(meta));
+    }
+
+    // 가격이 빈 칸(거래 없음)은 뺀다.
+    private static List<PricePoint> pricesOf(YahooSparkResponse.Response body) {
         List<PricePoint> prices = new ArrayList<>();
         List<Double> closes = body.indicators() == null
                         || body.indicators().quote() == null
@@ -328,8 +412,7 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 }
             }
         }
-        return new ExtendedQuote(
-                result.symbol(), BigDecimal.valueOf(previousClose), sessions, prices, dayRangeOf(meta));
+        return prices;
     }
 
     // 묶음 응답의 오늘 고가·저가·거래량. 시가는 없어 비운다. 값이 하나라도 비면 쓰지 않는다.
@@ -425,11 +508,15 @@ public class YahooFinanceQuoteClient implements QuoteSource {
      * 거래소 달력으로 읽으면 두 경우 모두 같은 거래일이다(도쿄는 거래소와 한국 시간이 같다).
      */
     static ZoneId exchangeZoneOf(YahooDailyResponse.Meta meta) {
-        if (meta == null || meta.exchangeTimezoneName() == null) {
+        return zoneOf(meta == null ? null : meta.exchangeTimezoneName());
+    }
+
+    private static ZoneId zoneOf(String exchangeTimezoneName) {
+        if (exchangeTimezoneName == null) {
             return Zone.KST.zoneId();
         }
         try {
-            return ZoneId.of(meta.exchangeTimezoneName());
+            return ZoneId.of(exchangeTimezoneName);
         } catch (java.time.DateTimeException invalid) {
             return Zone.KST.zoneId();
         }

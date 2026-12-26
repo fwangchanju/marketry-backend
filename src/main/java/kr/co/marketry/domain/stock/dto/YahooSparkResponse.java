@@ -29,7 +29,8 @@ public record YahooSparkResponse(Spark spark) {
             TradingPeriods currentTradingPeriod,
             Double regularMarketDayHigh,
             Double regularMarketDayLow,
-            Long regularMarketVolume) {}
+            Long regularMarketVolume,
+            String exchangeTimezoneName) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TradingPeriods(Period pre, Period regular, Period post) {}

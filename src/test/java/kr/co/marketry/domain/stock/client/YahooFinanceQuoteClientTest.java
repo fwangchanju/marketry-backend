@@ -325,7 +325,7 @@ class YahooFinanceQuoteClientTest {
                 new YahooSparkResponse.Result(
                         "AAPL",
                         List.of(new YahooSparkResponse.Response(
-                                new YahooSparkResponse.Meta(null, 100.0, periods, 103.0, 99.5, 4567L),
+                                new YahooSparkResponse.Meta(null, 100.0, periods, 103.0, 99.5, 4567L, null),
                                 List.of(1000L, 1300L, 1600L),
                                 new YahooSparkResponse.Indicators(List.of(
                                         new YahooSparkResponse.Closes(java.util.Arrays.asList(101.0, null, 102.5))))))),
@@ -333,7 +333,7 @@ class YahooFinanceQuoteClientTest {
                 new YahooSparkResponse.Result(
                         "MSFT",
                         List.of(new YahooSparkResponse.Response(
-                                new YahooSparkResponse.Meta(null, null, periods, null, null, null),
+                                new YahooSparkResponse.Meta(null, null, periods, null, null, null, null),
                                 List.of(),
                                 null))))));
 
@@ -453,5 +453,52 @@ class YahooFinanceQuoteClientTest {
                     throw new IllegalStateException("야후 응답에 시세가 없습니다");
                 }))
                 .isExactlyInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void 최근_가격은_5분_값과_거래소_날짜별_종가를_우리_코드로_합친다() {
+        // 2026-12-24 09:30 뉴욕과, 한국 날짜로는 다음 날인 2026-12-24 18:00 뉴욕(진행 중인 일봉)
+        YahooSparkResponse intraday = recentSpark("ES=F", List.of(1798122600L, 1798122900L), 7494.0, null);
+        YahooSparkResponse daily = recentSpark("ES=F", List.of(1798036200L, 1798153200L), 7441.5, 7494.25);
+
+        var recent = YahooFinanceQuoteClient.toRecentPrices(intraday, daily, Map.of("ES=F", "SP500_FUTURES"));
+
+        assertThat(recent).hasSize(1);
+        assertThat(recent.getFirst().symbol()).isEqualTo("SP500_FUTURES");
+        assertThat(recent.getFirst().prices())
+                .containsExactly(new QuoteSource.PricePoint(
+                        Instant.ofEpochSecond(1798122600L), java.math.BigDecimal.valueOf(7494.0)));
+        assertThat(recent.getFirst().dailyCloses())
+                .containsExactly(
+                        Map.entry(LocalDate.of(2026, 12, 23), java.math.BigDecimal.valueOf(7441.5)),
+                        Map.entry(LocalDate.of(2026, 12, 24), java.math.BigDecimal.valueOf(7494.25)));
+    }
+
+    @Test
+    void 일봉이_없는_대상은_최근_가격에서_빠진다() {
+        YahooSparkResponse intraday = recentSpark("ES=F", List.of(1798122600L, 1798122900L), 7494.0, 7495.0);
+        YahooSparkResponse daily = recentSpark("CL=F", List.of(1798036200L, 1798122600L), 81.0, 82.0);
+
+        assertThat(YahooFinanceQuoteClient.toRecentPrices(
+                        intraday, daily, Map.of("ES=F", "SP500_FUTURES", "CL=F", "WTI_FUTURES")))
+                .isEmpty();
+    }
+
+    @Test
+    void 간밤_지표는_모두_야후_심볼이_있다() {
+        for (var indicator : kr.co.marketry.domain.stock.enums.OvernightIndicator.values()) {
+            assertThat(YahooFinanceQuoteClient.symbolOf(indicator.getInstrument()))
+                    .isNotBlank();
+        }
+    }
+
+    private static YahooSparkResponse recentSpark(String symbol, List<Long> times, Double first, Double second) {
+        var closes = new YahooSparkResponse.Closes(java.util.Arrays.asList(first, second));
+        return new YahooSparkResponse(new YahooSparkResponse.Spark(List.of(new YahooSparkResponse.Result(
+                symbol,
+                List.of(new YahooSparkResponse.Response(
+                        new YahooSparkResponse.Meta(null, null, null, null, null, null, "America/New_York"),
+                        times,
+                        new YahooSparkResponse.Indicators(List.of(closes))))))));
     }
 }
