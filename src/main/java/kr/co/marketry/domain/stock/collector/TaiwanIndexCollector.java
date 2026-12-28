@@ -81,7 +81,7 @@ public class TaiwanIndexCollector {
 
     /**
      * 5분 칸이 끝난 시각의 값. 아직 끝나지 않은 칸은 뺀다. 마감 동시호가 칸(13:30 시작)은 마감 시각에 넣어 그 앞 칸의 값을 덮는다.
-     * 휴장일에는 앞 거래일 값이 오므로 그날(day) 값만 쓴다.
+     * 휴장일에는 앞 거래일 값이 오므로 그날(day) 값만 쓴다. 야후는 응답 끝에 5분 칸이 아닌 실시간 값(예: 11:21:55)을 붙여 주므로 뺀다.
      */
     static Map<LocalDateTime, BigDecimal> valuesOf(List<QuoteSource.PricePoint> prices, LocalDate day, Instant now) {
         Map<LocalDateTime, BigDecimal> values = new TreeMap<>();
@@ -89,6 +89,9 @@ public class TaiwanIndexCollector {
         LocalDateTime current = LocalDateTime.ofInstant(now, TAIPEI);
         for (QuoteSource.PricePoint price : prices) {
             LocalDateTime slotStart = LocalDateTime.ofInstant(price.time(), TAIPEI);
+            if (isSlotTime(slotStart) == false) {
+                continue;
+            }
             LocalDateTime slotEnd = slotStart.plusMinutes(SLOT_MINUTES);
             if (slotStart.toLocalDate().equals(day) == false || slotStart.isAfter(close) || slotEnd.isAfter(current)) {
                 continue;
@@ -96,6 +99,10 @@ public class TaiwanIndexCollector {
             values.put(slotEnd.isAfter(close) ? close : slotEnd, price.price());
         }
         return values;
+    }
+
+    private static boolean isSlotTime(LocalDateTime time) {
+        return time.getMinute() % SLOT_MINUTES == 0 && time.getSecond() == 0;
     }
 
     // 전 거래일 종가를 아직 저장하지 못했으면 이틀 치가 하루 등락률로 보이므로 저장하지 않는다.

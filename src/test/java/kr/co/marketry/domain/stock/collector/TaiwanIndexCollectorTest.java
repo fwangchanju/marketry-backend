@@ -82,6 +82,16 @@ class TaiwanIndexCollectorTest {
     }
 
     @Test
+    void 응답_끝의_실시간_값은_5분_칸이_아니므로_저장하지_않는다() {
+        PricePoint live = new PricePoint(taipei(TODAY, 11, 21).plusSeconds(55), new BigDecimal("3"));
+
+        var values = TaiwanIndexCollector.valuesOf(
+                List.of(point(TODAY, 11, 15, "1"), point(TODAY, 11, 20, "2"), live), TODAY, taipei(TODAY, 11, 42));
+
+        assertThat(values).containsOnlyKeys(TODAY.atTime(11, 20), TODAY.atTime(11, 25));
+    }
+
+    @Test
     void 휴장일에_온_앞_거래일_값은_저장하지_않는다() {
         yahooReturns(point(PREVIOUS, 9, 0, "37000"));
 
