@@ -115,18 +115,23 @@ public class UsaIntradayCollector {
         SessionTimes sessions = fetched.quotes().values().iterator().next().sessions();
         LocalDateTime snapshotTime = slotEndAtOrBefore(clock.instant());
         Instant slotEnd = snapshotTime.atZone(UsaMarketSession.NEW_YORK).toInstant();
-        // 칸 시각은 그 칸 직전 5분 봉이 끝난 시각이라 프리마켓 시작(04:00) 칸은 없고 04:05부터, 애프터마켓 종료(20:00) 칸까지다.
-        if (slotEnd.isAfter(sessions.preStart()) == false || slotEnd.isAfter(sessions.postEnd())) {
+        // 프리마켓 시작(04:00) 칸부터 애프터마켓 종료(20:00) 칸까지다.
+        if (slotEnd.isBefore(sessions.preStart()) || slotEnd.isAfter(sessions.postEnd())) {
             return Result.skipped("미국 장 시간이 아닙니다");
         }
         if (CLOSE_TIME.equals(snapshotTime.toLocalTime())) {
             return Result.skipped("16:00 줄은 종가 수집이 저장합니다");
         }
         // 이 칸을 끝내는 봉(칸 시각 앞 5분)을 야후가 아직 주지 않았으면 저장하지 않는다. 다음 회차가 빈 칸으로 채운다.
-        Instant barStart = slotEnd.minus(Duration.ofMinutes(SNAPSHOT_GRID_MINUTES));
+        // 프리마켓 시작 칸은 앞에 끝난 봉이 없어 그 시각에 시작한 봉이 왔는지 본다. 오지 않았으면 이 칸은 비우고 04:05 칸부터 저장한다.
+        Instant barStart = slotEnd;
+        if (slotEnd.isAfter(sessions.preStart())) {
+            barStart = slotEnd.minus(Duration.ofMinutes(SNAPSHOT_GRID_MINUTES));
+        }
+        Instant requiredBarStart = barStart;
         boolean barArrived = fetched.quotes().values().stream()
                 .flatMap(quote -> quote.prices().stream())
-                .anyMatch(point -> point.time().isBefore(barStart) == false);
+                .anyMatch(point -> point.time().isBefore(requiredBarStart) == false);
         if (barArrived == false) {
             return Result.skipped("새 시세가 없습니다");
         }
@@ -275,12 +280,18 @@ public class UsaIntradayCollector {
     }
 
     /**
-     * 그 칸에 넣을 가격. 정규장 시작 칸(09:30)만 정규장 첫 5분 봉의 받은 시점 값(약 09:32 가격)을 쓴다. 한국 09:00 칸처럼 09:30을 정규장 첫 칸으로
+     * 그 칸에 넣을 가격. 정규장 시작 칸(09:30)은 정규장 첫 5분 봉의 받은 시점 값(약 09:32 가격)을 쓴다. 한국 09:00 칸처럼 09:30을 정규장 첫 칸으로
      * 보이게 하려는 것이다(2026-12-08 사용자 결정). 묶음 응답에 시가가 없어 개장 시가 대신 개장 직후 값을 쓰고, 그 봉이 아직 없으면 직전 값을 쓴다.
+     * 프리마켓 시작 칸(04:00)도 첫 5분 봉의 받은 시점 값(약 04:02 가격)을 쓴다. 첫 시세를 5분 일찍 보이려는 것이다(2026-12-28 사용자 결정).
+     * 그때까지 거래가 없는 종목은 null이라 전일 종가(0%)로 저장된다.
      */
     static PricePoint slotPrice(ExtendedQuote quote, LocalDateTime slot) {
+        Instant slotStart = slot.atZone(UsaMarketSession.NEW_YORK).toInstant();
+        if (slotStart.equals(quote.sessions().preStart())) {
+            return priceAt(quote, slot.plusMinutes(SNAPSHOT_GRID_MINUTES));
+        }
         Instant regularStart = quote.sessions().regularStart();
-        if (slot.atZone(UsaMarketSession.NEW_YORK).toInstant().equals(regularStart)) {
+        if (slotStart.equals(regularStart)) {
             for (PricePoint point : quote.prices()) {
                 if (point.time().equals(regularStart)) {
                     return point;
