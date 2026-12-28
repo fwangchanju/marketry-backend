@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.auth.dto.AdminAccessFrequencyResponse;
 import kr.co.marketry.domain.auth.dto.AdminBotDayCountResponse;
@@ -281,7 +282,7 @@ public class AdminMemberService {
     }
 
     /**
-     * 최근 N일(오늘 포함)의 비회원 방문을 유입 경로별로 센다. 모든 경로가 나오고 방문이 없는 경로는 0이다.
+     * 최근 N일(오늘 포함)의 비회원 방문을 유입 경로별로 센다. 네 경로가 모두 나오고 방문이 없는 경로는 0이다.
      * 출처를 기록하기 시작한 날부터만 세어진다.
      */
     @Transactional(readOnly = true)
@@ -291,11 +292,15 @@ public class AdminMemberService {
         }
         List<AdminVisitorSourceResponse> counted =
                 visitorDailyRepository.countVisitorsBySource(today.minusDays(days - 1L), today);
-        return Arrays.stream(VisitorSource.values())
-                .map(source -> counted.stream()
-                        .filter(row -> row.source() == source)
-                        .findFirst()
-                        .orElse(new AdminVisitorSourceResponse(source, 0L)))
+        // 2026-12-28 밤에 ADMIN_AI로 저장한 기록은 그 전처럼 기타에 넣는다.
+        return Stream.of(VisitorSource.NAVER, VisitorSource.GOOGLE, VisitorSource.DIRECT, VisitorSource.OTHER)
+                .map(source -> new AdminVisitorSourceResponse(
+                        source,
+                        counted.stream()
+                                .filter(row -> row.source() == source
+                                        || (source == VisitorSource.OTHER && row.source() == VisitorSource.ADMIN_AI))
+                                .mapToLong(AdminVisitorSourceResponse::visitors)
+                                .sum()))
                 .toList();
     }
 

@@ -416,15 +416,16 @@ class AdminMemberServiceTest {
         when(visitorRepository.countVisitorsBySource(today.minusDays(29), today))
                 .thenReturn(List.of(
                         new AdminVisitorSourceResponse(VisitorSource.NAVER, 3),
-                        new AdminVisitorSourceResponse(VisitorSource.DIRECT, 5)));
+                        new AdminVisitorSourceResponse(VisitorSource.DIRECT, 5),
+                        new AdminVisitorSourceResponse(VisitorSource.ADMIN_AI, 1),
+                        new AdminVisitorSourceResponse(VisitorSource.OTHER, 2)));
 
         assertThat(service.getVisitorSources(today, 30))
                 .containsExactly(
                         new AdminVisitorSourceResponse(VisitorSource.NAVER, 3),
                         new AdminVisitorSourceResponse(VisitorSource.GOOGLE, 0),
                         new AdminVisitorSourceResponse(VisitorSource.DIRECT, 5),
-                        new AdminVisitorSourceResponse(VisitorSource.ADMIN_AI, 0),
-                        new AdminVisitorSourceResponse(VisitorSource.OTHER, 0));
+                        new AdminVisitorSourceResponse(VisitorSource.OTHER, 3));
     }
 
     @Test

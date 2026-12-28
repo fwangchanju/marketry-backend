@@ -83,6 +83,18 @@ class VisitorServiceTest {
     }
 
     @Test
+    void 관리자가_쓰는_AI_비서는_방문자가_아니라_봇으로_센다() {
+        for (String tag : new String[] {"muse", " Pickle ", "ai-duet", "museum"}) {
+            MockHttpServletRequest request = request("1.2.3.4", BROWSER);
+            request.addHeader("X-Visit-Source", tag);
+            service.record(request);
+        }
+
+        verify(repository, times(3)).recordBotVisit(any(), eq("admin-ai"));
+        verify(repository, times(1)).recordVisit(any(), anyInt(), anyString(), eq(VisitorSource.OTHER), any());
+    }
+
+    @Test
     void 화면_종류_표시로_PC와_MOBILE을_나눠_기록한다() {
         MockHttpServletRequest mobile = request("1.2.3.4", BROWSER);
         mobile.addHeader("X-Visit-Device", "mobile");
