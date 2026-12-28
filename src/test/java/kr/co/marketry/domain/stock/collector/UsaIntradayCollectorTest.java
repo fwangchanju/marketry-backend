@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -141,6 +142,49 @@ class UsaIntradayCollectorTest {
         assertThat(result.saved()).isFalse();
         assertThat(result.reason()).isEqualTo("새 시세가 없습니다");
         verify(repository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void 프리마켓_시작_04시_칸에는_첫_봉의_받은_시점_값을_저장하고_거래가_없는_종목은_0퍼센트로_저장한다() {
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"), row("MSFT", "200.00", "2000000"));
+        // 04:00에 시작한 첫 봉(09:00Z)의 04:02에 받은 값 103. MSFT는 전날 애프터마켓 값만 있다.
+        givenQuotes(
+                quote("AAPL", "100", point("2026-11-12T00:55:00Z", "98"), point("2026-11-12T09:00:00Z", "103")),
+                quote("MSFT", "200", point("2026-11-12T00:55:00Z", "190")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-12T09:02:00Z"), "AAPL", "MSFT").collect();
+
+        assertThat(result.snapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 4, 0));
+        assertThat(savedRows())
+                .extracting(row -> row.getId().getStockCode(), row -> row.getChangeRate()
+                        .doubleValue())
+                .containsExactly(tuple("AAPL", 3.0), tuple("MSFT", 0.0));
+    }
+
+    @Test
+    void 프리마켓_첫_봉이_아직_없으면_04시_칸을_저장하지_않는다() {
+        givenLast(LAST_CLOSE, row("AAPL", "100.00", "1000000"));
+        // 전날 애프터마켓 값만 왔다.
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T00:55:00Z", "98")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-12T09:02:00Z"), "AAPL").collect();
+
+        assertThat(result.reason()).isEqualTo("새 시세가 없습니다");
+        verify(repository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void 프리마켓_04시_칸_다음_04시05분_칸에는_끝난_첫_봉의_값을_저장한다() {
+        givenLast(LocalDateTime.of(2026, 11, 12, 4, 0), row("AAPL", "103.00", "1030000"));
+        givenQuotes(quote("AAPL", "100", point("2026-11-12T09:00:00Z", "104"), point("2026-11-12T09:05:00Z", "105")));
+
+        UsaIntradayCollector.Result result =
+                collector(Instant.parse("2026-11-12T09:07:00Z"), "AAPL").collect();
+
+        assertThat(result.snapshotTime()).isEqualTo(LocalDateTime.of(2026, 11, 12, 4, 5));
+        assertThat(savedRows().getFirst().getCurrentPrice()).isEqualByComparingTo("104.00");
     }
 
     @Test
