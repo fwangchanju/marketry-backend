@@ -43,6 +43,11 @@ public class VisitorService {
             "bot|crawl|spider|slurp|preview|monitor|uptime|curl|wget|python|java/|headless|facebookexternalhit|yeti|daumoa",
             // 네이버 검색 로봇은 Yeti, 다음 로봇은 daumoa 이름으로 접속한다. naver·daum 같은 넓은 이름은 네이버 앱 사용자까지 걸러서 넣지 않는다.
             Pattern.CASE_INSENSITIVE);
+    // 관리자가 쓰는 AI 비서는 일반 브라우저처럼 들어와 주소의 꼬리표(utm_source)로만 알아본다. 사람 방문이 아니라 봇 접속으로 센다(2026-12-28 사용자 결정).
+    // 새 비서는 꼬리표를 ai-이름(예: ai-duet)으로 주면 코드를 고치지 않아도 묶인다. 프론트의 adminAiVisit.ts와 같은 기준이다.
+    private static final Set<String> ADMIN_AI_TAGS = Set.of("muse", "pickle");
+    private static final String ADMIN_AI_TAG_PREFIX = "ai-";
+    private static final String ADMIN_AI_BOT_NAME = "admin-ai";
     // 오늘 이미 기록한 방문자 — 같은 사람이 화면을 열 때마다 DB를 건드리지 않게 한다. 날짜가 바뀌면 비운다.
     private final Set<String> recordedToday = ConcurrentHashMap.newKeySet();
     private volatile LocalDate recordedDate;
@@ -62,6 +67,10 @@ public class VisitorService {
         String userAgent = request.getHeader("User-Agent");
         LocalDate today = now.toLocalDate();
         if (userAgent == null || userAgent.isBlank()) {
+            return;
+        }
+        if (isAdminAi(request.getHeader(UTM_SOURCE_HEADER))) {
+            recordBot(today, ADMIN_AI_BOT_NAME);
             return;
         }
         Matcher bot = BOT_PATTERN.matcher(userAgent);
@@ -84,6 +93,14 @@ public class VisitorService {
         } catch (RuntimeException e) {
             recordedToday.remove(key);
         }
+    }
+
+    private static boolean isAdminAi(String utmSource) {
+        if (utmSource == null) {
+            return false;
+        }
+        String tag = utmSource.strip().toLowerCase(Locale.ROOT);
+        return ADMIN_AI_TAGS.contains(tag) || tag.startsWith(ADMIN_AI_TAG_PREFIX);
     }
 
     /** 사람이 쓰는 브라우저로 보이는지. 방문자 집계와 화면 열림 집계가 같은 기준을 쓴다. */
