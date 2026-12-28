@@ -34,4 +34,12 @@ class VisitorSourceTest {
         assertThat(VisitorSource.from("https://t.me/x", "naver")).isEqualTo(VisitorSource.NAVER);
         assertThat(VisitorSource.from(null, "instagram")).isEqualTo(VisitorSource.OTHER);
     }
+
+    @Test
+    void 관리자가_쓰는_AI_비서의_꼬리표는_관리자_AI로_묶는다() {
+        assertThat(VisitorSource.from(null, "muse")).isEqualTo(VisitorSource.ADMIN_AI);
+        assertThat(VisitorSource.from("https://t.me/x", " Pickle ")).isEqualTo(VisitorSource.ADMIN_AI);
+        assertThat(VisitorSource.from(null, "ai-duet")).isEqualTo(VisitorSource.ADMIN_AI);
+        assertThat(VisitorSource.from(null, "museum")).isEqualTo(VisitorSource.OTHER);
+    }
 }

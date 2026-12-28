@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
+import kr.co.marketry.domain.stock.client.QuoteSource.PricePoint;
 import kr.co.marketry.domain.stock.client.QuoteSource.RecentPrices;
 import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.dto.OvernightIndicatorsResponse;
@@ -146,8 +147,11 @@ public class OvernightIndicatorService {
                 code, price, previous.getValue(), findBasePrice(code, recent, night), end, toChartPoints(points, end));
     }
 
-    /** 20시 직전의 마지막 값. 20시에 장이 닫혀 있는 지표(금리)는 그 앞 마감 값이다. */
+    /** 20시 직전의 마지막 값. 출처가 금리의 20시 값을 주지 않으므로 금리는 비운다. 앞 마감 값을 쓰면 전일 대비와 같은 수치가 된다(2026-12-28 사용자 결정). */
     private static BigDecimal findBasePrice(OvernightIndicator code, RecentPrices recent, Night night) {
+        if (code == OvernightIndicator.US_TREASURY_10Y) {
+            return null;
+        }
         List<Point> before = pointsBetween(recent, Instant.EPOCH, night.start());
         if (before.isEmpty()) {
             return null;
@@ -159,12 +163,37 @@ public class OvernightIndicatorService {
         return last.price();
     }
 
-    // 끝난 시각이 from 뒤부터 until까지인 5분 칸.
+    // 시각이 from 뒤부터 until까지인 값.
     private static List<Point> pointsBetween(RecentPrices recent, Instant from, Instant until) {
-        return recent.prices().stream()
-                .map(price -> new Point(price.time().plus(SLOT), price.price()))
+        return toPoints(recent.prices()).stream()
                 .filter(point -> point.time().isAfter(from) && point.time().isAfter(until) == false)
                 .toList();
+    }
+
+    /**
+     * 5분 칸은 칸이 끝난 시각의 값으로 본다. 장중에 출처는 맨 끝에 지금 값을 체결 시각(5분에 맞지 않는 시각)으로 하나 더 주므로 그 시각을 그대로 쓰고, 아직
+     * 끝나지 않은 칸은 지금 값과 겹쳐서 뺀다.
+     */
+    private static List<Point> toPoints(List<PricePoint> prices) {
+        if (prices.isEmpty()) {
+            return List.of();
+        }
+        PricePoint last = prices.getLast();
+        if (last.time().getEpochSecond() % SLOT.toSeconds() == 0) {
+            return prices.stream()
+                    .map(price -> new Point(price.time().plus(SLOT), price.price()))
+                    .toList();
+        }
+        List<Point> points = new ArrayList<>();
+        for (PricePoint price : prices.subList(0, prices.size() - 1)) {
+            Instant slotEnd = price.time().plus(SLOT);
+            if (slotEnd.isAfter(last.time())) {
+                continue;
+            }
+            points.add(new Point(slotEnd, price.price()));
+        }
+        points.add(new Point(last.time(), last.price()));
+        return points;
     }
 
     /** 거래가 얇은 시간에 한 칸만 튀는 값을 앞뒤 값으로 누른다. 첫 값은 그대로 두고 마지막 값은 화면 수치와 같게 맞춘다. */

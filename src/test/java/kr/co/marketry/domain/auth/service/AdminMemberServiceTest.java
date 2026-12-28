@@ -423,6 +423,7 @@ class AdminMemberServiceTest {
                         new AdminVisitorSourceResponse(VisitorSource.NAVER, 3),
                         new AdminVisitorSourceResponse(VisitorSource.GOOGLE, 0),
                         new AdminVisitorSourceResponse(VisitorSource.DIRECT, 5),
+                        new AdminVisitorSourceResponse(VisitorSource.ADMIN_AI, 0),
                         new AdminVisitorSourceResponse(VisitorSource.OTHER, 0));
     }
 
