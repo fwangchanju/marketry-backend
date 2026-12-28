@@ -94,6 +94,25 @@ class OvernightIndicatorServiceTest {
     }
 
     @Test
+    void 장중의_맨_끝_값은_체결_시각_그대로이고_끝나지_않은_칸은_뺀다() {
+        RecentPrices futures = recent(
+                "SP500_FUTURES",
+                Map.of("2026-12-22", "7383.5"),
+                bar("2026-12-23T19:55", "7394.25"),
+                bar("2026-12-23T22:45", "7400"),
+                bar("2026-12-23T22:50", "7401"),
+                bar("2026-12-23T22:53:57", "7402"));
+
+        Indicator indicator = find(create(kst("2026-12-23T22:54"), futures), OvernightIndicator.SP500_FUTURES);
+
+        assertThat(indicator.points())
+                .extracting(Point::time)
+                .containsExactly(kst("2026-12-23T22:50"), kst("2026-12-23T22:53:57"));
+        assertThat(indicator.price()).isEqualByComparingTo("7402");
+        assertThat(indicator.basePrice()).isEqualByComparingTo("7394.25");
+    }
+
+    @Test
     void 출처가_선물의_20시_값을_빼고_주면_기준값을_비운다() {
         RecentPrices gap = recent(
                 "SP500_FUTURES",
@@ -108,7 +127,7 @@ class OvernightIndicatorServiceTest {
     }
 
     @Test
-    void 금리는_20시에_장이_닫혀_있어_앞_마감_값이_기준이다() {
+    void 금리는_출처에_20시_값이_없어_기준값을_비운다() {
         RecentPrices treasury = recent(
                 "US_TREASURY_10Y",
                 Map.of("2026-12-22", "5.011", "2026-12-23", "5.028"),
@@ -118,7 +137,8 @@ class OvernightIndicatorServiceTest {
 
         Indicator indicator = find(create(MORNING_AFTER, futures(), treasury), OvernightIndicator.US_TREASURY_10Y);
 
-        assertThat(indicator.basePrice()).isEqualByComparingTo("5.011");
+        assertThat(indicator.basePrice()).isNull();
+        assertThat(indicator.previousClose()).isEqualByComparingTo("5.011");
     }
 
     @Test
