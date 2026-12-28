@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.banner.dto.BannerRotationSettingRequest;
@@ -172,5 +173,25 @@ class BannerCampaignServiceTest {
         assertThatThrownBy(() -> service.cancelScheduled(1L))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("예약된 배너만 예약을 취소할 수 있습니다.");
+    }
+
+    @Test
+    void active_그림을_바꾸면_그림_주소가_달라진다() throws InterruptedException {
+        BannerCampaignRepository repository = mock(BannerCampaignRepository.class);
+        LocalDateTime now = LocalDateTime.now(Zone.KST.zoneId());
+        BannerCampaign campaign = BannerCampaign.draft(
+                BannerType.AD, "광고", null, 100, false, null, new byte[] {1}, "image/png", now.minusDays(1), null);
+        campaign.approve();
+        when(repository.findActive(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(campaign));
+        BannerCampaignService service = new BannerCampaignService(
+                repository, mock(BannerRotationSettingRepository.class), mock(BannerImageProcessor.class));
+
+        String before = service.active().imageUrl();
+        Thread.sleep(5);
+        campaign.update(
+                BannerType.AD, "광고", null, 100, false, null, new byte[] {2}, "image/png", now.minusDays(1), null);
+
+        assertThat(before).startsWith("/api/banners/");
+        assertThat(service.active().imageUrl()).isNotEqualTo(before);
     }
 }
