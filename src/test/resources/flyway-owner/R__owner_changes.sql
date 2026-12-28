@@ -13,6 +13,10 @@ ALTER TABLE admin_client_metrics_daily ADD CONSTRAINT ck_admin_client_metrics_pa
 ALTER TABLE admin_client_metrics_daily DROP CONSTRAINT ck_admin_client_metrics_type;
 ALTER TABLE admin_client_metrics_daily ADD CONSTRAINT ck_admin_client_metrics_type
     CHECK (metric_type IN ('PAGE_LOAD', 'CLIENT_ERROR', 'MAP_MOBILE_CAPTURE', 'PC_CAPTURE'));
+-- 배너 전환 간격을 화면과 같게 5~60초의 5초 단위로 모두 받는다. 2026-12-28에 소유자가 운영에서 바꿨다.
+ALTER TABLE banner_rotation_setting DROP CONSTRAINT banner_rotation_setting_interval_seconds_check;
+ALTER TABLE banner_rotation_setting ADD CONSTRAINT banner_rotation_setting_interval_seconds_check
+    CHECK (interval_seconds BETWEEN 5 AND 60 AND interval_seconds % 5 = 0);
 
 -- 쓰지 않아 지운 표.
 DROP TABLE index_contribution_ranking_snapshot;

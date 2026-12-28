@@ -342,11 +342,18 @@ public class BannerCampaignService {
                 campaign.getTitle(),
                 campaign.getText(),
                 campaign.getLinkUrl(),
-                campaign.getImage() == null ? null : "/api/banners/" + campaign.getId() + "/image",
+                campaign.getImage() == null ? null : publicImageUrl(campaign),
                 campaign.getImageContentType(),
                 nextRefreshAt,
                 campaign.getTextScalePercent(),
                 campaign.isTextBold());
+    }
+
+    /** 그림만 바꿔도 주소가 달라져야 열어 둔 화면이 새 그림을 받는다. */
+    private String publicImageUrl(BannerCampaign campaign) {
+        long version =
+                campaign.getUpdatedAt().atZone(Zone.KST.zoneId()).toInstant().toEpochMilli();
+        return "/api/banners/" + campaign.getId() + "/image?v=" + version;
     }
 
     private ActiveBannerResponse emptyWithRefreshAt(LocalDateTime nextRefreshAt) {
