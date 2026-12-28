@@ -40,6 +40,23 @@ class OverseasIndexQuoteServiceTest {
     }
 
     @Test
+    void 대만_지수는_전에_잘못_저장한_5분_칸_사이의_값을_뺀다() {
+        LocalDate date = LocalDate.of(2026, 12, 28);
+        when(repository
+                        .findByIdMarketAndIdSnapshotTimeGreaterThanEqualAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeAsc(
+                                "TAIEX", date.atStartOfDay(), date.plusDays(1).atStartOfDay()))
+                .thenReturn(List.of(
+                        taiwanQuote(date.atTime(9, 5)),
+                        taiwanQuote(date.atTime(9, 6, 55)),
+                        taiwanQuote(date.atTime(9, 10)),
+                        taiwanQuote(date.atTime(9, 10, 3))));
+
+        assertThat(service.findQuotes("TAIEX", date))
+                .extracting(OverseasIndexQuoteService.IndexQuote::snapshotTime)
+                .containsExactly(date.atTime(9, 5), date.atTime(9, 10));
+    }
+
+    @Test
     void 값이_없는_날은_빈_목록이다() {
         assertThat(service.findQuotes("NIKKEI225", LocalDate.of(2026, 11, 14))).isEmpty();
     }
@@ -49,5 +66,10 @@ class OverseasIndexQuoteServiceTest {
         assertThatThrownBy(() -> service.findQuotes("KOSPI", LocalDate.of(2026, 11, 13)))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(repository);
+    }
+
+    private static OverseasIndexQuote taiwanQuote(LocalDateTime time) {
+        return OverseasIndexQuote.create(
+                new OverseasIndexQuoteId("TAIEX", time), BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO);
     }
 }

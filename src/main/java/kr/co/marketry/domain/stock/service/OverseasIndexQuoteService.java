@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OverseasIndexQuoteService {
     private static final Set<String> INDEX_MARKETS = Set.of("NIKKEI225", "SP500", "TAIEX");
+    private static final String TAIWAN_INDEX_MARKET = "TAIEX";
+    private static final int SLOT_MINUTES = 5;
 
     private final OverseasIndexQuoteRepository repository;
 
@@ -30,8 +32,15 @@ public class OverseasIndexQuoteService {
                 .findByIdMarketAndIdSnapshotTimeGreaterThanEqualAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeAsc(
                         indexMarket, date.atStartOfDay(), date.plusDays(1).atStartOfDay())
                 .stream()
+                .filter(quote -> isShown(indexMarket, quote.getId().getSnapshotTime()))
                 .map(quote -> new IndexQuote(quote.getId().getSnapshotTime(), quote.getChangeRate()))
                 .toList();
+    }
+
+    // 2026-12-28까지 대만 지수는 5분 칸 사이에 야후의 실시간 값도 저장했다. 이미 저장된 그 값을 뺀다.
+    private static boolean isShown(String indexMarket, LocalDateTime time) {
+        return TAIWAN_INDEX_MARKET.equals(indexMarket) == false
+                || (time.getMinute() % SLOT_MINUTES == 0 && time.getSecond() == 0);
     }
 
     public record IndexQuote(LocalDateTime snapshotTime, BigDecimal changeRate) {}
