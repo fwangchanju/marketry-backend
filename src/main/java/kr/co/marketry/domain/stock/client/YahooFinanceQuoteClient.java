@@ -68,6 +68,8 @@ public class YahooFinanceQuoteClient implements QuoteSource {
     public static final int SPARK_MAX_SYMBOLS = 20;
     private static final long SPARK_SLOT_MINUTES = 5;
     private static final String TOKYO_SUFFIX = ".T";
+    private static final String TAIPEI_SUFFIX = ".TW";
+    private static final String TAIPEI_OTC_SUFFIX = ".TWO";
     private static final String USER_AGENT = "Mozilla/5.0";
 
     private final RestClient restClient;
@@ -89,6 +91,12 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                 switch (instrument.country()) {
                     case JP -> instrument.code() + TOKYO_SUFFIX;
                     case US -> instrument.code();
+                    case TW -> instrument.code() + TAIPEI_SUFFIX;
+                    default -> throw unsupported(instrument);
+                };
+            case OTC_STOCK ->
+                switch (instrument.country()) {
+                    case TW -> instrument.code() + TAIPEI_OTC_SUFFIX;
                     default -> throw unsupported(instrument);
                 };
             case INDEX ->

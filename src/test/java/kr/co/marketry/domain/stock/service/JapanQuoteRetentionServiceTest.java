@@ -78,6 +78,33 @@ class JapanQuoteRetentionServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void 대만은_13시_30분_종가_줄만_남기고_종가가_없는_날은_건드리지_않는다() {
+        var repository = mock(OverseasStockQuoteRepository.class);
+        var transactions = mock(TransactionTemplate.class);
+        when(transactions.execute(any(TransactionCallback.class)))
+                .thenAnswer(call -> ((TransactionCallback<Integer>) call.getArgument(0)).doInTransaction(null));
+        LocalDate old = LocalDate.of(2026, 12, 29);
+        LocalDate noClose = LocalDate.of(2026, 12, 30);
+        LocalDate recent = LocalDate.of(2026, 12, 31);
+        when(repository.findSnapshotTimes("TAIWAN"))
+                .thenReturn(List.of(
+                        old.atTime(9, 5),
+                        old.atTime(13, 30),
+                        noClose.atTime(9, 5),
+                        noClose.atTime(9, 10),
+                        recent.atTime(9, 5),
+                        recent.atTime(13, 30)));
+
+        new JapanQuoteRetentionService(repository, mock(OverseasIndexQuoteRepository.class), transactions)
+                .cleanupTaiwan(1);
+
+        verify(repository)
+                .deleteDayExcept("TAIWAN", old.atStartOfDay(), old.plusDays(1).atStartOfDay(), old.atTime(13, 30));
+        verify(repository, org.mockito.Mockito.times(1)).deleteDayExcept(any(), any(), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void 오래된_날은_마지막_시세만_남기고_한_건뿐인_날은_건드리지_않는다() {
         var repository = mock(OverseasStockQuoteRepository.class);
         var transactions = mock(TransactionTemplate.class);

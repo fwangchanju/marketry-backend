@@ -14,6 +14,7 @@ import kr.co.marketry.domain.mine.service.PublishedClassificationService;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Category;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Classification;
 import kr.co.marketry.domain.stock.collector.TaiwanStocks;
+import kr.co.marketry.domain.stock.service.DayFlowService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
 import kr.co.marketry.domain.stock.service.OverseasIndexQuoteService;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
@@ -25,6 +26,7 @@ class TaiwanControllerTest {
     private final PublishedClassificationService published = mock(PublishedClassificationService.class);
     private final TaiwanController controller = new TaiwanController(
             quotes,
+            mock(DayFlowService.class),
             new TaiwanStocks(new ByteArrayInputStream(
                     "code,market,name,industry,shares,a,b,c,ko\n2330,TWSE,TSMC,반도체,100,반도체,파운드리,,티에스엠씨\n6488,TPEX,GWC,반도체,100,반도체,반도체 소재,웨이퍼,글로벌웨이퍼스\n2882,TWSE,CATHAY FHC,금융,100,금융,,,캐세이금융\n"
                             .getBytes(StandardCharsets.UTF_8))),

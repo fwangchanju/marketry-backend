@@ -41,6 +41,8 @@ public class StockChartQueryService {
     // 미국 정규장 — 미국 5분 시세의 저장 시각은 뉴욕 현지 시각이라 서머타임과 관계없이 같다. 프리마켓·애프터마켓 값은 쓰지 않는다.
     private static final LocalTime USA_REGULAR_OPEN = LocalTime.of(9, 30);
     private static final LocalTime USA_REGULAR_CLOSE = LocalTime.of(16, 0);
+    // 대만 정규장은 09:00~13:30이고 5분 시세의 저장 시각은 타이베이 현지 시각이다.
+    private static final LocalTime TAIWAN_REGULAR_CLOSE = LocalTime.of(13, 30);
     // 임시 봉을 찾을 5분 시세 범위 — 주말·휴일을 건너도 마지막 거래일이 들어오게 며칠 넉넉히 본다.
     private static final int INTRADAY_LOOKBACK_DAYS = 5;
     private static final BigDecimal MIN_DAILY_RATIO = new BigDecimal("0.69");
@@ -237,9 +239,15 @@ public class StockChartQueryService {
                 getOverseasDailyCandles(USA_MARKET, stockCode, days), intraday, USA_REGULAR_OPEN, USA_REGULAR_CLOSE);
     }
 
-    /** 최근 days일 안의 대만 종목 일봉을 오래된 날부터 준다. */
+    /** 최근 days일 안의 대만 종목 일봉을 오래된 날부터 준다. 거래소 종가가 저장되기 전(장중)에는 5분 시세로 만든 임시 봉을 붙인다. */
     public List<StockDailyCandle> getTaiwanDailyCandles(String stockCode, int days) {
-        return getOverseasDailyCandles(TAIWAN_MARKET, stockCode, days);
+        List<IntradayPrice> intraday = overseasStockQuoteRepository
+                .findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter(TAIWAN_MARKET, stockCode, intradaySince())
+                .stream()
+                .map(quote -> new IntradayPrice(quote.getId().getSnapshotTime(), quote.getCurrentPrice()))
+                .toList();
+        return withProvisional(
+                getOverseasDailyCandles(TAIWAN_MARKET, stockCode, days), intraday, REGULAR_OPEN, TAIWAN_REGULAR_CLOSE);
     }
 
     private List<StockDailyCandle> getOverseasDailyCandles(String market, String stockCode, int days) {

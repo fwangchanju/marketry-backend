@@ -24,6 +24,8 @@ public class JapanQuoteRetentionService {
     static final String MARKET = "JAPAN";
     static final String USA_MARKET = "USA";
     private static final java.time.LocalTime USA_CLOSE_TIME = java.time.LocalTime.of(16, 0);
+    static final String TAIWAN_MARKET = "TAIWAN";
+    private static final java.time.LocalTime TAIWAN_CLOSE_TIME = java.time.LocalTime.of(13, 30);
     static final String INDEX_MARKET = "NIKKEI225";
     static final String USA_INDEX_MARKET = "SP500";
 
@@ -43,22 +45,36 @@ public class JapanQuoteRetentionService {
      */
     // TODO 일본·미국을 함께 정리하게 됐으니 클래스 이름을 OverseasQuoteRetentionService로 바꾼다(테스트·스케줄러 이름 함께).
     public void cleanupUsa(int retainedTradingDays) {
+        for (LocalDate date : cleanupToClose(USA_MARKET, USA_CLOSE_TIME, retainedTradingDays)) {
+            cleanupUsaIndexQuotes(date, date.atTime(USA_CLOSE_TIME));
+        }
+    }
+
+    /** 대만 장중 5분 시세. 거래소 종가가 든 13:30 줄만 남긴다. 지수는 TaiwanIndexRetentionService가 따로 정리한다. */
+    public void cleanupTaiwan(int retainedTradingDays) {
+        cleanupToClose(TAIWAN_MARKET, TAIWAN_CLOSE_TIME, retainedTradingDays);
+    }
+
+    // 종가 시각 줄만 남기고 지운다. 그 줄이 없는 날은 종가가 아직 저장되지 않았을 수 있어 건드리지 않는다. 지운 날짜를 돌려준다.
+    private List<LocalDate> cleanupToClose(String market, java.time.LocalTime closeTime, int retainedTradingDays) {
+        List<LocalDate> cleaned = new java.util.ArrayList<>();
         Map<LocalDate, List<LocalDateTime>> timesByDate = new TreeMap<>();
-        for (LocalDateTime time : repository.findSnapshotTimes(USA_MARKET)) {
+        for (LocalDateTime time : repository.findSnapshotTimes(market)) {
             timesByDate
                     .computeIfAbsent(time.toLocalDate(), ignored -> new java.util.ArrayList<>())
                     .add(time);
         }
         for (LocalDate date : cleanupDates(List.copyOf(timesByDate.keySet()), retainedTradingDays)) {
-            LocalDateTime close = date.atTime(USA_CLOSE_TIME);
+            LocalDateTime close = date.atTime(closeTime);
             List<LocalDateTime> times = timesByDate.get(date);
             if (times.size() >= 2 && times.contains(close)) {
                 Integer deleted = transactionTemplate.execute(status -> repository.deleteDayExcept(
-                        USA_MARKET, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), close));
-                log.info("[해외시세정리] 삭제완료 | context : {}|{}|{}", USA_MARKET, date, deleted);
-                cleanupUsaIndexQuotes(date, close);
+                        market, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), close));
+                log.info("[해외시세정리] 삭제완료 | context : {}|{}|{}", market, date, deleted);
+                cleaned.add(date);
             }
         }
+        return cleaned;
     }
 
     // 정리 대상 날짜(최근 거래일 몇 개를 뺀 앞 날짜)마다 그날 마지막 시세만 남긴다. 정리 대상 날짜를 돌려준다.
