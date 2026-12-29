@@ -11,11 +11,14 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import kr.co.marketry.common.util.SharedSnapshotResponse;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Category;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Classification;
 import kr.co.marketry.domain.stock.collector.TaiwanStocks;
+import kr.co.marketry.domain.stock.dto.DayFlow;
+import kr.co.marketry.domain.stock.service.DayFlowService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService.IndexClose;
 import kr.co.marketry.domain.stock.service.OverseasIndexQuoteService;
@@ -24,6 +27,7 @@ import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService.QuoteSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,6 +42,7 @@ public class TaiwanController {
     private static final String INDEX_MARKET = "TAIEX";
 
     private final OverseasStockQuoteService quoteService;
+    private final DayFlowService dayFlowService;
     private final TaiwanStocks stocks;
     private final PublishedClassificationService publishedClassifications;
     private final OverseasIndexCloseService indexCloseService;
@@ -48,6 +53,15 @@ public class TaiwanController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                     LocalDateTime snapshotTime) {
         return quoteService.findQuotes(MARKET, snapshotTime);
+    }
+
+    // GRAPH·COMPARE의 선이 쓴다. 하루 안의 두 시각 사이에 저장된 종목별 등락률을 한 번에 준다.
+    @GetMapping("/quotes/day-flow")
+    public ResponseEntity<DayFlow> findDayFlow(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        DayFlow flow = dayFlowService.findOverseas(MARKET, from, to);
+        return SharedSnapshotResponse.of(flow, flow.isCompleteUntil(to));
     }
 
     @GetMapping("/quotes/snapshots")

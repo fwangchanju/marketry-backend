@@ -14,10 +14,8 @@ import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.stock.client.Instrument;
 import kr.co.marketry.domain.stock.client.QuoteSource;
 import kr.co.marketry.domain.stock.client.QuoteSources;
-import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuote;
 import kr.co.marketry.domain.stock.entity.OverseasIndexQuoteId;
-import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,12 +32,11 @@ public class TaiwanIndexCollector {
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final LocalTime CLOSE_TIME = LocalTime.of(13, 30);
     private static final int SLOT_MINUTES = 5;
-    private static final int CLOSE_LOOKBACK_DAYS = 40;
     private static final int VALUE_SCALE = 2;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final QuoteSources sources;
-    private final MarketIndexDailyRepository closes;
+    private final TaiwanPreviousClose previousClose;
     private final OverseasIndexQuoteRepository quotes;
 
     /** 저장한 칸 수. 휴장일이나 개장 전이라 오늘 값이 없으면 0이다. */
@@ -58,7 +55,7 @@ public class TaiwanIndexCollector {
 
     private List<QuoteSource.PricePoint> fetchPrices() {
         List<QuoteSource.ExtendedQuote> fetched =
-                sources.forTaiwanIndex().fetchIntradayQuotes(List.of(Instrument.index(Country.TW)));
+                sources.forTaiwanIntraday().fetchIntradayQuotes(List.of(Instrument.index(Country.TW)));
         if (fetched.isEmpty()) {
             throw new IllegalStateException("대만 지수 응답에 값이 없습니다");
         }
@@ -66,13 +63,11 @@ public class TaiwanIndexCollector {
     }
 
     private int collectDay(Instant now, List<QuoteSource.PricePoint> prices, LocalDate day) {
-        QuoteSource source = sources.forTaiwanIndex();
-        Instrument index = Instrument.index(Country.TW);
         Map<LocalDateTime, BigDecimal> values = valuesOf(prices, day, now);
         if (values.isEmpty()) {
             return 0;
         }
-        BigDecimal base = previousClose(source, index, day);
+        BigDecimal base = previousClose.of(day).getCloseValue();
         quotes.saveAll(values.entrySet().stream()
                 .map(entry -> toEntity(entry.getKey(), entry.getValue(), base))
                 .toList());
@@ -103,26 +98,6 @@ public class TaiwanIndexCollector {
 
     private static boolean isSlotTime(LocalDateTime time) {
         return time.getMinute() % SLOT_MINUTES == 0 && time.getSecond() == 0;
-    }
-
-    // 전 거래일 종가를 아직 저장하지 못했으면 이틀 치가 하루 등락률로 보이므로 저장하지 않는다.
-    private BigDecimal previousClose(QuoteSource source, Instrument index, LocalDate day) {
-        LocalDate from = day.minusDays(CLOSE_LOOKBACK_DAYS);
-        LocalDate until = day.minusDays(1);
-        List<MarketIndexDaily> saved =
-                closes.findByIdMarketAndIdTradeDateBetweenOrderByIdTradeDateAsc(INDEX_MARKET, from, until);
-        if (saved.isEmpty()) {
-            throw new IllegalStateException("대만 지수의 전 거래일 종가가 없습니다");
-        }
-        MarketIndexDaily last = saved.getLast();
-        LocalDate lastSavedDay = last.getId().getTradeDate();
-        // 마지막 저장일 하루만 물으면 야후가 그날 종가를 비워 둔 날에 응답이 통째로 비어 실패한다(2026-12-29에 12/28 종가가 비었다). 넉넉한 기간으로 묻는다.
-        boolean missed = source.fetchDailyBars(index, from, until).stream()
-                .anyMatch(bar -> bar.date().isAfter(lastSavedDay) && bar.date().isBefore(day));
-        if (missed) {
-            throw new IllegalStateException("대만 지수의 전 거래일 종가가 아직 저장되지 않았습니다. 마지막 종가: " + lastSavedDay);
-        }
-        return last.getCloseValue();
     }
 
     private static OverseasIndexQuote toEntity(LocalDateTime time, BigDecimal price, BigDecimal base) {

@@ -49,8 +49,8 @@ public class QuoteSources {
         return exchangeRate;
     }
 
-    /** 대만은 지수의 장중 값만 이 출처에서 받는다. 종목과 종가는 거래소에서 받아 {@link #of}에 넣지 않는다. */
-    public QuoteSource forTaiwanIndex() {
+    /** 대만은 지수와 종목의 장중 값만 이 출처에서 받는다. 종가는 거래소에서 받아 {@link #of}에 넣지 않는다. */
+    public QuoteSource forTaiwanIntraday() {
         return taiwanIndex;
     }
 

@@ -47,9 +47,10 @@ public class TaiwanQuoteWriter {
     private final MarketIndexDailyRepository indexes;
     private final TaiwanStocks stocks;
 
+    /** 거래소 종가를 저장한 마지막 날. 시세 표에는 장중 값도 쌓이므로 종가와 함께만 저장하는 지수 일봉으로 본다. */
     public Optional<LocalDate> lastSavedDay() {
-        return quotes.findFirstByIdMarketOrderByIdSnapshotTimeDesc(MARKET)
-                .map(quote -> quote.getId().getSnapshotTime().toLocalDate());
+        return indexes.findFirstByIdMarketOrderByIdTradeDateDesc(INDEX_MARKET)
+                .map(daily -> daily.getId().getTradeDate());
     }
 
     @Transactional
@@ -58,9 +59,8 @@ public class TaiwanQuoteWriter {
         if (lastSavedDay().filter(saved -> saved.isBefore(day) == false).isPresent()) {
             throw new IllegalStateException("이미 저장한 날입니다: " + day);
         }
-        List<OverseasStockQuote> previousDay = quotes.findFirstByIdMarketOrderByIdSnapshotTimeDesc(MARKET)
-                .map(latest -> quotes.findAllByIdMarketAndIdSnapshotTime(
-                        MARKET, latest.getId().getSnapshotTime()))
+        List<OverseasStockQuote> previousDay = lastSavedDay()
+                .map(saved -> quotes.findAllByIdMarketAndIdSnapshotTime(MARKET, saved.atTime(CLOSE_TIME)))
                 .orElse(List.of());
         long targets = stocks.all().stream()
                 .filter(stock -> prices.containsKey(stock.code()))
@@ -72,6 +72,7 @@ public class TaiwanQuoteWriter {
         Map<String, BigDecimal> baseByCode = new HashMap<>();
         for (PriceEvent event : events) {
             adjustPast(event, day);
+            correctIntraday(event, day);
             baseByCode.put(event.stockCode(), event.base());
         }
 
@@ -89,7 +90,7 @@ public class TaiwanQuoteWriter {
             OverseasStockQuote previous = previousByCode.get(stock.code());
             if (previous == null) {
                 previous = quotes.findFirstByIdMarketAndIdStockCodeAndIdSnapshotTimeLessThanOrderByIdSnapshotTimeDesc(
-                                MARKET, stock.code(), snapshotTime)
+                                MARKET, stock.code(), day.atStartOfDay())
                         .orElse(null);
             }
             OverseasStockQuote row = toQuote(stock, price, previous, baseByCode.get(stock.code()), snapshotTime);
@@ -129,10 +130,20 @@ public class TaiwanQuoteWriter {
             return;
         }
         boolean adjustMarketValue = day.isAfter(SHARES_AS_OF) == false;
-        quotes.findAllByIdMarketAndIdStockCode(MARKET, event.stockCode())
+        quotes.findAllByIdMarketAndIdStockCode(MARKET, event.stockCode()).stream()
+                .filter(quote -> quote.getId().getSnapshotTime().isBefore(day.atStartOfDay()))
                 .forEach(quote -> quote.adjustPrice(event.factor(), adjustMarketValue));
         dailies.findAllByIdMarketAndIdStockCode(MARKET, event.stockCode())
                 .forEach(daily -> daily.adjustPrice(event.factor()));
+    }
+
+    /** 그날 장중에 기준가 변경을 몰라 전 거래일 종가와 비교해 저장한 등락률을 거래소 기준가로 바로잡는다. */
+    private void correctIntraday(PriceEvent event, LocalDate day) {
+        quotes
+                .findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter(MARKET, event.stockCode(), day.atStartOfDay())
+                .stream()
+                .filter(quote -> quote.getId().getSnapshotTime().toLocalDate().equals(day))
+                .forEach(quote -> quote.changeLastPrice(price(event.base())));
     }
 
     /** 거래가 없던 날은 직전 값을 0%로 잇는다. 직전 값도 없으면 null이다. */

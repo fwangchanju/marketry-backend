@@ -49,7 +49,8 @@ class TaiwanIndexCollectorTest {
             call.<Iterable<OverseasIndexQuote>>getArgument(0).forEach(saved::add);
             return List.of();
         });
-        collector = new TaiwanIndexCollector(QuoteSources.of(source), closes, quotes);
+        collector = new TaiwanIndexCollector(
+                QuoteSources.of(source), new TaiwanPreviousClose(QuoteSources.of(source), closes), quotes);
     }
 
     @Test

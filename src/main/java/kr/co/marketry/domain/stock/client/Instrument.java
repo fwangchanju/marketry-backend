@@ -15,6 +15,7 @@ public record Instrument(Kind kind, Country country, String code, BigDecimal sha
 
     public enum Kind {
         STOCK,
+        OTC_STOCK,
         INDEX,
         EXCHANGE_RATE,
         INDICATOR
@@ -26,6 +27,11 @@ public record Instrument(Kind kind, Country country, String code, BigDecimal sha
 
     public static Instrument stock(Country country, String code) {
         return new Instrument(Kind.STOCK, country, code);
+    }
+
+    /** 같은 나라 안에서 다른 거래소(대만 장외)에 있는 종목. 출처에 따라 거래소를 구분해 물어야 한다. */
+    public static Instrument otcStock(Country country, String code) {
+        return new Instrument(Kind.OTC_STOCK, country, code);
     }
 
     /** 예탁증서일 수 있는 종목. 주식 수로 시가총액을 낼 때 sharesPerUnit으로 나눈다. */

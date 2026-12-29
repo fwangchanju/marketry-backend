@@ -425,6 +425,10 @@ class YahooFinanceQuoteClientTest {
                 .isEqualTo("^GSPC");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.index(Country.TW)))
                 .isEqualTo("^TWII");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.stock(Country.TW, "2330")))
+                .isEqualTo("2330.TW");
+        assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.otcStock(Country.TW, "6488")))
+                .isEqualTo("6488.TWO");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.US)))
                 .isEqualTo("KRW=X");
         assertThat(YahooFinanceQuoteClient.symbolOf(Instrument.exchangeRate(Country.JP)))

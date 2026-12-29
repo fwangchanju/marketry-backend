@@ -17,6 +17,7 @@ import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.DayPrice;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.IndexBar;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.PriceEvent;
 import kr.co.marketry.domain.stock.collector.TaiwanStocks;
+import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
@@ -33,6 +34,7 @@ class TaiwanQuoteWriterTest {
 
     private OverseasStockQuoteRepository quotes;
     private OverseasStockDailyRepository dailies;
+    private MarketIndexDailyRepository indexes;
     private TaiwanQuoteWriter writer;
 
     @BeforeEach
@@ -43,7 +45,8 @@ class TaiwanQuoteWriterTest {
         when(stocks.all())
                 .thenReturn(List.of(new TaiwanStocks.Stock(
                         "2330", TaiwanStocks.Listing.TWSE, "TSMC", "반도체", 100, "반도체", null, null, "TSMC")));
-        writer = new TaiwanQuoteWriter(quotes, dailies, mock(MarketIndexDailyRepository.class), stocks);
+        indexes = mock(MarketIndexDailyRepository.class);
+        writer = new TaiwanQuoteWriter(quotes, dailies, indexes, stocks);
     }
 
     @Test
@@ -101,8 +104,7 @@ class TaiwanQuoteWriterTest {
 
     @Test
     void 이미_저장한_날은_다시_저장하지_않는다() {
-        when(quotes.findFirstByIdMarketOrderByIdSnapshotTimeDesc("TAIWAN"))
-                .thenReturn(Optional.of(quote(DAY, "100", "1")));
+        haveClose(DAY);
 
         assertThatThrownBy(() -> writer.save(INDEX, Map.of("2330", traded("1", null)), List.of()))
                 .isInstanceOf(IllegalStateException.class);
@@ -118,9 +120,40 @@ class TaiwanQuoteWriterTest {
         verify(quotes, never()).saveAll(any());
     }
 
+    @Test
+    void 장중_시세가_쌓여_있어도_그날_종가를_저장하고_분할은_앞날에만_장중에는_기준가만_고친다() {
+        OverseasStockQuote previous = havePrevious("100.00", "50000");
+        OverseasStockQuote intraday = OverseasStockQuote.create(
+                new OverseasStockQuoteId("TAIWAN", "2330", DAY.atTime(9, 5)),
+                new BigDecimal("11.00"),
+                new BigDecimal("100.00"),
+                new BigDecimal("-89.00"),
+                new BigDecimal("55000"));
+        when(quotes.findAllByIdMarketAndIdStockCode("TAIWAN", "2330")).thenReturn(List.of(previous, intraday));
+        when(quotes.findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter("TAIWAN", "2330", DAY.atStartOfDay()))
+                .thenReturn(List.of(intraday));
+
+        writer.save(
+                INDEX,
+                Map.of("2330", traded("11.00", null)),
+                List.of(new PriceEvent(DAY, "2330", new BigDecimal("10"), new BigDecimal("0.1"))));
+
+        assertThat(previous.getCurrentPrice()).isEqualByComparingTo("10");
+        assertThat(intraday.getCurrentPrice()).isEqualByComparingTo("11");
+        assertThat(intraday.getLastPrice()).isEqualByComparingTo("10");
+        assertThat(intraday.getChangeRate()).isEqualByComparingTo("10");
+        assertThat(savedQuote().getId().getSnapshotTime()).isEqualTo(DAY.atTime(13, 30));
+    }
+
+    private void haveClose(LocalDate day) {
+        when(indexes.findFirstByIdMarketOrderByIdTradeDateDesc("TAIEX"))
+                .thenReturn(Optional.of(MarketIndexDaily.create(
+                        "TAIEX", day, one(), one(), one(), one(), 1L, null, day.atStartOfDay())));
+    }
+
     private OverseasStockQuote havePrevious(String close, String marketValue) {
         OverseasStockQuote previous = quote(DAY.minusDays(1), close, marketValue);
-        when(quotes.findFirstByIdMarketOrderByIdSnapshotTimeDesc("TAIWAN")).thenReturn(Optional.of(previous));
+        haveClose(DAY.minusDays(1));
         when(quotes.findAllByIdMarketAndIdSnapshotTime(
                         "TAIWAN", previous.getId().getSnapshotTime()))
                 .thenReturn(List.of(previous));
