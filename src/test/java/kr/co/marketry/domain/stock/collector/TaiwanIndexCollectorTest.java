@@ -135,6 +135,23 @@ class TaiwanIndexCollectorTest {
     }
 
     @Test
+    void 야후에_전_거래일_종가가_비어_있어도_저장해_둔_종가로_구한다() {
+        yahooReturns(point(TODAY, 9, 0, "37874.51"));
+        BigDecimal value = BigDecimal.ONE;
+        // 야후는 물은 기간의 종가가 모두 비면 일봉 없이 답한다.
+        when(source.fetchDailyBars(any(), any(), any())).thenAnswer(call -> {
+            if (call.<LocalDate>getArgument(1).isBefore(PREVIOUS)) {
+                return List.of(new DailyBar(PREVIOUS.minusDays(1), value, value, value, value, 0));
+            }
+            throw new IllegalStateException("야후 응답에 일봉이 없습니다: ^TWII");
+        });
+
+        assertThat(collector.collect(AFTER_CLOSE)).isEqualTo(1);
+
+        assertThat(saved.getFirst().getLastValue()).isEqualByComparingTo("37271.13");
+    }
+
+    @Test
     void 응답에_지수가_없으면_실패다() {
         when(source.fetchIntradayQuotes(any())).thenReturn(List.of());
 

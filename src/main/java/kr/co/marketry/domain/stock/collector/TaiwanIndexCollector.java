@@ -116,7 +116,8 @@ public class TaiwanIndexCollector {
         }
         MarketIndexDaily last = saved.getLast();
         LocalDate lastSavedDay = last.getId().getTradeDate();
-        boolean missed = source.fetchDailyBars(index, lastSavedDay, until).stream()
+        // 마지막 저장일 하루만 물으면 야후가 그날 종가를 비워 둔 날에 응답이 통째로 비어 실패한다(2026-12-29에 12/28 종가가 비었다). 넉넉한 기간으로 묻는다.
+        boolean missed = source.fetchDailyBars(index, from, until).stream()
                 .anyMatch(bar -> bar.date().isAfter(lastSavedDay) && bar.date().isBefore(day));
         if (missed) {
             throw new IllegalStateException("대만 지수의 전 거래일 종가가 아직 저장되지 않았습니다. 마지막 종가: " + lastSavedDay);
