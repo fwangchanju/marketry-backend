@@ -136,6 +136,12 @@ public class JapanCloseReconciler {
                             .filter(bar -> bar.date().isBefore(date))
                             .reduce((a, b) -> b)
                             .orElse(null);
+                    // 분할로 기준 줄의 시가총액을 고쳤으면 고친 값에서 이어 간다.
+                    if (adjustSplit(code, date, bars)) {
+                        repository
+                                .findById(pending.get(code).getId())
+                                .ifPresent(reloaded -> pending.put(code, reloaded));
+                    }
                     OverseasStockQuote old = pending.get(code);
                     BigDecimal price = today.close().setScale(2, RoundingMode.HALF_UP);
                     BigDecimal prior =
@@ -152,7 +158,6 @@ public class JapanCloseReconciler {
                                     .divide(prior, 2, RoundingMode.HALF_UP),
                             cap);
                     quote.markCloseVerified();
-                    adjustSplit(code, date, bars);
                     candles.add(OverseasStockDaily.create(
                             MARKET,
                             code,
@@ -226,11 +231,12 @@ public class JapanCloseReconciler {
     }
 
     /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
-    private void adjustSplit(String code, LocalDate date, List<DailyBar> bars) {
+    private boolean adjustSplit(String code, LocalDate date, List<DailyBar> bars) {
         try {
-            splitAdjuster.adjustPast(MARKET, code, date, bars);
+            return splitAdjuster.adjustPast(MARKET, code, date, bars);
         } catch (RuntimeException failure) {
             log.warn("[일본 분할 보정 실패] 날짜={} 종목={} 오류={}", date, code, QuoteFetchException.reasonOf(failure));
+            return false;
         }
     }
 

@@ -218,6 +218,24 @@ class YahooFinanceQuoteClientTest {
     }
 
     @Test
+    void 분할_정보를_분할일_봉에_붙이고_없으면_비운다() throws Exception {
+        YahooDailyResponse response =
+                new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {"chart":{"result":[{"meta":{"exchangeTimezoneName":"Asia/Tokyo"},
+                "timestamp":[1798416000,1798502400],
+                "events":{"splits":{"1798502400":{"date":1798502400,"numerator":5.0,"denominator":1.0,"splitRatio":"5:1"}}},
+                "indicators":{"quote":[{"open":[4100,4050],"high":[4100,4060],"low":[4080,4010],
+                "close":[4085,4031],"volume":[10,20]}]}}]}}
+                """, YahooDailyResponse.class);
+
+        List<YahooFinanceQuoteClient.DailyBar> bars = YahooFinanceQuoteClient.toDailyBars("6856.T", response);
+
+        assertThat(bars.getFirst().split()).isNull();
+        assertThat(bars.getLast().split().date()).isEqualTo(LocalDate.of(2026, 12, 29));
+        assertThat(bars.getLast().split().priceFactor()).isEqualByComparingTo("0.2");
+    }
+
+    @Test
     void 시가_고가_저가가_비어_있어도_종가가_있으면_종가로_채워_살린다() {
         long first = Instant.parse("2026-11-11T14:30:00Z").getEpochSecond();
         long second = Instant.parse("2026-11-12T14:30:00Z").getEpochSecond();
