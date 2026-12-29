@@ -62,7 +62,23 @@ public interface QuoteSource {
     /** 오늘 일봉. 묶음 응답에서 온 것은 시가가 없다(open이 null). */
     record TodayBar(BigDecimal open, BigDecimal high, BigDecimal low, long volume) {}
 
-    record DailyBar(LocalDate date, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close, long volume) {}
+    /** split은 이 기간에 있었던 가장 최근 분할·병합. 분할일 이후 첫 봉(없으면 마지막 봉)에만 있고 나머지는 null이다. */
+    record DailyBar(
+            LocalDate date,
+            BigDecimal open,
+            BigDecimal high,
+            BigDecimal low,
+            BigDecimal close,
+            long volume,
+            Split split) {
+        public DailyBar(
+                LocalDate date, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close, long volume) {
+            this(date, open, high, low, close, volume, null);
+        }
+    }
+
+    /** 분할·병합. priceFactor는 분할일 앞의 가격에 곱할 비율이다(5대 1 분할이면 0.2). */
+    record Split(LocalDate date, BigDecimal priceFactor) {}
 
     record MarketValue(LocalDate date, BigDecimal value) {}
 

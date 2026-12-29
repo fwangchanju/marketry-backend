@@ -132,6 +132,13 @@ public class UsaCloseReconciler {
                     if (base == null) {
                         throw new IllegalStateException("시가총액 기준 없음");
                     }
+                    // 분할로 기준 줄의 시가총액을 고쳤으면 고친 값에서 이어 간다.
+                    if (adjustSplit(symbol, date, bars)) {
+                        base = repository.findById(base.getId()).orElse(base);
+                        if (saved.containsKey(symbol)) {
+                            saved.put(symbol, base);
+                        }
+                    }
                     BigDecimal price = today.close().setScale(PRICE_SCALE, RoundingMode.HALF_UP);
                     BigDecimal prior = priorClose(previous, previousDate, saved.get(symbol), base)
                             .setScale(PRICE_SCALE, RoundingMode.HALF_UP);
@@ -144,7 +151,6 @@ public class UsaCloseReconciler {
                                     .multiply(price)
                                     .divide(base.getCurrentPrice(), 0, RoundingMode.HALF_UP));
                     quote.markCloseVerified();
-                    adjustSplit(symbol, date, bars);
                     candles.add(OverseasStockDaily.create(
                             MARKET,
                             symbol,
@@ -198,11 +204,12 @@ public class UsaCloseReconciler {
     }
 
     /** 분할이면 앞의 저장값을 고친다. 실패해도 시세 저장은 막지 않는다. */
-    private void adjustSplit(String symbol, LocalDate date, List<DailyBar> bars) {
+    private boolean adjustSplit(String symbol, LocalDate date, List<DailyBar> bars) {
         try {
-            splitAdjuster.adjustPast(MARKET, symbol, date, bars);
+            return splitAdjuster.adjustPast(MARKET, symbol, date, bars);
         } catch (RuntimeException failure) {
             log.warn("[미국 분할 보정 실패] 날짜={} 종목={} 오류={}", date, symbol, QuoteFetchException.reasonOf(failure));
+            return false;
         }
     }
 

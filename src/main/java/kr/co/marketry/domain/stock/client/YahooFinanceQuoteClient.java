@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.client;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +48,7 @@ public class YahooFinanceQuoteClient implements QuoteSource {
     private static final String CHART_URL =
             "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=1d";
     private static final String DAILY_URL =
-            "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&period1={from}&period2={to}";
+            "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&period1={from}&period2={to}&events=split";
     private static final String SESSION_URL =
             "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=5d";
     private static final String MARKET_VALUE_URL =
@@ -502,7 +504,41 @@ public class YahooFinanceQuoteClient implements QuoteSource {
                     BigDecimal.valueOf(close),
                     volume == null ? 0 : volume));
         }
+        attachSplit(bars, latestSplitOf(result.events(), zone));
         return bars;
+    }
+
+    private static Split latestSplitOf(YahooDailyResponse.Events events, ZoneId zone) {
+        if (events == null || events.splits() == null) {
+            return null;
+        }
+        return events.splits().values().stream()
+                .filter(split -> split.date() != null
+                        && split.numerator() != null
+                        && split.denominator() != null
+                        && split.numerator() > 0
+                        && split.denominator() > 0)
+                .max(Comparator.comparing(YahooDailyResponse.Split::date))
+                .map(split -> new Split(
+                        Instant.ofEpochSecond(split.date()).atZone(zone).toLocalDate(),
+                        BigDecimal.valueOf(split.denominator())
+                                .divide(BigDecimal.valueOf(split.numerator()), MathContext.DECIMAL64)))
+                .orElse(null);
+    }
+
+    private static void attachSplit(List<DailyBar> bars, Split split) {
+        if (split == null || bars.isEmpty()) {
+            return;
+        }
+        int target = bars.size() - 1;
+        for (int index = 0; index < bars.size(); index++) {
+            if (bars.get(index).date().isBefore(split.date()) == false) {
+                target = index;
+                break;
+            }
+        }
+        DailyBar bar = bars.get(target);
+        bars.set(target, new DailyBar(bar.date(), bar.open(), bar.high(), bar.low(), bar.close(), bar.volume(), split));
     }
 
     /**

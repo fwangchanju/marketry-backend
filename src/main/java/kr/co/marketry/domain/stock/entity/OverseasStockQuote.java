@@ -45,6 +45,15 @@ public class OverseasStockQuote {
         }
     }
 
+    /** 전일 종가를 바꾸고 등락률을 다시 계산한다. */
+    public void changeLastPrice(BigDecimal lastPrice) {
+        this.lastPrice = lastPrice;
+        this.changeRate = currentPrice
+                .subtract(lastPrice)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(lastPrice, 2, RoundingMode.HALF_UP);
+    }
+
     public void markCloseVerified() {
         this.closeVerified = true;
     }
