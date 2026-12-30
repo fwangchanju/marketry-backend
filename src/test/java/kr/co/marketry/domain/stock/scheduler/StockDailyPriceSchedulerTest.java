@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,13 +20,15 @@ import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.event.DailyPriceCollectionFailedEvent;
 import kr.co.marketry.domain.stock.collector.StockDailyPriceCollector;
 import kr.co.marketry.domain.stock.enums.ExchangeType;
+import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import org.junit.jupiter.api.Test;
 
 class StockDailyPriceSchedulerTest {
     private final StockDailyPriceCollector collector = mock(StockDailyPriceCollector.class);
+    private final PriceAdjustmentService priceAdjustments = mock(PriceAdjustmentService.class);
     private final List<Object> events = new CopyOnWriteArrayList<>();
-    private final StockDailyPriceScheduler scheduler =
-            new StockDailyPriceScheduler(collector, events::add, LocalTime.of(5, 50), Clock.system(Zone.KST.zoneId()));
+    private final StockDailyPriceScheduler scheduler = new StockDailyPriceScheduler(
+            collector, priceAdjustments, events::add, LocalTime.of(5, 50), Clock.system(Zone.KST.zoneId()));
 
     @Test
     void 토요일_실행은_금요일을_일요일_실행은_토요일을_대상으로_하고_05시50분을_기한으로_넘긴다() {
@@ -106,5 +110,21 @@ class StockDailyPriceSchedulerTest {
         var event = (DailyPriceCollectionFailedEvent) events.getFirst();
         assertThat(event.reason()).isEqualTo("수집 실행 실패: IllegalStateException");
         assertThat(event.failedStocks()).isEmpty();
+        verify(priceAdjustments).reload();
+    }
+
+    @Test
+    void 수집이_끝난_뒤에_분할_목록을_다시_읽고_실패해도_예외를_내지_않는다() {
+        when(collector.collect(any(), anyList(), any()))
+                .thenReturn(new StockDailyPriceCollector.Result(
+                        StockDailyPriceCollector.Status.COMPLETE, 1, 1, 1, List.of()));
+        doThrow(new IllegalStateException("조회 실패")).when(priceAdjustments).reload();
+
+        scheduler.collect(LocalDate.of(2026, 10, 9));
+
+        var order = inOrder(collector, priceAdjustments);
+        order.verify(collector).collect(any(), anyList(), any());
+        order.verify(priceAdjustments).reload();
+        assertThat(events).isEmpty();
     }
 }

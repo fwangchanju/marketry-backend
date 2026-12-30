@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  * 기간 등락률의 기준가를 맞출 비율. 분할·병합·감자처럼 기준가가 바뀐 날의 비율을 기간 안에서 곱한다. 예: 50대 1 분할이면 0.02. 배당락처럼
  * 기준가가 그대로인 날은 비율이 1이라 빠진다.
  *
- * <p>전체 일봉을 훑어 구하므로 일봉 최신 날짜가 바뀔 때만 다시 읽는다.
+ * <p>전체 일봉을 훑어 구하므로 일봉 최신 날짜가 바뀔 때와 새벽 일봉 수집이 끝났을 때만 다시 읽는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -55,10 +55,17 @@ public class PriceAdjustmentService {
         events();
     }
 
-    private Map<String, List<Event>> events() {
-        LocalDate latest = repository
-                .findLatestTradeDateBefore(ExchangeType.KRX, LocalDate.of(9999, 1, 1))
-                .orElse(null);
+    /**
+     * 일봉을 다 받은 뒤 다시 읽는다. 수집은 종목마다 저장하며 십여 분 걸려서, 그 사이에 읽은 목록에는 아직 저장되지 않은 종목의 분할이 빠져 있는데 최신
+     * 날짜는 이미 같다. 읽지 못하면 비운 채로 두어 다음 조회나 {@link #warmUp}이 다시 읽는다.
+     */
+    public synchronized void reload() {
+        cached = null;
+        events();
+    }
+
+    // 수집 중에 시작한 조회가 reload보다 늦게 끝나 덜 받은 목록으로 덮지 않게 한 번에 하나만 읽는다.
+    private synchronized Map<String, List<Event>> load(LocalDate latest) {
         Cached current = cached;
         if (current != null && current.latest() != null && current.latest().equals(latest)) {
             return current.events();
@@ -70,6 +77,17 @@ public class PriceAdjustmentService {
         }
         cached = new Cached(latest, loaded);
         return loaded;
+    }
+
+    private Map<String, List<Event>> events() {
+        LocalDate latest = repository
+                .findLatestTradeDateBefore(ExchangeType.KRX, LocalDate.of(9999, 1, 1))
+                .orElse(null);
+        Cached current = cached;
+        if (current != null && current.latest() != null && current.latest().equals(latest)) {
+            return current.events();
+        }
+        return load(latest);
     }
 
     public record Event(LocalDate date, BigDecimal factor) {}

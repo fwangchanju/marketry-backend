@@ -8,6 +8,7 @@ import java.util.List;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.event.DailyPriceCollectionFailedEvent;
 import kr.co.marketry.domain.stock.collector.StockDailyPriceCollector;
+import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +25,7 @@ public class StockDailyPriceScheduler {
     static final String INCOMPLETE_REASON = "재시도 후에도 수집하지 못한 종목이 있습니다";
 
     private final StockDailyPriceCollector collector;
+    private final PriceAdjustmentService priceAdjustments;
     private final ApplicationEventPublisher events;
     private final LocalTime stopTime;
     private final Clock clock;
@@ -31,14 +33,20 @@ public class StockDailyPriceScheduler {
     @Autowired
     public StockDailyPriceScheduler(
             StockDailyPriceCollector collector,
+            PriceAdjustmentService priceAdjustments,
             ApplicationEventPublisher events,
             @Value("${daily-price.stop-time:05:50}") LocalTime stopTime) {
-        this(collector, events, stopTime, Clock.system(Zone.KST.zoneId()));
+        this(collector, priceAdjustments, events, stopTime, Clock.system(Zone.KST.zoneId()));
     }
 
     StockDailyPriceScheduler(
-            StockDailyPriceCollector collector, ApplicationEventPublisher events, LocalTime stopTime, Clock clock) {
+            StockDailyPriceCollector collector,
+            PriceAdjustmentService priceAdjustments,
+            ApplicationEventPublisher events,
+            LocalTime stopTime,
+            Clock clock) {
         this.collector = collector;
+        this.priceAdjustments = priceAdjustments;
         this.events = events;
         this.stopTime = stopTime;
         this.clock = clock;
@@ -50,6 +58,22 @@ public class StockDailyPriceScheduler {
     }
 
     public void collect(LocalDate executionDate) {
+        collectAndNotify(executionDate);
+        reloadPriceAdjustments();
+    }
+
+    // 수집이 중간에 끝나도 저장된 종목이 있을 수 있어 결과와 상관없이 다시 읽는다.
+    private void reloadPriceAdjustments() {
+        try {
+            priceAdjustments.reload();
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "[일봉 수집 뒤 분할 목록 다시 읽기 실패] | context : {}",
+                    failure.getClass().getSimpleName());
+        }
+    }
+
+    private void collectAndNotify(LocalDate executionDate) {
         // 직전 거래일로 되돌리지 않는다. 토요일도 실행해야 금요일 데이터를 회수할 수 있다.
         LocalDate date = executionDate.minusDays(1);
         Instant deadline =
