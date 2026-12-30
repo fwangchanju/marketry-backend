@@ -3,6 +3,7 @@ package kr.co.marketry.domain.view.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import kr.co.marketry.common.enums.Country;
@@ -54,6 +55,17 @@ public class MarketTradingScheduleService {
                 createSessionWindow(sessions.regularMarket()),
                 afterWindow,
                 createNxtOnlyWindows(sessions));
+    }
+
+    /** 한 달의 휴장일(주말 포함) — 달력이 날짜마다 시간표를 따로 묻지 않도록 한 번에 준다. 일정을 받지 못한 날은 넣지 않는다. */
+    public List<LocalDate> getHolidays(YearMonth month) {
+        List<LocalDate> dates =
+                month.atDay(1).datesUntil(month.plusMonths(1).atDay(1)).toList();
+        return marketCalendarService.findByCountryAndDateIn(Country.KR, dates).values().stream()
+                .filter(calendar -> calendar.getStatus() == MarketCalendarStatus.HOLIDAY)
+                .map(MarketCalendar::getDate)
+                .sorted()
+                .toList();
     }
 
     /**

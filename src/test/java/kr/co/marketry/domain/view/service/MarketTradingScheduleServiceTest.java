@@ -7,7 +7,10 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.domain.stock.entity.IntegratedSessions;
@@ -150,6 +153,23 @@ class MarketTradingScheduleServiceTest {
 
         assertThat(response.regularMarket()).isEqualTo(window(9, 0, 15, 30));
         assertThat(response.nxtOnlyWindows()).containsExactly(window(15, 40, 16, 0));
+    }
+
+    @Test
+    void 한_달의_휴장일만_날짜순으로_준다() {
+        LocalDate first = LocalDate.of(2026, 2, 1);
+        LocalDate last = LocalDate.of(2026, 2, 28);
+        LocalDate trading = LocalDate.of(2026, 2, 13);
+        LocalDate failed = LocalDate.of(2026, 2, 19);
+        List<LocalDate> dates = first.datesUntil(last.plusDays(1)).toList();
+        when(calendarService.findByCountryAndDateIn(Country.KR, dates))
+                .thenReturn(Map.of(
+                        last, MarketCalendar.create(Country.KR, last, MarketCalendarStatus.HOLIDAY, null),
+                        trading, MarketCalendar.create(Country.KR, trading, MarketCalendarStatus.TRADING_DAY, null),
+                        failed, MarketCalendar.create(Country.KR, failed, MarketCalendarStatus.FAILED, null),
+                        first, MarketCalendar.create(Country.KR, first, MarketCalendarStatus.HOLIDAY, null)));
+
+        assertThat(service.getHolidays(YearMonth.of(2026, 2))).containsExactly(first, last);
     }
 
     private void saveTrading(IntegratedSessions sessions) {
