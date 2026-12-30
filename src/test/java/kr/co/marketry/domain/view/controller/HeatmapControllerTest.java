@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import kr.co.marketry.domain.mine.service.MineSectorService;
 import kr.co.marketry.domain.setting.service.ColorScaleService;
@@ -65,6 +66,16 @@ class HeatmapControllerTest {
                 .andExpect(jsonPath("$.regularMarket.endTime").value("2025-11-13T16:30:00"))
                 .andExpect(jsonPath("$.nxtOnlyWindows[0].startTime").value("2025-11-13T16:40:00"))
                 .andExpect(jsonPath("$.nxtOnlyWindows[0].endTime").value("2025-11-13T17:00:00"));
+    }
+
+    @Test
+    void 휴장일_조회는_달을_받아_날짜_문자열_목록을_준다() throws Exception {
+        when(tradingScheduleService.getHolidays(YearMonth.of(2026, 12)))
+                .thenReturn(List.of(LocalDate.of(2026, 12, 25)));
+
+        mockMvc.perform(get("/api/map/holidays?month=2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value("2026-12-25"));
     }
 
     @Test

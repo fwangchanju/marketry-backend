@@ -155,6 +155,12 @@ public class HeatmapController {
         return marketTradingScheduleService.getTradingSchedule(date);
     }
 
+    /** 한국 달력이 막을 휴장일 — month는 yyyy-MM. */
+    @GetMapping("/holidays")
+    public List<LocalDate> getHolidays(@RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        return marketTradingScheduleService.getHolidays(month);
+    }
+
     /** NXT 단독 시간대 팝업의 '오늘 거래 불가' 줄. 7시 종목 정보 동기화가 바꾸는 값이라 하루 안에서는 같다. */
     @GetMapping("/nxt-blocked-stocks")
     public List<NxtBlockedStock> getNxtBlockedStocks() {
