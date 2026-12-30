@@ -4,6 +4,7 @@
 #
 # ① 일일 덤프(7일 보관)  ② R2 업로드(설정이 있을 때만)  ③ 개발용 스냅샷
 # ②와 ③이 실패해도 ①의 백업은 남는다. 단계마다 실패를 직접 처리하므로 set -e는 쓰지 않는다.
+# 하나라도 실패하면 개발자 텔레그램으로 한 번 알린다. 예약 자체가 돌지 않은 경우는 알리지 못한다.
 set -uo pipefail
 
 export PATH="$HOME/Optional/bin:$HOME/Optional/lima/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -12,7 +13,7 @@ export DOCKER_HOST="unix:///Users/deploy/.colima/default/docker.sock"
 ENV_FILE="${MARKETRY_ENV_FILE:-$HOME/Projects/marketry/env/marketry.env}"
 DAILY_DIR="$HOME/Projects/marketry/backups/daily"
 KEEP_DAYS=7
-SNAPSHOT_DIR="/Users/chanju/Projects/MARKETRY/db-dump"
+SNAPSHOT_DIR="${MARKETRY_SNAPSHOT_DIR:-/Users/chanju/Projects/MARKETRY/db-dump}"
 SNAPSHOT_DB="marketry_snapshot"
 RCLONE_BIN="$HOME/Optional/bin/rclone"
 
@@ -59,13 +60,18 @@ upload_r2() {
   key=$(env_value R2_ACCESS_KEY_ID)
   secret=$(env_value R2_SECRET_ACCESS_KEY)
 
-  if [ -z "$endpoint" ] || [ -z "$bucket" ] || [ -z "$key" ] || [ -z "$secret" ]; then
+  # 모두 비어 있으면 일부러 쓰지 않는 것이다. 일부만 비었거나 도구가 없으면 백업이 끊긴 것이라 실패로 본다.
+  if [ -z "$endpoint$bucket$key$secret" ]; then
     log "R2 업로드 건너뜀: R2_* 설정이 없습니다"
     return 0
   fi
+  if [ -z "$endpoint" ] || [ -z "$bucket" ] || [ -z "$key" ] || [ -z "$secret" ]; then
+    log "오류: R2_* 설정 일부가 비어 있습니다"
+    return 1
+  fi
   if [ ! -x "$RCLONE_BIN" ]; then
-    log "R2 업로드 건너뜀: $RCLONE_BIN 이(가) 없습니다"
-    return 0
+    log "오류: $RCLONE_BIN 이(가) 없습니다"
+    return 1
   fi
 
   log "R2 업로드: $bucket/daily/"
@@ -140,21 +146,53 @@ SQL
   log "개발용 스냅샷 완료: $SNAPSHOT_DIR/latest.dump"
 }
 
+# 실패한 단계를 개발자 채팅방에 알린다. 앱이 멈춰 있어도 가도록 텔레그램을 직접 부른다.
+# 토큰이 든 주소는 프로세스 목록에 보이지 않게 표준 입력으로 넘기고, 응답과 오류 원문은 로그에 남기지 않는다.
+notify_failure() {
+  local token chat_ids chat_id ids
+  token=$(env_value TELEGRAM_BOT_TOKEN)
+  chat_ids=$(env_value DEVELOPER_CHAT_ID)
+  if [ -z "$token" ] || [ -z "$chat_ids" ]; then
+    log "실패 알림 건너뜀: 텔레그램 설정이 없습니다"
+    return 0
+  fi
+
+  IFS=', ' read -r -a ids <<<"$chat_ids"
+  for chat_id in "${ids[@]}"; do
+    [ -n "$chat_id" ] || continue
+    if printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
+      curl -q --config - --silent --fail --max-time 20 --retry 2 --output /dev/null \
+        --data-urlencode "chat_id=$chat_id" --data-urlencode "text=$1" 2>/dev/null; then
+      log "실패 알림 발송"
+    else
+      log "오류: 실패 알림 발송 실패"
+    fi
+  done
+}
+
 DAILY_DUMP=""
 status=0
+failures=""
 
 if daily_dump; then
   upload_r2 || {
     log "오류: R2 업로드 실패"
+    failures+=$'\n- 외부 저장소(R2) 업로드'
     status=1
   }
 else
+  failures+=$'\n- 일일 덤프(외부 저장소에도 올리지 못함)'
   status=1
 fi
 
 make_snapshot || {
   log "오류: 개발용 스냅샷 실패"
+  failures+=$'\n- 개발용 스냅샷'
   status=1
 }
+
+if [ "$status" != 0 ]; then
+  notify_failure "⚠️ $(date '+%m-%d') 새벽 백업 실패$failures"$'\n\n원인은 운영 계정의 marketry-backup.log에 있습니다.'
+fi
 
 exit "$status"
