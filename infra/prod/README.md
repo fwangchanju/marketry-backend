@@ -14,7 +14,8 @@
 
 2. env 파일을 만든다. `infra/env.template`의 키를 `~/Projects/marketry/env/marketry.env`로 복사해 값을 채운다.
    `env` 폴더 권한은 `700`, 파일 권한은 `600`으로 둔다. `deploy` 홈의 경로이며 소스 레포 밖이다.
-   `R2_*`는 비워 두면 외부 업로드만 건너뛴다.
+   `R2_*`는 모두 비워 두면 외부 업로드만 건너뛴다. 일부만 비면 백업 실패로 보고 알린다.
+   백업이 실패하면 `TELEGRAM_BOT_TOKEN`으로 `DEVELOPER_CHAT_ID`에 알린다.
 
 3. GHCR에 로그인한다(읽기 권한 토큰).
 

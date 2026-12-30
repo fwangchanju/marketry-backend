@@ -137,7 +137,7 @@ echo '9개 개발 스냅샷 복원 회귀 검사 통과'
 
 # 기본 경로가 서로 달라지면 별도로 지정한 SNAPSHOT_FILE 테스트만으로는 발견할 수 없다.
 backup="$repo/infra/prod/backup.sh"
-backup_dir=$(sed -n 's/^SNAPSHOT_DIR="\(.*\)"$/\1/p' "$backup")
+backup_dir=$(sed -n 's/^SNAPSHOT_DIR="${MARKETRY_SNAPSHOT_DIR:-\(.*\)}"$/\1/p' "$backup")
 restore_path=$(sed -n 's/^SNAPSHOT="${SNAPSHOT_FILE:-\(.*\)}"$/\1/p' "$script")
 [ -n "$backup_dir" ] && [ "$restore_path" = "$backup_dir/latest.dump" ]
 echo 'PASS: 백업과 복원의 기본 스냅샷 경로가 일치'
