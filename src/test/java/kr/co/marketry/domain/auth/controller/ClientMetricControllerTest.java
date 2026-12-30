@@ -82,15 +82,16 @@ class ClientMetricControllerTest {
         verify(repository).record(any(), eq(new ClientMetricEventRequest("SUMMARY", "PAGE_LOAD", 20L)));
     }
 
-    @Test
-    void COMPARE_화면도_센다() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPARE", "CALENDAR", "TREND"})
+    void 새로_더한_화면도_센다(String page) throws Exception {
         mockMvc.perform(post("/api/metrics/client-events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"page\":\"COMPARE\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")
+                        .content("{\"page\":\"" + page + "\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")
                         .header("User-Agent", "Mozilla/5.0 (Macintosh) Safari/605.1.15"))
                 .andExpect(status().isNoContent());
 
-        verify(repository).record(any(), eq(new ClientMetricEventRequest("COMPARE", "PAGE_LOAD", 20L)));
+        verify(repository).record(any(), eq(new ClientMetricEventRequest(page, "PAGE_LOAD", 20L)));
     }
 
     @Test
