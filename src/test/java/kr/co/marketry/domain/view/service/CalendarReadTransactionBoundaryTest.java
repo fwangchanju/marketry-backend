@@ -39,7 +39,6 @@ class CalendarReadTransactionBoundaryTest {
                         ChangeRateMode.class),
                 HeatmapQueryService.class.getMethod("getClosingSnapshotDays", MarketQuery.class, YearMonth.class),
                 HeatmapQueryService.class.getMethod("getTradingDayGap", LocalDate.class, LocalDate.class),
-                MarketQueryService.class.getMethod("getMarketSummary"),
                 MarketIndexHistoryService.class.getMethod("getClosingHistory", YearMonth.class),
                 SectorPriceSnapshotService.class.getMethod("findClosingSnapshotTimes", List.class, YearMonth.class));
 

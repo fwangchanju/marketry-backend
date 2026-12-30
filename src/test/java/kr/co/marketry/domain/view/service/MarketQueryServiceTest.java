@@ -1,83 +1,64 @@
 package kr.co.marketry.domain.view.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.enums.Market;
-import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.stock.entity.MarketOverviewSnapshot;
 import kr.co.marketry.domain.stock.repository.MarketOverviewSnapshotRepository;
-import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
-import kr.co.marketry.domain.view.dto.MarketOverviewTrendItem;
-import kr.co.marketry.domain.view.enums.MarketQuery;
+import kr.co.marketry.domain.view.dto.MarketOverviewItem;
 import org.junit.jupiter.api.Test;
 
 class MarketQueryServiceTest {
 
+    private static final LocalDateTime TIME = LocalDateTime.of(2026, 12, 30, 15, 30);
+
     private final MarketOverviewSnapshotRepository repository = mock(MarketOverviewSnapshotRepository.class);
-    private final SectorPriceSnapshotService sectorPriceSnapshotService = mock(SectorPriceSnapshotService.class);
-    private final HeatmapQueryService heatmapQueryService = mock(HeatmapQueryService.class);
-    private final MarketQueryService service =
-            new MarketQueryService(repository, sectorPriceSnapshotService, heatmapQueryService);
+    private final MarketQueryService service = new MarketQueryService(repository);
 
     @Test
-    void 시장_추이는_마켓별_날짜별_마지막_수집값_최근_5일을_반환한다() {
-        LocalDateTime now = KstClock.now();
-        List<MarketOverviewSnapshot> snapshots = new ArrayList<>();
-        for (int daysAgo = 5; daysAgo >= 0; daysAgo--) {
-            LocalDate date = now.toLocalDate().minusDays(daysAgo);
-            for (Market market : List.of(Market.KOSPI, Market.KOSDAQ)) {
-                snapshots.add(snapshot(market, date.atTime(10, 0), "1.0"));
-                snapshots.add(snapshot(market, date.atTime(15, 30), "2.0"));
-            }
-        }
-        MarketOverviewSnapshot latest = snapshots.get(snapshots.size() - 1);
-        when(repository.findBySnapshotTimeGreaterThanEqualAndSnapshotTimeLessThanOrderBySnapshotTimeAsc(
-                        any(LocalDateTime.class), any(LocalDateTime.class)))
-                .thenReturn(snapshots);
-        when(repository.findFirstByOrderBySnapshotTimeDesc()).thenReturn(Optional.of(latest));
-        when(repository.findBySnapshotTime(latest.getSnapshotTime())).thenReturn(List.of(latest));
-        when(sectorPriceSnapshotService.findLatestCommonSnapshotTime(MarketQuery.ALL_STOCK.toMarkets()))
-                .thenReturn(Optional.empty());
-        when(sectorPriceSnapshotService.findClosingSnapshotTimes(
-                        MarketQuery.ALL_STOCK.toMarkets(),
-                        java.time.YearMonth.from(now).minusMonths(0)))
-                .thenReturn(java.util.Map.of());
-        when(sectorPriceSnapshotService.findClosingSnapshotTimes(
-                        MarketQuery.ALL_STOCK.toMarkets(),
-                        java.time.YearMonth.from(now).minusMonths(1)))
-                .thenReturn(java.util.Map.of());
-        when(sectorPriceSnapshotService.findClosingSnapshotTimes(
-                        MarketQuery.ALL_STOCK.toMarkets(),
-                        java.time.YearMonth.from(now).minusMonths(2)))
-                .thenReturn(java.util.Map.of());
+    void 최신_시각의_지수만_코스피_코스닥_순서로_반환한다() {
+        MarketOverviewSnapshot kosdaq = snapshot(Market.KOSDAQ, "2.0");
+        MarketOverviewSnapshot kospi = snapshot(Market.KOSPI, "1.0");
+        when(repository.findFirstByOrderBySnapshotTimeDesc()).thenReturn(Optional.of(kosdaq));
+        when(repository.findBySnapshotTime(TIME)).thenReturn(List.of(kosdaq, kospi));
 
-        var response = service.getMarketSummary();
+        var overviews = service.getMarketSummary().marketOverviews();
 
-        assertThat(response.marketOverviewTrends())
-                .filteredOn(item -> item.market() == Market.KOSPI)
-                .extracting(MarketOverviewTrendItem::changeRate)
-                .containsExactly(
-                        new BigDecimal("2.0"),
-                        new BigDecimal("2.0"),
-                        new BigDecimal("2.0"),
-                        new BigDecimal("2.0"),
-                        new BigDecimal("2.0"));
-        assertThat(response.marketOverviewTrends()).hasSize(10);
+        assertThat(overviews.snapshotTime()).isEqualTo(TIME);
+        assertThat(overviews.items())
+                .extracting(MarketOverviewItem::market)
+                .containsExactly(Market.KOSPI, Market.KOSDAQ);
+        assertThat(overviews.items())
+                .extracting(MarketOverviewItem::changeRate)
+                .containsExactly(new BigDecimal("1.0"), new BigDecimal("2.0"));
+        // 1분마다 불리는 자료라 지난 날짜의 지수까지 읽지 않는다.
+        verify(repository).findFirstByOrderBySnapshotTimeDesc();
+        verify(repository).findBySnapshotTime(TIME);
+        verifyNoMoreInteractions(repository);
     }
 
-    private MarketOverviewSnapshot snapshot(Market market, LocalDateTime time, String changeRate) {
+    @Test
+    void 저장된_지수가_없으면_빈_응답을_반환한다() {
+        when(repository.findFirstByOrderBySnapshotTimeDesc()).thenReturn(Optional.empty());
+
+        var overviews = service.getMarketSummary().marketOverviews();
+
+        assertThat(overviews.snapshotTime()).isNull();
+        assertThat(overviews.items()).isEmpty();
+    }
+
+    private MarketOverviewSnapshot snapshot(Market market, String changeRate) {
         return MarketOverviewSnapshot.create(
                 market,
-                time,
+                TIME,
                 BigDecimal.TEN,
                 BigDecimal.ONE,
                 new BigDecimal(changeRate),
@@ -88,6 +69,6 @@ class MarketQueryServiceTest {
                 0,
                 0,
                 0,
-                time);
+                TIME);
     }
 }
