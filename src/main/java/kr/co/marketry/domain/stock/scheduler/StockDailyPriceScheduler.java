@@ -29,6 +29,7 @@ public class StockDailyPriceScheduler {
     private final ApplicationEventPublisher events;
     private final LocalTime stopTime;
     private final Clock clock;
+    private volatile LocalDate notifiedDate;
 
     @Autowired
     public StockDailyPriceScheduler(
@@ -55,6 +56,41 @@ public class StockDailyPriceScheduler {
     @Scheduled(cron = "${daily-price.cron:0 0 5 * * *}", zone = "Asia/Seoul")
     public void collect() {
         collect(LocalDate.now(clock));
+    }
+
+    /**
+     * 수집이 끝났어야 할 시각에 전날 일봉이 실제로 저장됐는지 센다. 키움이 모든 종목에 빈 값을 주면 수집은 정상으로 끝나고, 배포나 서버 중단으로 끊기면
+     * 그 자리에서 알릴 수 없어서 저장 결과로 확인한다.
+     */
+    @Scheduled(cron = "${daily-price.check-cron:0 0 6 * * *}", zone = "Asia/Seoul")
+    public void checkSaved() {
+        checkSaved(LocalDate.now(clock));
+    }
+
+    void checkSaved(LocalDate executionDate) {
+        LocalDate date = executionDate.minusDays(1);
+        // 수집이 끝나면서 이미 알린 날은 다시 알리지 않는다.
+        if (date.equals(notifiedDate)) {
+            return;
+        }
+        try {
+            collector
+                    .countSaved(date)
+                    .filter(count -> count.enough() == false)
+                    .ifPresent(count -> notifyFailure(
+                            date,
+                            "저장된 일봉이 모자랍니다(수집 중단 또는 빈 응답): " + count.saved() + "/" + count.expected() + "종목",
+                            List.of()));
+        } catch (RuntimeException failure) {
+            log.error(
+                    "[일봉 저장 확인 실패] | context : {}|{}", date, failure.getClass().getSimpleName());
+            notifyFailure(date, "저장 확인 실패: " + failure.getClass().getSimpleName(), List.of());
+        }
+    }
+
+    private void notifyFailure(LocalDate date, String reason, List<String> failedStocks) {
+        notifiedDate = date;
+        events.publishEvent(new DailyPriceCollectionFailedEvent(date, reason, failedStocks));
     }
 
     public void collect(LocalDate executionDate) {
@@ -84,8 +120,7 @@ public class StockDailyPriceScheduler {
         } catch (RuntimeException failure) {
             log.error(
                     "[일봉 수집 실행 실패] | context : {}|{}", date, failure.getClass().getSimpleName());
-            events.publishEvent(new DailyPriceCollectionFailedEvent(
-                    date, "수집 실행 실패: " + failure.getClass().getSimpleName(), List.of()));
+            notifyFailure(date, "수집 실행 실패: " + failure.getClass().getSimpleName(), List.of());
             return;
         }
         log.info(
@@ -97,12 +132,13 @@ public class StockDailyPriceScheduler {
                 result.inserted());
         switch (result.status()) {
             case INCOMPLETE ->
-                events.publishEvent(new DailyPriceCollectionFailedEvent(
+                notifyFailure(
                         date,
                         INCOMPLETE_REASON,
-                        result.failures().stream().map(this::createFailureLine).toList()));
+                        result.failures().stream().map(this::createFailureLine).toList());
             // 제한 시간 초과는 남은 대상 집계 없이 문구만 알린다.
-            case DEADLINE -> events.publishEvent(new DailyPriceCollectionFailedEvent(date, DEADLINE_REASON, List.of()));
+            case DEADLINE -> notifyFailure(date, DEADLINE_REASON, List.of());
+            // 중단은 06:00 저장 확인에서 알린다.
             case COMPLETE, HOLIDAY, INTERRUPTED -> {}
         }
     }

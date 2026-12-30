@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.event.DailyPriceCollectionFailedEvent;
@@ -22,6 +23,8 @@ import kr.co.marketry.domain.stock.collector.StockDailyPriceCollector;
 import kr.co.marketry.domain.stock.enums.ExchangeType;
 import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class StockDailyPriceSchedulerTest {
     private final StockDailyPriceCollector collector = mock(StockDailyPriceCollector.class);
@@ -126,5 +129,55 @@ class StockDailyPriceSchedulerTest {
         order.verify(collector).collect(any(), anyList(), any());
         order.verify(priceAdjustments).reload();
         assertThat(events).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2750, 2750, false", "2723, 2750, false", "2722, 2750, true", "0, 2750, true", "0, 0, true"})
+    void 저장된_일봉이_99퍼센트보다_적으면_알린다(long saved, long expected, boolean notified) {
+        when(collector.countSaved(LocalDate.of(2026, 10, 8)))
+                .thenReturn(Optional.of(new StockDailyPriceCollector.SavedCount(saved, expected)));
+
+        scheduler.checkSaved(LocalDate.of(2026, 10, 9));
+
+        assertThat(events).hasSize(notified ? 1 : 0);
+        if (notified) {
+            var event = (DailyPriceCollectionFailedEvent) events.getFirst();
+            assertThat(event.targetDate()).isEqualTo("2026-10-08");
+            assertThat(event.reason()).contains(saved + "/" + expected);
+        }
+    }
+
+    @Test
+    void 휴장일은_저장된_일봉이_없어도_알리지_않는다() {
+        when(collector.countSaved(any())).thenReturn(Optional.empty());
+
+        scheduler.checkSaved(LocalDate.of(2026, 10, 9));
+
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void 수집이_끝나면서_이미_알린_날은_저장_확인에서_다시_알리지_않는다() {
+        when(collector.collect(any(), anyList(), any()))
+                .thenReturn(new StockDailyPriceCollector.Result(
+                        StockDailyPriceCollector.Status.DEADLINE, 2, 100, 50, List.of()));
+        when(collector.countSaved(any())).thenReturn(Optional.of(new StockDailyPriceCollector.SavedCount(50, 2750)));
+
+        scheduler.collect(LocalDate.of(2026, 10, 9));
+        scheduler.checkSaved(LocalDate.of(2026, 10, 9));
+        assertThat(events).hasSize(1);
+
+        scheduler.checkSaved(LocalDate.of(2026, 10, 10));
+        assertThat(events).hasSize(2);
+    }
+
+    @Test
+    void 저장_확인이_예외로_끝나도_알린다() {
+        when(collector.countSaved(any())).thenThrow(new IllegalStateException("private-detail"));
+
+        scheduler.checkSaved(LocalDate.of(2026, 10, 9));
+
+        assertThat(((DailyPriceCollectionFailedEvent) events.getFirst()).reason())
+                .isEqualTo("저장 확인 실패: IllegalStateException");
     }
 }

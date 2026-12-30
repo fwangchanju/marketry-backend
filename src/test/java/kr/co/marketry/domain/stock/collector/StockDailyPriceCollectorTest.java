@@ -234,6 +234,16 @@ class StockDailyPriceCollectorTest {
     }
 
     @Test
+    void 저장_확인은_활성_일반주_수와_저장된_KRX_일봉_수를_준다() {
+        StockInfo inactive = stock("000660", false);
+        inactive.markInactive();
+        prepare(stock("005930", true), inactive);
+        when(prices.countKrxPrices(DATE)).thenReturn(1L);
+
+        assertThat(collector.countSaved(DATE)).contains(new StockDailyPriceCollector.SavedCount(1, 1));
+    }
+
+    @Test
     void 휴장일이면_API없이_정상_종료한다() {
         when(calendars.isTradingDay(DATE)).thenReturn(false);
 

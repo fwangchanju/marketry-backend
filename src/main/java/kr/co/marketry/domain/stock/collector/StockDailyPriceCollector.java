@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -139,6 +140,17 @@ public class StockDailyPriceCollector {
                 toFailedStocks(remaining, targetStocks));
     }
 
+    /** 그 날짜에 저장된 KRX 일봉 수와 있어야 할 종목 수. 휴장일이면 비어 있다. */
+    public Optional<SavedCount> countSaved(LocalDate date) {
+        if (calendars.isTradingDay(date) == false) {
+            return Optional.empty();
+        }
+        long expected = stocks.getCache().values().stream()
+                .filter(StockInfo::isActiveAndOrdinary)
+                .count();
+        return Optional.of(new SavedCount(prices.countKrxPrices(date), expected));
+    }
+
     private boolean waitForRequest(Instant previousRequest, Duration interval) {
         if (Thread.currentThread().isInterrupted()) {
             return false;
@@ -228,6 +240,15 @@ public class StockDailyPriceCollector {
 
     /** failures는 세 회차가 끝나도 남은 종목이며 INCOMPLETE일 때만 채워진다. */
     public record Result(Status status, int passes, int attempts, int inserted, List<FailedStock> failures) {}
+
+    public record SavedCount(long saved, long expected) {
+        // 상장을 앞둔 종목처럼 일봉이 없는 것이 정상인 종목이 몇 개 있어 1%까지는 봐준다.
+        private static final long MIN_PERCENT = 99;
+
+        public boolean enough() {
+            return expected > 0 && saved * 100 >= expected * MIN_PERCENT;
+        }
+    }
 
     public record FailedStock(String stockCode, String stockName, List<ExchangeType> exchanges) {}
 

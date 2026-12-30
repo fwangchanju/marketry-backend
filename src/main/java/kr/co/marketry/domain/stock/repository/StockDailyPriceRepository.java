@@ -73,6 +73,8 @@ public interface StockDailyPriceRepository
         BigDecimal getFactor();
     }
 
+    long countByExchangeTypeAndTradeDate(ExchangeType exchangeType, LocalDate tradeDate);
+
     boolean existsByExchangeTypeAndTradeDate(ExchangeType exchangeType, LocalDate tradeDate);
 
     /** 종목코드와 종가 열만 읽는다. 날짜·거래소 조건은 (trade_date, exchange_type) 인덱스를 탄다. */
