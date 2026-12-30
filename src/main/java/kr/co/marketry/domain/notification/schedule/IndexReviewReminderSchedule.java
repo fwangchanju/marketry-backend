@@ -53,7 +53,7 @@ public class IndexReviewReminderSchedule {
         if (SP500_MONTHS.contains(today.getMonth())
                 && today.equals(today.with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.FRIDAY)))) {
             messages.add(
-                    "[지수 정기 변경] S&amp;P 500 — 오늘 장 마감 뒤 반영됩니다.\n" + "발표된 편입·편출을 확인해 usa-constituents.csv를 고쳐 배포해 주세요.");
+                    "[지수 정기 변경] S&P 500 — 오늘 장 마감 뒤 반영됩니다.\n" + "발표된 편입·편출을 확인해 usa-constituents.csv를 고쳐 배포해 주세요.");
         }
         if (NIKKEI_MONTHS.contains(today.getMonth())
                 && today.equals(today.with(TemporalAdjusters.lastInMonth(DayOfWeek.FRIDAY)))) {

@@ -111,6 +111,11 @@ public class StockDailyPriceService {
         return repository.existsByExchangeTypeAndTradeDate(ExchangeType.KRX, date);
     }
 
+    @Transactional(readOnly = true)
+    public long countKrxPrices(LocalDate date) {
+        return repository.countByExchangeTypeAndTradeDate(ExchangeType.KRX, date);
+    }
+
     /** 그 날짜 KRX 일봉의 종가. 거래정지 등으로 종가가 0 이하인 종목은 가격이 없는 것으로 보고 뺀다. */
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> findKrxClosePrices(LocalDate date) {

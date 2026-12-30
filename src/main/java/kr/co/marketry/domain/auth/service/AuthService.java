@@ -79,6 +79,7 @@ public class AuthService {
                 || email == null
                 || email.isBlank()
                 || !Boolean.TRUE.equals(googleUser.getClaim("email_verified"))) {
+            logLoginFailure("google", "회원 정보", "확인된 이메일 없음");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "확인된 Google 계정 정보가 필요합니다.");
         }
 
@@ -111,12 +112,14 @@ public class AuthService {
                 || ("naver".equals(provider) && clientSecret.isBlank())
                 || code == null
                 || code.isBlank()) {
+            logLoginFailure(provider, "요청 확인", "로그인 설정이나 인증 코드 없음");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Social login could not be completed.");
         }
 
         String accessToken;
         String subject;
         String email;
+        String stage = "토큰 요청";
         try {
             MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
             body.add("grant_type", "authorization_code");
@@ -140,8 +143,11 @@ public class AuthService {
                     .body(SocialTokenResponse.class);
             accessToken = tokenResponse == null ? null : tokenResponse.accessToken();
             if (accessToken == null || accessToken.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Social login could not be completed.");
+                // 네이버는 토큰을 못 줄 때도 200으로 답하고 본문에 오류 이름을 적는다.
+                throw new SocialLoginException("토큰 없음, 오류 "
+                        + LoginFailureCause.safeCode(tokenResponse == null ? null : tokenResponse.error()));
             }
+            stage = "회원 정보";
             var profile = restClient
                     .get()
                     .uri(profileUri)
@@ -150,17 +156,23 @@ public class AuthService {
                     .body(JsonNode.class);
             if ("naver".equals(provider)
                     && !"00".equals(profile.path("resultcode").asString())) {
-                throw new IllegalArgumentException("Invalid profile response");
+                throw new SocialLoginException("네이버 결과 코드 "
+                        + LoginFailureCause.safeCode(profile.path("resultcode").asString()));
             }
             subject = socialSubject(profile, provider);
             email = socialEmail(profile, provider);
             if (subject == null || subject.isBlank()) {
-                throw new IllegalArgumentException("Missing provider identity");
+                throw new SocialLoginException("회원 식별자 없음");
             }
+        } catch (SocialLoginException e) {
+            logLoginFailure(provider, stage, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Social login could not be completed.");
         } catch (Exception e) {
+            logLoginFailure(provider, stage, LoginFailureCause.describe(e));
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Social login could not be completed.");
         }
         if (email == null || email.isBlank()) {
+            logLoginFailure(provider, stage, "확인된 이메일 없음");
             throw new EmailRequiredException();
         }
         return loginWithProviderIdentity(issuer, subject, email);
@@ -207,8 +219,21 @@ public class AuthService {
         return email.asString();
     }
 
+    /** 제공자나 개인정보 원문은 싣지 않고, 우리가 적은 원인만 로그로 옮긴다. */
+    private void logLoginFailure(String provider, String stage, String cause) {
+        log.warn("[로그인 실패] | context : {}|{}|{}", provider, stage, cause);
+    }
+
+    /** 응답은 받았지만 로그인에 쓸 수 없는 경우. 메시지에는 로그에 남겨도 되는 말만 넣는다. */
+    private static final class SocialLoginException extends RuntimeException {
+        private SocialLoginException(String message) {
+            super(message);
+        }
+    }
+
     private record SocialTokenResponse(
-            @JsonProperty("access_token") String accessToken) {}
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("error") String error) {}
 
     // 동시 가입에서 이번 요청이 실제로 삽입한 행만 판별한다.
     // ON CONFLICT DO NOTHING RETURNING은 Spring Data 파생 메서드와 QueryDSL로 표현할 수 없어 SQL을 사용한다.
@@ -376,12 +401,14 @@ public class AuthService {
                     .retrieve()
                     .body(new ParameterizedTypeReference<GoogleTokenResponse>() {});
             if (response == null || response.idToken() == null) {
+                logLoginFailure("google", "토큰 요청", "토큰 없음");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google 인증 응답을 확인할 수 없습니다.");
             }
             return response.idToken();
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
+            logLoginFailure("google", "토큰 요청", LoginFailureCause.describe(e));
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google 인증에 실패했습니다.");
         }
     }
@@ -398,10 +425,12 @@ public class AuthService {
                     : OAuth2TokenValidatorResult.failure(new org.springframework.security.oauth2.core.OAuth2Error(
                             "invalid_token", "Google token audience mismatch", null));
             if (audienceValidation.hasErrors()) {
+                logLoginFailure("google", "토큰 확인", "받는 쪽 불일치");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google 인증 토큰이 유효하지 않습니다.");
             }
             return jwt;
         } catch (JwtException e) {
+            logLoginFailure("google", "토큰 확인", LoginFailureCause.describe(e));
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google 인증 토큰이 유효하지 않습니다.");
         }
     }
@@ -409,9 +438,11 @@ public class AuthService {
     private void requireGoogleConfiguration() {
         if (authProperties.getGoogle().getClientId().isBlank()
                 || authProperties.getGoogle().getClientSecret().isBlank()) {
+            logLoginFailure("google", "요청 확인", "로그인 설정 없음");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google 로그인이 설정되지 않았습니다.");
         }
         if (authProperties.getJwtSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
+            logLoginFailure("google", "요청 확인", "서명 키 설정 없음");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "JWT 서명 키가 설정되지 않았습니다.");
         }
     }

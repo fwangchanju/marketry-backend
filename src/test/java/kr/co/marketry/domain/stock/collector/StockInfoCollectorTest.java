@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -12,6 +13,7 @@ import java.util.Set;
 import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.event.IndustryInfoCreatedEvent;
 import kr.co.marketry.common.event.StockInfoSyncedEvent;
+import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.domain.stock.client.KiwoomApiClient;
 import kr.co.marketry.domain.stock.client.NextradeStockListClient;
 import kr.co.marketry.domain.stock.client.TossStockListClient;
@@ -23,6 +25,8 @@ import kr.co.marketry.domain.stock.repository.StockInfoRepository;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
@@ -203,8 +207,9 @@ class StockInfoCollectorTest {
     @Test
     void sync_활성_트랜잭션이_없으면_캐시를_즉시_비운다() {
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
-                .thenReturn(new StockInfoResponse("0", "정상", null));
-        when(stockInfoRepository.findAll()).thenReturn(List.of());
+                .thenReturn(new StockInfoResponse("0", "정상", kiwoomItems(1)));
+        when(stockInfoRepository.findAll())
+                .thenReturn(List.of(StockInfo.create("100001", "종목1", Market.KOSPI, "0", null, 100L, null, false)));
 
         collector.sync();
 
@@ -215,8 +220,9 @@ class StockInfoCollectorTest {
     @Test
     void sync_트랜잭션_커밋_전에는_캐시를_비우지_않고_커밋_후에_비운다() {
         when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
-                .thenReturn(new StockInfoResponse("0", "정상", null));
-        when(stockInfoRepository.findAll()).thenReturn(List.of());
+                .thenReturn(new StockInfoResponse("0", "정상", kiwoomItems(1)));
+        when(stockInfoRepository.findAll())
+                .thenReturn(List.of(StockInfo.create("100001", "종목1", Market.KOSPI, "0", null, 100L, null, false)));
         TransactionSynchronizationManager.initSynchronization();
 
         collector.sync();
@@ -273,6 +279,22 @@ class StockInfoCollectorTest {
         collector.sync();
 
         verify(eventPublisher, never()).publishEvent(any(StockInfoSyncedEvent.class));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void sync_한_시장의_목록이라도_비어_오면_실패로_알리고_기존_종목을_그대로_둔다(List<StockInfoResponse.StockItem> emptyList) {
+        StockInfo kosdaq = StockInfo.create("200001", "코스닥종목", Market.KOSDAQ, "10", null, 100L, null, false);
+        when(kiwoomApiClient.post(any(StockInfoRequest.class), eq(StockInfoResponse.class)))
+                .thenReturn(new StockInfoResponse("0", "정상", kiwoomItems(20)))
+                .thenReturn(new StockInfoResponse("0", "정상", emptyList));
+        when(stockInfoRepository.findAll()).thenReturn(List.of(kosdaq));
+
+        assertThatThrownBy(collector::sync).isInstanceOf(EscalateException.class);
+
+        assertThat(kosdaq.isActive()).isTrue();
+        verify(stockInfoRepository, never()).saveAllAndFlush(any());
+        verify(stockInfoCacheService, never()).evict();
     }
 
     @Test
