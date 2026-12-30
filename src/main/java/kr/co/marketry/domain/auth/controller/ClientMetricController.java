@@ -21,7 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ClientMetricController {
     // 화면을 더하려면 소유자가 운영 DB의 허용 값(ck_admin_client_metrics_page)을 먼저 넓힌다.
-    private static final Set<String> PAGES = Set.of("SUMMARY", "COMPARE", "MAP", "GRAPH", "SECTOR", "STOCK", "CHART");
+    private static final Set<String> PAGES =
+            Set.of("SUMMARY", "COMPARE", "MAP", "GRAPH", "SECTOR", "STOCK", "CHART", "CALENDAR", "TREND");
     // 새로고침하지 않은 옛 화면은 SUMMARY를 HOME으로 보낸다(2026-12-23에 이름을 바꿨다).
     private static final String LEGACY_SUMMARY = "HOME";
     private static final Set<String> TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR", "MAP_MOBILE_CAPTURE", "PC_CAPTURE");
