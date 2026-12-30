@@ -18,8 +18,10 @@ import kr.co.marketry.domain.auth.service.AuthService;
 import kr.co.marketry.domain.auth.service.AuthService.IssuedTokens;
 import kr.co.marketry.domain.auth.service.AuthenticatedUserPrincipal;
 import kr.co.marketry.domain.auth.service.CurrentUser;
+import kr.co.marketry.domain.auth.service.LoginFailureCause;
 import kr.co.marketry.domain.auth.service.VisitorService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +35,7 @@ import org.springframework.web.servlet.view.RedirectView;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
 
+@Slf4j
 @Controller
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -122,8 +125,10 @@ public class AuthController {
             } catch (EmailRequiredException e) {
                 result = "email_required";
             } catch (ResponseStatusException e) {
-                // 구글 응답 내용에는 인증 코드가 섞일 수 있어 일반 실패로만 알린다.
+                // 구글 응답 내용에는 인증 코드가 섞일 수 있어 일반 실패로만 알린다. 원인은 AuthService가 로그로 남긴다.
             }
+        } else if (!isCancellation(error)) {
+            logRejectedCallback("google", code, state, error, expectedState);
         }
         return loginErrorRedirect(returnTo, result);
     }
@@ -229,10 +234,31 @@ public class AuthController {
             } catch (EmailRequiredException e) {
                 result = "email_required";
             } catch (ResponseStatusException e) {
-                // Provider response details can contain authorization codes or tokens; keep the redirect generic.
+                // 제공자 응답에는 인증 코드나 토큰이 섞일 수 있어 일반 실패로만 알린다. 원인은 AuthService가 로그로 남긴다.
             }
+        } else if (!isCancellation(error)) {
+            logRejectedCallback(provider, code, state, error, expectedState);
         }
         return loginErrorRedirect(returnTo, result);
+    }
+
+    /** 제공자에게 묻기 전에 끝난 로그인의 원인을 남긴다. 주소로 들어온 값은 누구나 바꿀 수 있어 원문을 쓰지 않는다. */
+    private void logRejectedCallback(String provider, String code, String state, String error, String expectedState) {
+        String cause;
+        if (error != null) {
+            cause = "제공자 오류 " + LoginFailureCause.safeCode(error);
+        } else if (code == null || code.isBlank()) {
+            cause = "인증 코드 없음";
+        } else if (expectedState == null) {
+            cause = "로그인 확인 쿠키 없음(10분 초과나 다른 브라우저)";
+        } else if (state == null
+                || !MessageDigest.isEqual(
+                        expectedState.getBytes(StandardCharsets.UTF_8), state.getBytes(StandardCharsets.UTF_8))) {
+            cause = "로그인 확인 값 불일치";
+        } else {
+            cause = "구글 검증 쿠키 없음";
+        }
+        log.warn("[로그인 실패] | context : {}|돌아온 요청 확인|{}", provider, cause);
     }
 
     private RedirectView loginErrorRedirect(String returnTo, String result) {

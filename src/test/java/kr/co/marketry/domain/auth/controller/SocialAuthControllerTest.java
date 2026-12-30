@@ -1,5 +1,6 @@
 package kr.co.marketry.domain.auth.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,13 +25,17 @@ import kr.co.marketry.domain.auth.service.AuthService.IssuedTokens;
 import kr.co.marketry.domain.auth.service.VisitorService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
+@ExtendWith(OutputCaptureExtension.class)
 class SocialAuthControllerTest {
 
     private final AuthService authService = mock(AuthService.class);
@@ -245,6 +250,39 @@ class SocialAuthControllerTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", "http://localhost:5173/?loginError=oauth_failed"))
                 .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("Max-Age=0"))));
+    }
+
+    @Test
+    void 돌아온_요청이_거절되면_원인만_남기고_주소로_들어온_값은_남기지_않는다(CapturedOutput output) throws Exception {
+        mockMvc.perform(
+                get("/api/auth/kakao/callback").param("code", "secret-code").param("state", "secret-state"));
+        mockMvc.perform(get("/api/auth/google/callback")
+                .param("code", "secret-code")
+                .param("state", "wrong-state")
+                .cookie(new Cookie("mm_oauth_state", "expected-state"), new Cookie("mm_oauth_verifier", "verifier")));
+        mockMvc.perform(get("/api/auth/google/callback")
+                .param("code", "secret-code")
+                .param("state", "same")
+                .cookie(new Cookie("mm_oauth_state", "same")));
+        mockMvc.perform(get("/api/auth/naver/callback").param("error", "server_error"));
+        mockMvc.perform(get("/api/auth/naver/callback").param("error", "가짜\n[로그인 실패] 줄"));
+        mockMvc.perform(get("/api/auth/naver/callback"));
+
+        assertThat(output.getOut())
+                .contains("[로그인 실패] | context : kakao|돌아온 요청 확인|로그인 확인 쿠키 없음")
+                .contains("google|돌아온 요청 확인|로그인 확인 값 불일치")
+                .contains("google|돌아온 요청 확인|구글 검증 쿠키 없음")
+                .contains("naver|돌아온 요청 확인|제공자 오류 server_error")
+                .contains("naver|돌아온 요청 확인|제공자 오류 알 수 없는 형식")
+                .contains("naver|돌아온 요청 확인|인증 코드 없음")
+                .doesNotContain("secret-code", "secret-state", "wrong-state", "expected-state", "가짜");
+    }
+
+    @Test
+    void 사용자가_취소한_로그인은_실패로_남기지_않는다(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/api/auth/kakao/callback").param("error", "access_denied"));
+
+        assertThat(output.getOut()).doesNotContain("[로그인 실패]");
     }
 
     private void configureProviders() {

@@ -11,9 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.domain.auth.entity.UserAccount;
@@ -25,9 +28,12 @@ import kr.co.marketry.domain.auth.repository.UserRefreshTokenRepository;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -39,6 +45,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+@ExtendWith(OutputCaptureExtension.class)
 class SocialAuthServiceTest {
 
     private final RestClient.Builder restClientBuilder = RestClient.builder();
@@ -290,6 +297,85 @@ class SocialAuthServiceTest {
         assertThatThrownBy(() -> login("naver")).isSameAs(failure);
         verify(jwtService, never()).issueAccessToken(any());
         server.verify();
+    }
+
+    private void configureClients() {
+        properties.getGoogle().setClientId("client-id");
+        properties.getGoogle().setClientSecret("client-secret");
+        properties.setJwtSecret("0123456789abcdef0123456789abcdef");
+        properties.getNaver().setClientId("client-id");
+        properties.getNaver().setClientSecret("client-secret");
+        properties.getKakao().setClientId("client-id");
+    }
+
+    @Test
+    void 토큰_요청이_거절되면_상태와_오류_코드만_남긴다(CapturedOutput output) {
+        configureClients();
+        server.expect(anything())
+                .andRespond(
+                        withStatus(HttpStatus.UNAUTHORIZED)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(
+                                        "{\"error\":\"invalid_client\",\"error_description\":\"bad oauth-code\",\"error_code\":\"KOE010\"}"));
+
+        assertUnauthorized("kakao");
+
+        assertThat(output.getOut())
+                .contains("[로그인 실패] | context : kakao|토큰 요청|HTTP 401 invalid_client KOE010")
+                .doesNotContain("oauth-code", "client-secret");
+    }
+
+    @Test
+    void 구글_토큰_요청이_거절되면_상태와_오류_이름만_남긴다(CapturedOutput output) {
+        configureClients();
+        server.expect(anything())
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\": \"invalid_grant\", \"error_description\": \"oauth-code\"}"));
+
+        assertThatThrownBy(() -> authService.loginWithGoogle("oauth-code", "verifier", "https://marketry.co.kr"))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(output.getOut())
+                .contains("[로그인 실패] | context : google|토큰 요청|HTTP 400 invalid_grant")
+                .doesNotContain("oauth-code", "client-secret");
+    }
+
+    @Test
+    void 네이버가_200으로_준_오류도_이름을_남긴다(CapturedOutput output) {
+        configureClients();
+        server.expect(anything())
+                .andRespond(withSuccess(
+                        "{\"error\":\"invalid_request\",\"error_description\":\"no valid data in session\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertUnauthorized("naver");
+
+        assertThat(output.getOut()).contains("naver|토큰 요청|토큰 없음, 오류 invalid_request");
+    }
+
+    @Test
+    void 연결이_끊기면_예외_종류만_남긴다(CapturedOutput output) {
+        configureClients();
+        server.expect(anything()).andRespond(withException(new SocketTimeoutException("oauth-code")));
+
+        assertUnauthorized("kakao");
+
+        assertThat(output.getOut())
+                .contains("kakao|토큰 요청|ResourceAccessException(SocketTimeoutException)")
+                .doesNotContain("oauth-code");
+    }
+
+    @Test
+    void 회원_정보_단계의_실패는_개인정보_없이_남긴다(CapturedOutput output) {
+        configureClients();
+        expectProfile("naver", "{\"resultcode\":\"024\",\"message\":\"member@example.com\"}");
+
+        assertUnauthorized("naver");
+
+        assertThat(output.getOut())
+                .contains("naver|회원 정보|네이버 결과 코드 024")
+                .doesNotContain("member@example.com", "provider-token");
     }
 
     private UserAccount existingUser(String issuer, String subject, String email) {
