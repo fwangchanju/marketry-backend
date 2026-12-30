@@ -12,7 +12,7 @@ class IndexReviewReminderScheduleTest {
         assertThat(IndexReviewReminderSchedule.messagesFor(LocalDate.of(2026, 12, 18)))
                 .singleElement()
                 .asString()
-                .contains("S&amp;P 500");
+                .contains("S&P 500");
         assertThat(IndexReviewReminderSchedule.messagesFor(LocalDate.of(2026, 12, 11)))
                 .isEmpty();
         assertThat(IndexReviewReminderSchedule.messagesFor(LocalDate.of(2026, 11, 20)))

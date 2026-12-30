@@ -21,7 +21,7 @@ import org.mockito.Mockito;
 
 class DailyPriceCollectionNotifierTest {
     @Test
-    void 종목코드와이름을_유지하고_HTML과_메시지길이를_처리한다() {
+    void 종목코드와이름을_그대로_싣고_메시지길이를_나눈다() {
         var stocks = new ArrayList<String>();
         stocks.add("005930(A&B<삼성>) [NXT]");
         for (int index = 0; index < 1000; index++) {
@@ -31,7 +31,7 @@ class DailyPriceCollectionNotifierTest {
                 new DailyPriceCollectionFailedEvent(LocalDate.of(2026, 10, 8), "INCOMPLETE", stocks));
         assertThat(messages).hasSizeGreaterThan(1).allSatisfy(message -> assertThat(message.length())
                 .isLessThanOrEqualTo(3000));
-        assertThat(messages.getFirst()).contains("005930(A&amp;B&lt;삼성&gt;) [NXT]");
+        assertThat(messages.getFirst()).contains("005930(A&B<삼성>) [NXT]");
         assertThat(String.join("", messages)).contains("CODE999(종목이름)");
     }
 

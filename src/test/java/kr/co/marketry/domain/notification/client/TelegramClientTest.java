@@ -1,18 +1,23 @@
 package kr.co.marketry.domain.notification.client;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.channels.ClosedChannelException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import kr.co.marketry.domain.notification.exception.TelegramSendException;
 import kr.co.marketry.domain.notification.properties.TelegramProperties;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -63,6 +68,48 @@ class TelegramClientTest {
         assertThatThrownBy(() -> client.sendMessage("chat", "가나다"))
                 .isInstanceOf(TelegramSendException.class)
                 .hasMessageContaining("전송 9B");
+    }
+
+    private JsonNode sentBody(String text) throws IOException {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AtomicReference<String> body = new AtomicReference<>();
+        server.expect(once(), anything())
+                .andExpect(request -> body.set(((MockClientHttpRequest) request).getBodyAsString()))
+                .andRespond(withSuccess());
+        new TelegramClient(properties, builder.build(), new ObjectMapper()).sendMessage("chat", text);
+        return new ObjectMapper().readTree(body.get());
+    }
+
+    @Test
+    void sendMessage_꺾쇠가_섞인_오류_원문도_서식_해석_없이_그대로_보낸다() throws IOException {
+        String text = "502 Bad Gateway: \"<html><head>S&P</head></html>\"";
+
+        JsonNode body = sentBody(text);
+
+        assertThat(body.get("text").asText()).isEqualTo(text);
+        assertThat(body.has("parse_mode")).isFalse();
+    }
+
+    @Test
+    void sendMessage_4096자까지는_그대로_보내고_넘으면_앞부분만_보낸다() throws IOException {
+        String fits = "가".repeat(4096);
+
+        assertThat(sentBody(fits).get("text").asText()).isEqualTo(fits);
+        assertThat(sentBody("⚠️ 수집 실패\n" + fits).get("text").asText())
+                .hasSize(4096)
+                .startsWith("⚠️ 수집 실패\n가")
+                .endsWith("가\n…(이하 생략)");
+    }
+
+    @Test
+    void sendMessage_긴_글을_자를_때_이모지를_반으로_자르지_않는다() throws IOException {
+        for (String prefix : List.of("", "가")) {
+            String sent = sentBody(prefix + "😀".repeat(3000)).get("text").asText();
+
+            assertThat(sent.length()).isLessThanOrEqualTo(4096);
+            assertThat(sent).endsWith("😀\n…(이하 생략)");
+        }
     }
 
     @Test
