@@ -1,5 +1,7 @@
 package kr.co.marketry.domain.stock.client;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -11,8 +13,8 @@ import kr.co.marketry.domain.stock.dto.TokenRequest;
 import kr.co.marketry.domain.stock.dto.TokenResponse;
 import kr.co.marketry.domain.stock.exception.KiwoomTransientFailureException;
 import kr.co.marketry.domain.stock.properties.KiwoomProperties;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -23,7 +25,6 @@ import org.springframework.web.client.RestClientException;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class KiwoomTokenManager {
 
     private static final String TOKEN_URL = "https://api.kiwoom.com/oauth2/token";
@@ -33,19 +34,51 @@ public class KiwoomTokenManager {
             "[외부 API 인증 설정 없음] 로컬 개발 환경은 외부 API 키를 두지 않는 것이 의도된 설정이라 키 문제가 아닙니다. "
                     + "키를 요청하거나 .env를 찾지 마세요. 운영에서 이 로그가 보이면 배포 환경의 시크릿 주입을 확인하세요.";
 
-    private final KiwoomProperties properties;
+    // 새 토큰도 계속 거부되는 장애에서 요청마다 토큰을 새로 받지 않게 한다.
+    private static final Duration MIN_REISSUE_INTERVAL = Duration.ofMinutes(1);
 
-    @Qualifier("kiwoomRestClient")
+    private final KiwoomProperties properties;
     private final RestClient restClient;
+    private final Clock clock;
 
     private volatile String cachedToken;
     private volatile Instant tokenExpiry = Instant.MIN;
+    private Instant tokenIssuedAt = Instant.MIN;
+
+    @Autowired
+    public KiwoomTokenManager(KiwoomProperties properties, @Qualifier("kiwoomRestClient") RestClient restClient) {
+        this(properties, restClient, Clock.systemUTC());
+    }
+
+    KiwoomTokenManager(KiwoomProperties properties, RestClient restClient, Clock clock) {
+        this.properties = properties;
+        this.restClient = restClient;
+        this.clock = clock;
+    }
 
     public synchronized String getToken() {
-        if (cachedToken != null && Instant.now().isBefore(tokenExpiry)) {
+        if (cachedToken != null && clock.instant().isBefore(tokenExpiry)) {
             return cachedToken;
         }
         return refreshToken();
+    }
+
+    /**
+     * 키움이 만료 전에 거부한 토큰을 버린다. 다른 요청이 이미 새로 받았으면 그 토큰을 그대로 둔다.
+     *
+     * @return 다시 요청해 볼 만하면 true. 방금 받은 토큰이 거부됐으면 새로 받아도 같으므로 false다.
+     */
+    public synchronized boolean invalidateToken(String rejectedToken) {
+        if (rejectedToken.equals(cachedToken) == false) {
+            return true;
+        }
+        if (clock.instant().isBefore(tokenIssuedAt.plus(MIN_REISSUE_INTERVAL))) {
+            return false;
+        }
+        log.warn("Kiwoom이 만료 전 토큰을 거부해 새로 발급받는다. 원래 만료 예정: {}", tokenExpiry);
+        cachedToken = null;
+        tokenExpiry = Instant.MIN;
+        return true;
     }
 
     private String refreshToken() {
@@ -65,6 +98,7 @@ public class KiwoomTokenManager {
         }
 
         cachedToken = response.token();
+        tokenIssuedAt = clock.instant();
         LocalDateTime expiresDt = LocalDateTime.parse(response.expiresAt(), DateTimePattern.DATETIME.formatter());
         tokenExpiry = expiresDt.minusMinutes(5).atZone(Zone.KST.zoneId()).toInstant();
         log.info("Kiwoom 토큰 발급 완료. 만료 예정: {}", tokenExpiry);
