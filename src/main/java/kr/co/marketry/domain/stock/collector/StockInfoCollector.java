@@ -239,8 +239,9 @@ public class StockInfoCollector {
         var request = new StockInfoRequest(mrktTp);
         StockInfoResponse response = kiwoomApiClient.post(request, StockInfoResponse.class);
 
-        if (response.list() == null) {
-            return;
+        // 응답에 없는 종목은 비활성으로 돌리므로, 빈 목록을 그대로 받으면 그 시장 종목이 모두 지도에서 빠진다. 멈추고 기존 값을 유지한다.
+        if (response.list() == null || response.list().isEmpty()) {
+            throw new IllegalStateException("키움 종목 목록이 비어 있습니다: " + market);
         }
 
         for (StockInfoResponse.StockItem item : response.list()) {
