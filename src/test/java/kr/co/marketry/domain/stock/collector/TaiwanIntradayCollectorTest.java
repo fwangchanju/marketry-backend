@@ -28,6 +28,7 @@ import kr.co.marketry.domain.stock.client.QuoteSource.PricePoint;
 import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.PriceEvent;
+import kr.co.marketry.domain.stock.dto.DayFlow;
 import kr.co.marketry.domain.stock.entity.MarketIndexDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
@@ -127,8 +128,7 @@ class TaiwanIntradayCollectorTest {
 
     @Test
     void 저장한_칸은_마지막_칸만_다시_쓰고_빠진_칸은_채운다() {
-        when(quotes.findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter("TAIWAN", "2330", TODAY.atStartOfDay()))
-                .thenReturn(List.of(row("2330", TODAY.atTime(9, 10), "1015", "1")));
+        savedToday(row("2330", TODAY.atTime(9, 10), "1015", "1"));
 
         collector.collect(NOW);
 
@@ -136,9 +136,7 @@ class TaiwanIntradayCollectorTest {
                 .containsExactly(TODAY.atTime(9, 5), TODAY.atTime(9, 10), TODAY.atTime(9, 15));
 
         saved.clear();
-        when(quotes.findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter("TAIWAN", "2330", TODAY.atStartOfDay()))
-                .thenReturn(
-                        List.of(row("2330", TODAY.atTime(9, 5), "1", "1"), row("2330", TODAY.atTime(9, 10), "1", "1")));
+        savedToday(row("2330", TODAY.atTime(9, 5), "1", "1"), row("2330", TODAY.atTime(9, 10), "1", "1"));
         collector.collect(NOW);
         assertThat(saved.stream().map(quote -> quote.getId().getSnapshotTime()).distinct())
                 .containsExactly(TODAY.atTime(9, 10), TODAY.atTime(9, 15));
@@ -172,6 +170,76 @@ class TaiwanIntradayCollectorTest {
         assertThatThrownBy(() -> collector.collect(NOW)).hasMessageContaining("1/2");
         verify(quotes, never()).saveAll(any());
         verify(exchange, never()).fetchPriceEvents(eq(TODAY), any());
+    }
+
+    @Test
+    void 오늘_한_번도_받지_못한_종목은_저장하지_않는다() {
+        addOtherStocks();
+        yahoo.remove("2330");
+
+        collector.collect(NOW);
+
+        assertThat(savedCodes()).hasSize(10).doesNotContain("2330");
+    }
+
+    @Test
+    void 받았지만_아직_거래가_없는_종목은_0퍼센트로_저장한다() {
+        yahoo.put("6488", List.of());
+
+        collector.collect(NOW);
+
+        assertThat(at("6488", 9, 15).getCurrentPrice()).isEqualByComparingTo("532");
+        assertThat(at("6488", 9, 15).getChangeRate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 앞서_받은_종목을_이번에_받지_못하면_첫_종목이_빠진_날에도_마지막_값을_잇는다() {
+        addOtherStocks();
+        yahoo.remove("6488");
+        // 첫 종목(2330)은 앞 회차에 받지 못해 줄이 없다.
+        savedToday(row("6488", TODAY.atTime(9, 10), "540", "54000"));
+
+        collector.collect(NOW);
+
+        assertThat(at("6488", 9, 15).getCurrentPrice()).isEqualByComparingTo("540");
+        assertThat(at("2330", 9, 15).getCurrentPrice()).isEqualByComparingTo("1030");
+    }
+
+    /** 한 종목이 빠져도 받은 비율이 90%를 넘도록 종목 아홉 개를 더한다. */
+    private void addOtherStocks() {
+        List<TaiwanStocks.Stock> allStocks = new ArrayList<>(stocks.top());
+        List<OverseasStockQuote> closes =
+                new ArrayList<>(quotes.findAllByIdMarketAndIdSnapshotTime("TAIWAN", PREVIOUS.atTime(13, 30)));
+        for (int code = 1001; code <= 1009; code++) {
+            String stockCode = String.valueOf(code);
+            allStocks.add(stock(stockCode, TaiwanStocks.Listing.TWSE));
+            closes.add(row(stockCode, PREVIOUS.atTime(13, 30), "100", "10000"));
+            yahoo.put(stockCode, List.of(point(9, 0, 0, "101"), point(9, 17, 0, "102")));
+        }
+        when(stocks.top()).thenReturn(allStocks);
+        when(quotes.findAllByIdMarketAndIdSnapshotTime("TAIWAN", PREVIOUS.atTime(13, 30)))
+                .thenReturn(closes);
+    }
+
+    /** 오늘 이미 저장한 줄. */
+    private void savedToday(OverseasStockQuote... rows) {
+        when(quotes.findFlowPoints("TAIWAN", TODAY.atStartOfDay(), TODAY.atTime(13, 30)))
+                .thenReturn(List.of(rows).stream()
+                        .map(quote -> new DayFlow.Point(
+                                quote.getId().getStockCode(), quote.getId().getSnapshotTime(), quote.getChangeRate()))
+                        .toList());
+        for (OverseasStockQuote quote : rows) {
+            when(quotes.findAllByIdMarketAndIdSnapshotTime(
+                            "TAIWAN", quote.getId().getSnapshotTime()))
+                    .thenReturn(List.of(quote));
+        }
+    }
+
+    private List<String> savedCodes() {
+        return saved.stream()
+                .map(quote -> quote.getId().getStockCode())
+                .distinct()
+                .toList();
     }
 
     private OverseasStockQuote at(String code, int hour, int minute) {

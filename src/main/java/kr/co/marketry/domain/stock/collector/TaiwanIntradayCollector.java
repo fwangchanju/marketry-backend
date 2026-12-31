@@ -26,6 +26,7 @@ import kr.co.marketry.domain.stock.client.QuoteSource.PricePoint;
 import kr.co.marketry.domain.stock.client.QuoteSources;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient;
 import kr.co.marketry.domain.stock.client.TaiwanExchangeClient.PriceEvent;
+import kr.co.marketry.domain.stock.dto.DayFlow;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
@@ -127,7 +128,7 @@ public class TaiwanIntradayCollector {
             return Result.skipped("끝난 5분 칸이 아직 없습니다");
         }
 
-        NavigableSet<LocalDateTime> savedSlots = savedSlots(targets.getFirst().code(), day);
+        NavigableSet<LocalDateTime> savedSlots = savedSlots(day);
         Map<String, OverseasStockQuote> lastRows = savedSlots.isEmpty() ? Map.of() : rowsAt(savedSlots.last());
         Map<String, PriceEvent> todayEvents = eventsOf(previousDay, day);
         // 묶음마다 받는 시각이 조금씩 달라 마지막 칸에 덜 들어온 종목이 있을 수 있다. 가장 최근 칸은 다음 회차에 한 번 더 덮어쓴다.
@@ -145,11 +146,15 @@ public class TaiwanIntradayCollector {
                     ? new TreeMap<>()
                     : new TreeMap<>(TaiwanIndexCollector.valuesOf(points, day, closed ? now : dataTime));
             OverseasStockQuote lastRow = lastRows.get(stock.code());
+            // 오늘 한 번도 받지 못한 종목은 값을 모르므로 저장하지 않는다. 0%로 넣으면 거래가 없는 종목과 구분되지 않는다.
+            if (points == null && lastRow == null) {
+                continue;
+            }
             for (LocalDateTime slot : slotsToSave) {
                 Map.Entry<LocalDateTime, BigDecimal> value = values.floorEntry(slot);
                 BigDecimal price = value != null ? value.getValue() : null;
                 // 이번에 못 받은 종목은 저장해 둔 마지막 값을 잇는다.
-                if (points == null && lastRow != null) {
+                if (points == null) {
                     price = lastRow.getCurrentPrice();
                 }
                 rows.add(toQuote(close, event, price, slot));
@@ -211,12 +216,10 @@ public class TaiwanIntradayCollector {
         return slots;
     }
 
-    // 한 칸에는 모든 종목을 함께 저장하므로 한 종목의 줄만 보면 저장된 칸을 알 수 있다.
-    private NavigableSet<LocalDateTime> savedSlots(String stockCode, LocalDate day) {
-        return quotes
-                .findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter(MARKET, stockCode, day.atStartOfDay())
-                .stream()
-                .map(quote -> quote.getId().getSnapshotTime())
+    // 받지 못한 종목은 줄이 없으므로 한 종목이 아니라 그날 저장한 모든 줄로 칸을 찾는다.
+    private NavigableSet<LocalDateTime> savedSlots(LocalDate day) {
+        return quotes.findFlowPoints(MARKET, day.atStartOfDay(), day.atTime(CLOSE_TIME)).stream()
+                .map(DayFlow.Point::snapshotTime)
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
@@ -248,7 +251,7 @@ public class TaiwanIntradayCollector {
         }
     }
 
-    /** price가 null이면 아직 거래가 없는 종목이라 기준가 그대로 0%로 둔다. */
+    /** price가 null이면 시세는 받았지만 아직 거래가 없는 종목이라 기준가 그대로 0%로 둔다. */
     private static OverseasStockQuote toQuote(
             OverseasStockQuote close, PriceEvent event, BigDecimal price, LocalDateTime slot) {
         BigDecimal base = scaled(event == null ? close.getCurrentPrice() : event.base());
