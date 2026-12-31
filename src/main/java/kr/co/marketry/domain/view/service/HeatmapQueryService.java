@@ -122,7 +122,7 @@ public class HeatmapQueryService {
         return getDefaultHeatmap(marketQuery, snapshotTime, nxtOnly, ChangeRateMode.DAILY);
     }
 
-    /** basis가 AFTER_HOURS면 등락률을 그날 정규장 종가 대비로 계산해서 담는다(적용 조건은 {@link #applyBasis}). */
+    /** basis가 AFTER_HOURS면 등락률을 그날 정규장 종가 대비로 계산해서 담는다(적용 조건은 {@link #findAfterHoursPrices}). */
     // 달력 조회가 REQUIRES_NEW이므로 지도 전체에서 연결을 점유한 채 두 번째 연결을 기다리지 않는다.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public HeatmapResponse getDefaultHeatmap(
@@ -681,10 +681,11 @@ public class HeatmapQueryService {
         if (isOfficialCloseSnapshot(snapshotTime, basis)) {
             return findOfficialClosePrices(date, snapshotTime, previous);
         }
-        Map<String, CachedStockPrice> snapshotPrices =
-                applyBasis(findPriceByStockCode(markets, snapshotTime), snapshotTime, basis);
-        return withLastPrices(
-                snapshotPrices, previous, date.equals(KstClock.now().toLocalDate()));
+        Map<String, CachedStockPrice> dailyPrices = findPriceByStockCode(markets, snapshotTime);
+        // 시간외 기준이면 기준가 자리에 그날 종가가 들어 있다. 자정이 지났거나 휴장일이어도 직전 거래일 종가로 덮지 않는다.
+        return findAfterHoursPrices(dailyPrices, snapshotTime, basis)
+                .orElseGet(() -> withLastPrices(
+                        dailyPrices, previous, date.equals(KstClock.now().toLocalDate())));
     }
 
     private boolean isOfficialCloseSnapshot(LocalDateTime snapshotTime, ChangeRateMode basis) {
@@ -745,7 +746,7 @@ public class HeatmapQueryService {
     }
 
     /**
-     * basis가 AFTER_HOURS면 종목 등락률을 그날 정규장 종가 대비로 바꾼다. 아래 경우에는 키움 값 그대로 돌려준다 —
+     * basis가 AFTER_HOURS면 종목 등락률을 그날 정규장 종가 대비로 바꾼다. 아래 경우에는 비워 돌려주어 키움 값을 그대로 쓰게 한다 —
      * 키움 값(change_rate)은 어느 경우에도 덮어쓰지 않는다.
      *
      * <ul>
@@ -754,22 +755,22 @@ public class HeatmapQueryService {
      *   <li>그날 종가 윈도우가 통째로 비어 기준가가 없다(WARN) — 그날은 시간외 값을 포기한다
      * </ul>
      */
-    private Map<String, CachedStockPrice> applyBasis(
+    private Optional<Map<String, CachedStockPrice>> findAfterHoursPrices(
             Map<String, CachedStockPrice> priceMap, LocalDateTime snapshotTime, ChangeRateMode basis) {
         if (basis != ChangeRateMode.AFTER_HOURS) {
-            return priceMap;
+            return Optional.empty();
         }
         CalendarDayTimes times = marketCalendarTimeService.resolve(snapshotTime.toLocalDate());
         if (times.holiday() || snapshotTime.isBefore(times.closingWindowEnd())) {
-            return priceMap;
+            return Optional.empty();
         }
         ClosingPrices closing = closingPriceReader.closingPricesFor(
                 snapshotTime.toLocalDate(), KstClock.now().toLocalDate());
         if (closing.priceByStockCode().isEmpty()) {
             log.warn("시간외 등락률 기준가가 없어 키움 등락률을 그대로 쓴다: snapshotTime={}", snapshotTime);
-            return priceMap;
+            return Optional.empty();
         }
-        return AfterHoursChangeRates.apply(priceMap, closing);
+        return Optional.of(AfterHoursChangeRates.apply(priceMap, closing));
     }
 
     /**

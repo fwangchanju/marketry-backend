@@ -1509,6 +1509,8 @@ class HeatmapQueryServiceTest {
 
         assertThat(item.currentPrice()).isEqualByComparingTo("110");
         assertThat(item.changeRate()).isEqualByComparingTo("-8.3333");
+        // 오늘이 아닌 날짜여도 기준가는 등락률을 계산한 그날 종가다(직전 거래일 종가 100이 아니다).
+        assertThat(item.lastPrice()).isEqualByComparingTo("120");
     }
 
     @Test
