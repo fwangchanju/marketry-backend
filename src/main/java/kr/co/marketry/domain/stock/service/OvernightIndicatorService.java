@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
@@ -48,9 +49,15 @@ public class OvernightIndicatorService {
 
     private final QuoteSources sources;
     private volatile OvernightIndicatorsResponse latest = OvernightIndicatorsResponse.empty();
+    // 마지막으로 받을 때 오지 않은 지표. 이전 값을 그대로 보이고 있어도 여기에는 남는다.
+    private volatile List<OvernightIndicator> missing = List.of(OvernightIndicator.values());
 
     public OvernightIndicatorsResponse findLatest() {
         return latest;
+    }
+
+    public List<OvernightIndicator> findMissing() {
+        return missing;
     }
 
     /** 지표를 다시 받아 가장 최근 밤을 만든다. */
@@ -59,6 +66,7 @@ public class OvernightIndicatorService {
     }
 
     synchronized void refresh(Instant now) {
+        missing = List.of(OvernightIndicator.values());
         try {
             List<RecentPrices> prices = sources.of(Country.US)
                     .fetchRecentPrices(Stream.of(OvernightIndicator.values())
@@ -70,6 +78,9 @@ public class OvernightIndicatorService {
                 return;
             }
             latest = keepMissing(latest, created);
+            missing = Stream.of(OvernightIndicator.values())
+                    .filter(code -> created.indicators().stream().noneMatch(indicator -> indicator.code() == code))
+                    .toList();
         } catch (Exception e) {
             log.warn("[간밤지표] 받기 실패, 이전 값 유지", e);
         }
@@ -95,12 +106,21 @@ public class OvernightIndicatorService {
                         .toList());
     }
 
-    /** S&P 500 선물이 20시 이후 거래된 가장 최근 밤을 쓴다. 주말과 미국 휴장일에는 그 앞의 밤이 남는다. */
+    /**
+     * S&P 500 선물이 20시 이후 거래된 가장 최근 밤을 쓴다. 주말과 미국 휴장일에는 그 앞의 밤이 남는다. 선물이 비어 오면 받은 지표 가운데 앞 순서의 것으로
+     * 밤을 찾아, 받은 지표는 그대로 보인다.
+     */
     static OvernightIndicatorsResponse createLatestNight(List<RecentPrices> prices, Instant now) {
         Map<String, RecentPrices> byCode = new HashMap<>();
-        prices.forEach(recent -> byCode.put(recent.symbol(), recent));
-        RecentPrices lead =
-                byCode.get(OvernightIndicator.SP500_FUTURES.getInstrument().code());
+        // 가격이 통째로 비어 온 지표는 그 밤에 거래가 없던 것이 아니라 받지 못한 것이다.
+        prices.stream()
+                .filter(recent -> recent.prices().isEmpty() == false)
+                .forEach(recent -> byCode.put(recent.symbol(), recent));
+        RecentPrices lead = Stream.of(OvernightIndicator.values())
+                .map(code -> byCode.get(code.getInstrument().code()))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
         if (lead == null) {
             return OvernightIndicatorsResponse.empty();
         }

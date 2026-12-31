@@ -2,6 +2,12 @@ package kr.co.marketry.domain.stock.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -16,8 +22,11 @@ import kr.co.marketry.domain.stock.dto.YahooSparkResponse;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClient;
 
 class YahooFinanceQuoteClientTest {
 
@@ -518,6 +527,56 @@ class YahooFinanceQuoteClientTest {
     void 간밤_지표는_야후에_한_번에_물어볼_수_있는_수를_넘지_않는다() {
         assertThat(kr.co.marketry.domain.stock.enums.OvernightIndicator.values())
                 .hasSizeLessThanOrEqualTo(YahooFinanceQuoteClient.SPARK_MAX_SYMBOLS);
+    }
+
+    @Test
+    void 비어_온_5분_가격만_한_달치로_다시_받는다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(containsString("range=1mo&interval=1d")))
+                .andRespond(withSuccess(spark(sparkOf("ES=F", 7441.5), sparkOf("NVDA", 180.0)), JSON));
+        server.expect(requestTo(containsString("range=5d")))
+                .andRespond(withSuccess(spark(sparkOf("ES=F", null), sparkOf("NVDA", 181.0)), JSON));
+        server.expect(requestTo(allOf(containsString("range=1mo&interval=5m"), not(containsString("NVDA")))))
+                .andRespond(withSuccess(spark(sparkOf("ES=F", 7494.0)), JSON));
+
+        var recent = new YahooFinanceQuoteClient(builder.build()).fetchRecentPrices(FUTURES_AND_NVIDIA);
+
+        assertThat(recent)
+                .extracting(prices -> prices.prices().getFirst().price().doubleValue())
+                .containsExactly(7494.0, 181.0);
+        server.verify();
+    }
+
+    @Test
+    void 한_달치를_받지_못해도_먼저_받은_가격은_쓴다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(containsString("range=1mo&interval=1d")))
+                .andRespond(withSuccess(spark(sparkOf("ES=F", 7441.5), sparkOf("NVDA", 180.0)), JSON));
+        server.expect(requestTo(containsString("range=5d")))
+                .andRespond(withSuccess(spark(sparkOf("ES=F", null), sparkOf("NVDA", 181.0)), JSON));
+        server.expect(requestTo(containsString("range=1mo&interval=5m"))).andRespond(withServerError());
+
+        var recent = new YahooFinanceQuoteClient(builder.build()).fetchRecentPrices(FUTURES_AND_NVIDIA);
+
+        assertThat(recent).extracting(prices -> prices.prices().size()).containsExactly(0, 1);
+    }
+
+    private static final MediaType JSON = MediaType.APPLICATION_JSON;
+    private static final List<Instrument> FUTURES_AND_NVIDIA =
+            List.of(Instrument.indicator(Country.US, "SP500_FUTURES"), Instrument.stock(Country.US, "NVDA"));
+
+    private static String spark(String... results) {
+        return "{\"spark\":{\"result\":[" + String.join(",", results) + "]}}";
+    }
+
+    /** 가격이 null이면 야후가 선물을 비워 주던 모양처럼 시각과 가격이 없다. */
+    private static String sparkOf(String symbol, Double price) {
+        String times = price == null ? "" : "\"timestamp\":[1798122600],";
+        String quote = price == null ? "{}" : "{\"close\":[" + price + "]}";
+        return "{\"symbol\":\"" + symbol + "\",\"response\":[{\"meta\":{\"exchangeTimezoneName\":\"America/New_York\"},"
+                + times + "\"indicators\":{\"quote\":[" + quote + "]}}]}";
     }
 
     private static YahooSparkResponse recentSpark(String symbol, List<Long> times, Double first, Double second) {
