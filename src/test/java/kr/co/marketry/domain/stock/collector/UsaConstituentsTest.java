@@ -34,21 +34,25 @@ class UsaConstituentsTest {
     }
 
     @Test
-    void 화면에는_시가총액_상위_500종목만_보인다() {
-        List<Constituent> top = new UsaConstituents().top();
+    void 화면에는_S_AND_P_500_전부와_거래대금_200위_안의_다른_종목이_보인다() throws IOException {
+        List<String> sp500 = allIn(UsaConstituents.SP500_RESOURCE).stream()
+                .map(Constituent::symbol)
+                .toList();
+        List<String> screen =
+                new UsaConstituents().top().stream().map(Constituent::symbol).toList();
 
-        assertThat(top).hasSize(500);
-        assertThat(top)
-                .extracting(Constituent::symbol)
-                .contains("AAPL", "SPCX", "TSM")
-                .doesNotContain("BF-B");
+        assertThat(screen).containsAll(sp500);
+        assertThat(screen)
+                .filteredOn(symbol -> sp500.contains(symbol) == false)
+                .hasSize(23)
+                .contains("SPCX", "ANT", "TSM", "ASML", "BABA", "PDD");
     }
 
     @Test
     void 본주를_다른_화면에서_보는_기업과_해외_은행_예탁증서는_화면에서만_뺀다() {
         assertThat(new UsaConstituents().top())
                 .extracting(Constituent::symbol)
-                .contains("TSM", "BABA", "PDD", "JD")
+                .contains("TSM", "BABA", "PDD")
                 .doesNotContain("TM", "SONY", "MUFG", "KB", "SHG", "ASX", "UMC", "CHT", "HSBC", "SAN");
         assertThat(constituents).extracting(Constituent::symbol).contains("TM", "KB", "ASX");
     }
