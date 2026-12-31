@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import kr.co.marketry.common.enums.Country;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.stock.dto.YahooChartResponse;
@@ -25,6 +27,7 @@ import kr.co.marketry.domain.stock.dto.YahooSessionResponse;
 import kr.co.marketry.domain.stock.dto.YahooSparkResponse;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,7 @@ import org.springframework.web.client.RestClientResponseException;
  * <p>공식 데이터 제공 API가 아니라서 주소나 응답 모양이 바뀌거나 막힐 수 있다. 응답이 비정상이면 예외를 던져 호출부가
  * 기존 시세를 유지하게 한다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class YahooFinanceQuoteClient implements QuoteSource {
@@ -63,6 +67,9 @@ public class YahooFinanceQuoteClient implements QuoteSource {
             + "?symbols={symbols}&range=1d&interval=5m&includePrePost=true";
     private static final String RECENT_PRICES_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
             + "?symbols={symbols}&range=5d&interval=5m&includePrePost=true";
+    // 5일치에서 선물의 5분 가격만 통째로 비어 오는 때가 있다. 그때도 한 달치에는 들어 있다(2026-12-31 14시 이후 확인).
+    private static final String MONTH_PRICES_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+            + "?symbols={symbols}&range=1mo&interval=5m&includePrePost=true";
     private static final String RECENT_DAILY_URL =
             "https://query1.finance.yahoo.com/v7/finance/spark?symbols={symbols}&range=1mo&interval=1d";
     public static final int SPARK_MAX_SYMBOLS = 20;
@@ -309,8 +316,36 @@ public class YahooFinanceQuoteClient implements QuoteSource {
             codeBySymbol.put(symbolOf(instrument), instrument.code());
         }
         String symbols = String.join(",", codeBySymbol.keySet());
-        return toRecentPrices(
-                fetchSpark(RECENT_PRICES_URL, symbols), fetchSpark(RECENT_DAILY_URL, symbols), codeBySymbol);
+        YahooSparkResponse daily = fetchSpark(RECENT_DAILY_URL, symbols);
+        List<RecentPrices> recent = toRecentPrices(fetchSpark(RECENT_PRICES_URL, symbols), daily, codeBySymbol);
+        return fillEmptyPrices(recent, daily, codeBySymbol);
+    }
+
+    /** 5분 가격이 비어 온 대상만 한 달치로 다시 받는다. 다시 받지 못해도 먼저 받은 대상은 그대로 쓴다. */
+    private List<RecentPrices> fillEmptyPrices(
+            List<RecentPrices> recent, YahooSparkResponse daily, Map<String, String> codeBySymbol) {
+        List<String> emptyCodes = recent.stream()
+                .filter(prices -> prices.prices().isEmpty())
+                .map(RecentPrices::symbol)
+                .toList();
+        if (emptyCodes.isEmpty()) {
+            return recent;
+        }
+        String symbols = codeBySymbol.entrySet().stream()
+                .filter(entry -> emptyCodes.contains(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.joining(","));
+        try {
+            Map<String, RecentPrices> filled =
+                    toRecentPrices(fetchSpark(MONTH_PRICES_URL, symbols), daily, codeBySymbol).stream()
+                            .collect(Collectors.toMap(RecentPrices::symbol, Function.identity()));
+            return recent.stream()
+                    .map(prices -> filled.getOrDefault(prices.symbol(), prices))
+                    .toList();
+        } catch (RuntimeException failure) {
+            log.warn("[야후] 비어 온 5분 가격을 다시 받지 못함: {} | context : {}", QuoteFetchException.reasonOf(failure), symbols);
+            return recent;
+        }
     }
 
     private YahooSparkResponse fetchSpark(String url, String symbols) {

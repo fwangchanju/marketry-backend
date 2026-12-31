@@ -211,6 +211,25 @@ class OvernightIndicatorServiceTest {
                 .containsExactly(OvernightIndicator.SP500_FUTURES, OvernightIndicator.NVIDIA);
     }
 
+    @Test
+    void 선물이_비어_와도_받은_지표는_보이고_못_받은_지표로_남긴다() {
+        QuoteSource source = QuoteSourceFixtures.mockSource();
+        OvernightIndicatorService service = new OvernightIndicatorService(QuoteSources.of(source));
+        RecentPrices emptyFutures = recent("SP500_FUTURES", Map.of("2026-12-22", "7383.5"));
+        RecentPrices nvidia = recent("NVDA", Map.of("2026-12-22", "134.93"), bar("2026-12-23T23:30", "137"));
+        when(source.fetchRecentPrices(anyList())).thenReturn(List.of(emptyFutures, nvidia));
+
+        service.refresh(MORNING_AFTER);
+
+        assertThat(service.findLatest().start()).isEqualTo(kst("2026-12-23T20:00"));
+        assertThat(service.findLatest().indicators())
+                .extracting(Indicator::code)
+                .containsExactly(OvernightIndicator.NVIDIA);
+        assertThat(service.findMissing())
+                .contains(OvernightIndicator.SP500_FUTURES)
+                .doesNotContain(OvernightIndicator.NVIDIA);
+    }
+
     private static RecentPrices futures() {
         return recent(
                 "SP500_FUTURES",
