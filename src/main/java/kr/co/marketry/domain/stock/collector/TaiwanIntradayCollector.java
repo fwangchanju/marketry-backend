@@ -150,6 +150,10 @@ public class TaiwanIntradayCollector {
             if (points == null && lastRow == null) {
                 continue;
             }
+            // 기준가를 모르면 등락률을 구할 수 없다. 그 종목만 빼고 나머지는 저장한다.
+            if (event != null && event.hasBase() == false) {
+                continue;
+            }
             for (LocalDateTime slot : slotsToSave) {
                 Map.Entry<LocalDateTime, BigDecimal> value = values.floorEntry(slot);
                 BigDecimal price = value != null ? value.getValue() : null;
@@ -240,8 +244,12 @@ public class TaiwanIntradayCollector {
         }
         try {
             Map<String, PriceEvent> found = new HashMap<>();
-            exchange.fetchPriceEvents(previousDay.plusDays(1), day)
-                    .forEach(event -> found.put(event.stockCode(), event));
+            exchange.fetchPriceEvents(previousDay.plusDays(1), day).forEach(event -> {
+                if (event.hasBase() == false) {
+                    log.warn("[대만장중] 기준가가 없어 오늘 지도에서 뺍니다 | context : {}", event.stockCode());
+                }
+                found.put(event.stockCode(), event);
+            });
             events = Map.copyOf(found);
             eventsDay = day;
             return events;

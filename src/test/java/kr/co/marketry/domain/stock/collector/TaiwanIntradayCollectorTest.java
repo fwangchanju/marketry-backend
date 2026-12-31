@@ -205,6 +205,19 @@ class TaiwanIntradayCollectorTest {
         assertThat(at("2330", 9, 15).getCurrentPrice()).isEqualByComparingTo("1030");
     }
 
+    @Test
+    void 기준가를_모르는_종목만_빼고_나머지는_저장한다() {
+        when(exchange.fetchPriceEvents(TODAY, TODAY))
+                .thenReturn(List.of(
+                        new PriceEvent(TODAY, "6488", null, BigDecimal.ONE),
+                        new PriceEvent(TODAY, "2330", new BigDecimal("1000"), BigDecimal.ONE)));
+
+        collector.collect(NOW);
+        collector.collect(NOW);
+
+        assertThat(savedCodes()).containsExactly("2330");
+    }
+
     /** 한 종목이 빠져도 받은 비율이 90%를 넘도록 종목 아홉 개를 더한다. */
     private void addOtherStocks() {
         List<TaiwanStocks.Stock> allStocks = new ArrayList<>(stocks.top());

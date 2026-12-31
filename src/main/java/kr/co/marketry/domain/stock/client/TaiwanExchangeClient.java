@@ -412,5 +412,10 @@ public class TaiwanExchangeClient {
     }
 
     /** 기준가가 바뀐 날. base는 그날 등락률의 기준가, factor는 그 앞 가격에 곱할 비율이다(1이면 앞 가격을 바꾸지 않는다). */
-    public record PriceEvent(LocalDate date, String stockCode, BigDecimal base, BigDecimal factor) {}
+    public record PriceEvent(LocalDate date, String stockCode, BigDecimal base, BigDecimal factor) {
+        /** 거래소가 기준가를 숫자로 주지 않으면 false다. 그날 등락률을 구할 수 없다. */
+        public boolean hasBase() {
+            return base != null && base.signum() > 0;
+        }
+    }
 }
