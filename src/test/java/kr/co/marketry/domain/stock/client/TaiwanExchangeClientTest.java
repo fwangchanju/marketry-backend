@@ -118,6 +118,15 @@ class TaiwanExchangeClientTest {
     }
 
     @Test
+    void 현금배당_숫자를_모르면_비율을_비워_둔다() {
+        PriceEvent event = TaiwanExchangeClient.toExRightEvent(
+                DAY, "2330", new BigDecimal("189.50"), new BigDecimal("165.50"), new BigDecimal("165.45"), null, false);
+
+        assertThat(event.hasFactor()).isFalse();
+        assertThat(event.base()).isEqualByComparingTo("165.50");
+    }
+
+    @Test
     void 장외_배당락과_감자를_읽는다() throws Exception {
         List<PriceEvent> events = new ArrayList<>();
         TaiwanExchangeClient.parseTpexExRights(events, json("""
@@ -152,7 +161,8 @@ class TaiwanExchangeClientTest {
         assertThat(TaiwanExchangeClient.minguoDate("1130621")).isEqualTo(DAY);
         assertThat(TaiwanExchangeClient.minguoDate("")).isNull();
         assertThat(TaiwanExchangeClient.parseCashDividend("7.5 元／股")).isEqualByComparingTo("7.5");
-        assertThat(TaiwanExchangeClient.parseCashDividend("")).isEqualByComparingTo("0");
+        assertThat(TaiwanExchangeClient.parseCashDividend("0 元／股")).isEqualByComparingTo("0");
+        assertThat(TaiwanExchangeClient.parseCashDividend("")).isNull();
     }
 
     private static PriceEvent exRight(String previous, String base, String reference, String cash, boolean cashOnly) {

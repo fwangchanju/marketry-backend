@@ -218,6 +218,16 @@ class TaiwanIntradayCollectorTest {
         assertThat(savedCodes()).containsExactly("2330");
     }
 
+    @Test
+    void 배당_숫자를_모르는_종목만_빼고_나머지는_저장한다() {
+        when(exchange.fetchPriceEvents(TODAY, TODAY))
+                .thenReturn(List.of(new PriceEvent(TODAY, "6488", new BigDecimal("526"), null)));
+
+        collector.collect(NOW);
+
+        assertThat(savedCodes()).containsExactly("2330");
+    }
+
     /** 한 종목이 빠져도 받은 비율이 90%를 넘도록 종목 아홉 개를 더한다. */
     private void addOtherStocks() {
         List<TaiwanStocks.Stock> allStocks = new ArrayList<>(stocks.top());

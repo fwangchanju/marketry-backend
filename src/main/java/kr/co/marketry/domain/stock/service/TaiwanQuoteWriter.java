@@ -73,6 +73,10 @@ public class TaiwanQuoteWriter {
 
         Map<String, PriceEvent> eventByCode = new HashMap<>();
         for (PriceEvent event : events) {
+            // 비율을 짐작해 앞 가격을 고치면 되돌리기 어렵다. 저장하지 않고 수집 실패로 알린다.
+            if (event.hasFactor() == false) {
+                throw new IllegalStateException("대만 배당 숫자를 읽지 못했습니다: " + event.stockCode() + " " + day);
+            }
             adjustPast(event, day);
             if (event.hasBase()) {
                 correctIntraday(event, day);

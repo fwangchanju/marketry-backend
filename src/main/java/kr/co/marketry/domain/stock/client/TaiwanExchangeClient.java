@@ -238,9 +238,10 @@ public class TaiwanExchangeClient {
         return parseCashDividend(rows.getFirst().text("(每股配發現金股利)除息"));
     }
 
+    /** 숫자를 찾지 못하면 null. 0으로 보면 앞 가격을 틀린 비율로 고치게 된다. */
     static BigDecimal parseCashDividend(String text) {
         Matcher matcher = NUMBER.matcher(text.replace(",", ""));
-        return matcher.find() ? new BigDecimal(matcher.group()) : BigDecimal.ZERO;
+        return matcher.find() ? new BigDecimal(matcher.group()) : null;
     }
 
     static void parseTpexExRights(List<PriceEvent> events, JsonNode response) {
@@ -262,7 +263,7 @@ public class TaiwanExchangeClient {
 
     /**
      * 과거 가격은 주식배당(무상증자 격)만 반영하고 현금배당은 반영하지 않는다(한국 수정주가와 같은 방식). 유상증자는 거래소도 기준가를 낮추지 않아 비율이
-     * 1이 된다.
+     * 1이 된다. 현금 몫을 모르면 비율도 비워 둔다.
      */
     static PriceEvent toExRightEvent(
             LocalDate date,
@@ -274,6 +275,9 @@ public class TaiwanExchangeClient {
             boolean cashOnly) {
         BigDecimal factor = BigDecimal.ONE;
         if (cashOnly == false) {
+            if (cash == null) {
+                return new PriceEvent(date, code, basePrice, null);
+            }
             BigDecimal withoutCash = previousClose.subtract(cash);
             if (withoutCash.signum() <= 0) {
                 throw new IllegalStateException("대만 배당락 값이 이상합니다: " + code + " " + date);
@@ -416,6 +420,11 @@ public class TaiwanExchangeClient {
         /** 거래소가 기준가를 숫자로 주지 않으면 false다. 그날 등락률을 구할 수 없다. */
         public boolean hasBase() {
             return base != null && base.signum() > 0;
+        }
+
+        /** 배당 숫자를 읽지 못해 앞 가격에 곱할 비율을 모르면 false다. */
+        public boolean hasFactor() {
+            return factor != null;
         }
     }
 }

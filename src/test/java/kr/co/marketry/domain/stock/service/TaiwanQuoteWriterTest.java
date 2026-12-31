@@ -172,6 +172,20 @@ class TaiwanQuoteWriterTest {
         assertThat(savedQuote().getChangeRate()).isEqualByComparingTo("10");
     }
 
+    @Test
+    void 배당_숫자를_모르면_앞_가격을_바꾸지_않고_저장을_멈춘다() {
+        havePrevious("100.00", "50000");
+
+        assertThatThrownBy(() -> writer.save(
+                        INDEX,
+                        Map.of("2330", traded("99.00", null)),
+                        List.of(new PriceEvent(DAY, "2330", new BigDecimal("90"), null))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2330");
+        verify(quotes, never()).findAllByIdMarketAndIdStockCode(any(), any());
+        verify(quotes, never()).saveAll(any());
+    }
+
     private void haveClose(LocalDate day) {
         when(indexes.findFirstByIdMarketOrderByIdTradeDateDesc("TAIEX"))
                 .thenReturn(Optional.of(MarketIndexDaily.create(
