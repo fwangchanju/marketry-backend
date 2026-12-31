@@ -45,11 +45,11 @@ class UsaConstituentsTest {
     }
 
     @Test
-    void 본주를_다른_국가_화면에서_보는_기업은_화면에서만_뺀다() {
+    void 본주를_다른_화면에서_보는_기업과_해외_은행_예탁증서는_화면에서만_뺀다() {
         assertThat(new UsaConstituents().top())
                 .extracting(Constituent::symbol)
                 .contains("TSM", "BABA", "PDD", "JD")
-                .doesNotContain("TM", "SONY", "MUFG", "KB", "SHG", "ASX", "UMC", "CHT");
+                .doesNotContain("TM", "SONY", "MUFG", "KB", "SHG", "ASX", "UMC", "CHT", "HSBC", "SAN");
         assertThat(constituents).extracting(Constituent::symbol).contains("TM", "KB", "ASX");
     }
 
