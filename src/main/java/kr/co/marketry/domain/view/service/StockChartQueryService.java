@@ -235,8 +235,32 @@ public class StockChartQueryService {
                         .stream()
                         .map(quote -> new IntradayPrice(quote.getId().getSnapshotTime(), quote.getCurrentPrice()))
                         .toList();
-        return withProvisional(
+        List<StockDailyCandle> candles = withProvisional(
                 getOverseasDailyCandles(USA_MARKET, stockCode, days), intraday, USA_REGULAR_OPEN, USA_REGULAR_CLOSE);
+        return withAwaitingOpen(candles, intraday, USA_REGULAR_OPEN);
+    }
+
+    /**
+     * 프리마켓 시세만 있고 정규장 봉이 아직 없는 날이면 앞 봉의 종가 높이로 칸 하나를 붙인다. 화면은 이 칸을 가로선으로 그려 마지막 봉이 오늘 봉처럼
+     * 보이지 않게 한다(2027-01-01 사용자 결정). 프리마켓 가격은 쓰지 않는다.
+     */
+    static List<StockDailyCandle> withAwaitingOpen(
+            List<StockDailyCandle> candles, List<IntradayPrice> intraday, LocalTime openTime) {
+        if (candles.isEmpty()) return candles;
+        StockDailyCandle last = candles.get(candles.size() - 1);
+        LocalDateTime latest = intraday.stream()
+                .map(IntradayPrice::time)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        if (latest == null
+                || !latest.toLocalDate().isAfter(last.date())
+                || !latest.toLocalTime().isBefore(openTime)) {
+            return candles;
+        }
+        BigDecimal close = last.close();
+        List<StockDailyCandle> result = new ArrayList<>(candles);
+        result.add(new StockDailyCandle(latest.toLocalDate(), close, close, close, close, 0, true, true));
+        return result;
     }
 
     /** 최근 days일 안의 대만 종목 일봉을 오래된 날부터 준다. 거래소 종가가 저장되기 전(장중)에는 5분 시세로 만든 임시 봉을 붙인다. */
