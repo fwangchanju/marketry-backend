@@ -6,10 +6,13 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.marketry.common.enums.Market;
@@ -47,8 +50,13 @@ import kr.co.marketry.domain.stock.service.StockDailyPriceService;
 import kr.co.marketry.domain.stock.service.StockIndustryNameResolver;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
+import kr.co.marketry.domain.view.dto.HeatmapItem;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
+import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
+import kr.co.marketry.domain.view.dto.MonthCloseSector;
+import kr.co.marketry.domain.view.dto.MonthCloseStock;
+import kr.co.marketry.domain.view.dto.MonthCloses;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TopSectorItem;
 import kr.co.marketry.domain.view.enums.AverageMode;
@@ -1624,5 +1632,77 @@ class HeatmapQueryServiceTest {
         assertThat(item.currentPrice()).isEqualByComparingTo("3380");
         assertThat(item.lastPrice()).isEqualByComparingTo("676");
         assertThat(item.changeRate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 한_달_종가는_오늘을_빼고_날짜마다_부른_지도와_값이_같다() {
+        LocalDateTime previousTime = PREVIOUS_DAY.atTime(15, 35);
+        LocalDateTime officialTime = OFFICIAL_DAY.atTime(15, 35);
+        LocalDate today = OFFICIAL_DAY.plusDays(1);
+        SectorPriceSnapshotService snapshotService = Mockito.mock(SectorPriceSnapshotService.class);
+        when(snapshotService.findClosingSnapshotTimes(MarketQuery.ALL_STOCK.toMarkets(), YearMonth.of(2026, 10)))
+                .thenReturn(new TreeMap<>(
+                        Map.of(PREVIOUS_DAY, previousTime, OFFICIAL_DAY, officialTime, today, today.atTime(15, 35))));
+        when(snapshotService.existsSnapshot(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                .thenReturn(true);
+        HeatmapQueryService monthService = new HeatmapQueryService(
+                stockInfoCacheService,
+                snapshotService,
+                sectorPriceCacheService,
+                heatmapSectorRepository,
+                heatmapStockSectorRepository,
+                mineStockAliasRepository,
+                mineSnapshotRepository,
+                sectorTierAggregationService,
+                marketValueTierThresholdService,
+                marketOverviewSnapshotRepository,
+                new StockIndustryNameResolver(
+                        industryInfoRepository, Mockito.mock(StockIndustryOverrideRepository.class)),
+                marketryProperties,
+                closingPriceReader,
+                calendarTimeService,
+                stockTradingSuspensionService);
+        stubSectorTree(
+                List.of(sector(1L, null, "반도체"), sector(2L, 1L, "메모리")),
+                List.of(
+                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000001", 1L),
+                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000002", 2L)));
+        // 000002는 첫날 지도에 있고 다음 날은 연속 정지로 빠진다. 000003은 어느 그룹에도 없다.
+        stubStockCache(
+                stockInfo("000001", "하나", 10L, BigDecimal.valueOf(100)),
+                stockInfo("000002", "둘", 10L, BigDecimal.valueOf(100)),
+                stockInfo("000003", "셋", 10L, BigDecimal.valueOf(100)));
+        when(sectorPriceCacheService.getCache(Market.KOSPI, previousTime))
+                .thenReturn(Map.ofEntries(
+                        price("000001", Market.KOSPI, previousTime, BigDecimal.valueOf(100), BigDecimal.ONE),
+                        price("000002", Market.KOSPI, previousTime, BigDecimal.valueOf(50), BigDecimal.TWO),
+                        price("000003", Market.KOSPI, previousTime, BigDecimal.valueOf(50), BigDecimal.TWO)));
+        when(stockTradingSuspensionService.findExcludedStockCodes(OFFICIAL_DAY)).thenReturn(Set.of("000002"));
+        stubOfficialClose(
+                Map.of("000001", BigDecimal.valueOf(110), "000002", BigDecimal.valueOf(50)),
+                Map.of("000001", BigDecimal.valueOf(100), "000002", BigDecimal.valueOf(50)));
+
+        MonthCloses closes = monthService.getPublishedMonthCloses(YearMonth.of(2026, 10), today);
+
+        assertThat(closes.days()).extracting(HeatmapSnapshotDay::date).containsExactly(PREVIOUS_DAY, OFFICIAL_DAY);
+        assertThat(closes.sectors()).hasSize(1);
+        MonthCloseSector parent = closes.sectors().get(0);
+        MonthCloseSector child = parent.children().get(0);
+        assertThat(parent.stocks()).extracting(MonthCloseStock::stockCode).containsExactly("000001");
+        assertThat(child.stocks()).extracting(MonthCloseStock::stockCode).containsExactly("000002");
+        assertThat(child.stocks().get(0).changeRates()).containsExactly(BigDecimal.TWO, null);
+        for (int index = 0; index < closes.days().size(); index++) {
+            HeatmapItem item = monthService
+                    .getPublishedHeatmap(
+                            MarketQuery.ALL_STOCK, closes.days().get(index).snapshotTime(), false, ChangeRateMode.DAILY)
+                    .items()
+                    .get(0)
+                    .items()
+                    .get(0);
+            MonthCloseStock stock = parent.stocks().get(0);
+            assertThat(stock.currentPrices().get(index)).isEqualTo(item.currentPrice());
+            assertThat(stock.changeRates().get(index)).isEqualTo(item.changeRate());
+            assertThat(stock.totalMarketValues().get(index)).isEqualTo(item.totalMarketValue());
+        }
     }
 }
