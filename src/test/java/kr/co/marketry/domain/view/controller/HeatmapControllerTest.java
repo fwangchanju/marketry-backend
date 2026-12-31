@@ -19,8 +19,10 @@ import kr.co.marketry.domain.setting.service.ColorScaleService;
 import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import kr.co.marketry.domain.stock.enums.MarketCalendarStatus;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
+import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse.TimeWindow;
+import kr.co.marketry.domain.view.dto.MonthCloses;
 import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
 import kr.co.marketry.domain.view.service.HeatmapQueryService;
@@ -228,5 +230,19 @@ class HeatmapControllerTest {
 
         mockMvc.perform(get("/api/map?market=KOSPI&source=MARKETRY&snapshotTime=2026-12-09T10:00:00"))
                 .andExpect(header().doesNotExist("Cache-Control"));
+    }
+
+    @Test
+    void 한_달_종가는_날짜가_있을_때만_서버_앞에_10분_보관하게_한다() throws Exception {
+        LocalDate date = LocalDate.of(2026, 12, 30);
+        when(heatmapQueryService.getPublishedMonthCloses(YearMonth.of(2026, 12)))
+                .thenReturn(new MonthCloses(List.of(new HeatmapSnapshotDay(date, date.atTime(15, 35))), List.of()));
+        when(heatmapQueryService.getPublishedMonthCloses(YearMonth.of(2027, 1)))
+                .thenReturn(new MonthCloses(List.of(), List.of()));
+
+        mockMvc.perform(get("/api/map/month-closes?month=2026-12"))
+                .andExpect(jsonPath("$.days[0].snapshotTime").value("2026-12-30T15:35:00"))
+                .andExpect(header().string("Cache-Control", "max-age=0, public, s-maxage=600"));
+        mockMvc.perform(get("/api/map/month-closes?month=2027-01")).andExpect(header().doesNotExist("Cache-Control"));
     }
 }

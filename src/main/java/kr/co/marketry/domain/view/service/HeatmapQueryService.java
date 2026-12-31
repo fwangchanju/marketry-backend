@@ -50,6 +50,9 @@ import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
 import kr.co.marketry.domain.view.dto.MarketOverviewItem;
+import kr.co.marketry.domain.view.dto.MonthCloseSector;
+import kr.co.marketry.domain.view.dto.MonthCloseStock;
+import kr.co.marketry.domain.view.dto.MonthCloses;
 import kr.co.marketry.domain.view.dto.SectorTierBreakdown;
 import kr.co.marketry.domain.view.dto.SnapshotAverages;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
@@ -265,6 +268,87 @@ public class HeatmapQueryService {
         return sectorPriceSnapshotService.findClosingSnapshotTimes(marketQuery.toMarkets(), month).entrySet().stream()
                 .map(entry -> new HeatmapSnapshotDay(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    /**
+     * 한국 CALENDAR·TREND가 쓰는 한 달의 MARKETRY 종가. 날짜마다 getPublishedHeatmap을 부른 것과 값이 같다. 오늘은 장중에 바뀌므로
+     * 담지 않는다 — 화면이 최신 지도로 채운다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public MonthCloses getPublishedMonthCloses(YearMonth month) {
+        return getPublishedMonthCloses(month, KstClock.now().toLocalDate());
+    }
+
+    MonthCloses getPublishedMonthCloses(YearMonth month, LocalDate today) {
+        List<Market> markets = MarketQuery.ALL_STOCK.toMarkets();
+        List<HeatmapSnapshotDay> days = getClosingSnapshotDays(MarketQuery.ALL_STOCK, month).stream()
+                .filter(day -> day.date().isBefore(today))
+                .filter(day -> resolveSnapshotTime(markets, day.snapshotTime(), ChangeRateMode.DAILY)
+                        .isPresent())
+                .toList();
+        Long userId = marketryProperties.publishedUserId();
+        Map<String, MineStockSector> stockSectorMap = findStockSectorMap(userId);
+        List<MarketValueTierThreshold> sortedTiers = marketValueTierThresholdService.findAllSortedAscending(userId);
+        List<Map<String, HeatmapItem>> itemsByDay = days.stream()
+                .map(day -> findItemByStockCode(markets, day.snapshotTime(), stockSectorMap, sortedTiers))
+                .toList();
+
+        Map<Long, List<MonthCloseStock>> stocksBySectorId = stockInfoCacheService.getCache().values().stream()
+                .filter(stockInfo -> itemsByDay.stream().anyMatch(items -> items.containsKey(stockInfo.getStockCode())))
+                .collect(Collectors.groupingBy(
+                        stockInfo ->
+                                stockSectorMap.get(stockInfo.getStockCode()).getSectorId(),
+                        Collectors.mapping(
+                                stockInfo -> toMonthCloseStock(stockInfo, itemsByDay), Collectors.toList())));
+        Map<Long, List<MineSector>> childrenByParentId = findChildrenByParentId(userId);
+        return new MonthCloses(
+                days,
+                childrenByParentId.getOrDefault(NO_PARENT_KEY, List.of()).stream()
+                        .map(sector -> toMonthCloseSector(sector, childrenByParentId, stocksBySectorId))
+                        .toList());
+    }
+
+    private Map<String, HeatmapItem> findItemByStockCode(
+            List<Market> markets,
+            LocalDateTime snapshotTime,
+            Map<String, MineStockSector> stockSectorMap,
+            List<MarketValueTierThreshold> sortedTiers) {
+        Map<String, CachedStockPrice> priceMap = findPrices(markets, snapshotTime, ChangeRateMode.DAILY);
+        return filterCandidates(markets, snapshotTime, false).stream()
+                .filter(stockInfo -> stockSectorMap.containsKey(stockInfo.getStockCode()))
+                .filter(stockInfo -> priceMap.containsKey(stockInfo.getStockCode()))
+                .collect(Collectors.toMap(
+                        StockInfo::getStockCode,
+                        stockInfo -> toHeatmapItem(stockInfo, priceMap.get(stockInfo.getStockCode()), sortedTiers)));
+    }
+
+    private MonthCloseStock toMonthCloseStock(StockInfo stockInfo, List<Map<String, HeatmapItem>> itemsByDay) {
+        List<BigDecimal> currentPrices = new ArrayList<>();
+        List<BigDecimal> changeRates = new ArrayList<>();
+        List<BigDecimal> totalMarketValues = new ArrayList<>();
+        for (Map<String, HeatmapItem> items : itemsByDay) {
+            HeatmapItem item = items.get(stockInfo.getStockCode());
+            currentPrices.add(item == null ? null : item.currentPrice());
+            changeRates.add(item == null ? null : item.changeRate());
+            totalMarketValues.add(item == null ? null : item.totalMarketValue());
+        }
+        return new MonthCloseStock(
+                stockInfo.getStockCode(), stockInfo.getStockName(), currentPrices, changeRates, totalMarketValues);
+    }
+
+    private MonthCloseSector toMonthCloseSector(
+            MineSector sector,
+            Map<Long, List<MineSector>> childrenByParentId,
+            Map<Long, List<MonthCloseStock>> stocksBySectorId) {
+        return new MonthCloseSector(
+                sector.getId(),
+                sector.getName(),
+                sector.isExcluded(),
+                sector.getStableKey().toString(),
+                childrenByParentId.getOrDefault(sector.getId(), List.of()).stream()
+                        .map(child -> toMonthCloseSector(child, childrenByParentId, stocksBySectorId))
+                        .toList(),
+                stocksBySectorId.getOrDefault(sector.getId(), List.of()));
     }
 
     /** snapshotTime이 없으면 지금처럼 markets 전부가 공통으로 가진 최신 시각을 쓴다(그 정의상 이미
@@ -516,14 +600,7 @@ public class HeatmapQueryService {
         List<StockInfo> candidates = filterCandidates(markets, latestSnapshotTime, includeSuspended).stream()
                 .filter(stockInfo -> !nxtOnly || stockInfo.isNxtEnabled())
                 .toList();
-        List<MineSector> sectors = mineSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA);
-        Map<Long, List<MineSector>> childrenByParentId = new HashMap<>();
-        for (MineSector sector : sectors) {
-            Long parentKey = sector.hasNoParent() ? NO_PARENT_KEY : sector.getParentId();
-            childrenByParentId
-                    .computeIfAbsent(parentKey, key -> new ArrayList<>())
-                    .add(sector);
-        }
+        Map<Long, List<MineSector>> childrenByParentId = findChildrenByParentId(userId);
         Map<String, MineStockSector> stockSectorMap = findStockSectorMap(userId);
         Map<String, String> aliasByStockCode = mineStockAliasRepository.findAllByIdUserId(userId).stream()
                 .collect(Collectors.toMap(MineStockAlias::getStockCode, MineStockAlias::getAlias));
@@ -547,6 +624,17 @@ public class HeatmapQueryService {
         return childrenByParentId.getOrDefault(NO_PARENT_KEY, List.of()).stream()
                 .map(sector -> toSectorNode(sector, childrenByParentId, itemsBySectorId))
                 .toList();
+    }
+
+    private Map<Long, List<MineSector>> findChildrenByParentId(Long userId) {
+        Map<Long, List<MineSector>> childrenByParentId = new HashMap<>();
+        for (MineSector sector : mineSectorRepository.findAllByUserIdAndMarket(userId, ClassificationMarket.KOREA)) {
+            Long parentKey = sector.hasNoParent() ? NO_PARENT_KEY : sector.getParentId();
+            childrenByParentId
+                    .computeIfAbsent(parentKey, key -> new ArrayList<>())
+                    .add(sector);
+        }
+        return childrenByParentId;
     }
 
     private HeatmapSectorNode toSectorNode(

@@ -21,6 +21,7 @@ import kr.co.marketry.domain.stock.service.PriceAdjustmentService;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
 import kr.co.marketry.domain.view.dto.MarketTradingScheduleResponse;
+import kr.co.marketry.domain.view.dto.MonthCloses;
 import kr.co.marketry.domain.view.dto.NxtBlockedStock;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
 import kr.co.marketry.domain.view.dto.TradingDayGapResponse;
@@ -118,6 +119,14 @@ public class HeatmapController {
     public List<HeatmapSnapshotDay> getSnapshotDays(
             @RequestParam MarketQuery market, @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
         return heatmapQueryService.getClosingSnapshotDays(market, month);
+    }
+
+    /** 한국 CALENDAR·TREND의 한 달 종가 — month는 yyyy-MM. 지난 날짜의 MARKETRY 값만 담아 누구에게나 같다. */
+    @GetMapping("/month-closes")
+    public ResponseEntity<MonthCloses> getMonthCloses(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        MonthCloses closes = heatmapQueryService.getPublishedMonthCloses(month);
+        return SharedSnapshotResponse.of(closes, closes.days().isEmpty() == false);
     }
 
     /** from(포함하지 않음)~to(포함) 사이의 거래일 수 — 날짜는 yyyy-MM-dd. */
