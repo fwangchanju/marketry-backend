@@ -71,6 +71,31 @@ class StockChartQueryServiceTest {
     }
 
     @Test
+    void 미국_프리마켓에는_전일_종가_높이로_오늘_칸을_붙인다() {
+        List<StockDailyCandle> candles = List.of(candle("2026-12-29", "90"), candle("2026-12-30", "100"));
+        LocalTime open = LocalTime.of(9, 30);
+
+        StockDailyCandle today = StockChartQueryService.withAwaitingOpen(
+                        candles, List.of(at("2026-12-30T16:00", "100"), at("2026-12-31T04:05", "123")), open)
+                .getLast();
+        assertThat(today.date()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(today.awaitingOpen()).isTrue();
+        assertThat(today.provisional()).isTrue();
+        assertThat(List.of(today.open(), today.high(), today.low(), today.close()))
+                .allSatisfy(price -> assertThat(price).isEqualByComparingTo("100"));
+
+        // 정규장이 열렸거나, 오늘 시세가 없거나(휴장일), 오늘 봉이 이미 있으면 붙이지 않는다.
+        assertThat(StockChartQueryService.withAwaitingOpen(candles, List.of(at("2026-12-31T09:30", "101")), open))
+                .isEqualTo(candles);
+        assertThat(StockChartQueryService.withAwaitingOpen(candles, List.of(at("2026-12-30T19:55", "101")), open))
+                .isEqualTo(candles);
+        assertThat(StockChartQueryService.withAwaitingOpen(candles, List.of(at("2026-12-30T04:05", "101")), open))
+                .isEqualTo(candles);
+        assertThat(StockChartQueryService.withAwaitingOpen(candles, List.of(), open))
+                .isEqualTo(candles);
+    }
+
+    @Test
     void 일본은_9시_20분에_도착한_9시_시세를_임시_봉_시가로_쓴다() {
         when(overseasRepository.findByIdMarketAndIdStockCodeAndIdTradeDateGreaterThanEqualOrderByIdTradeDateAsc(
                         eq("JAPAN"), eq("7203"), any()))
@@ -338,14 +363,28 @@ class StockChartQueryServiceTest {
     }
 
     @Test
-    void 미국은_프리마켓이거나_그날_일봉이_있으면_임시_봉을_붙이지_않는다() {
+    void 미국은_그날_일봉이_있으면_임시_봉을_붙이지_않는다() {
         givenUsaDaily("2026-12-15");
-        givenUsaQuotes(usaQuote("2026-12-15T10:00", "330"), usaQuote("2026-12-16T08:00", "335"));
+        givenUsaQuotes(usaQuote("2026-12-15T10:00", "330"), usaQuote("2026-12-15T17:00", "335"));
 
         List<StockDailyCandle> candles = service.getUsaDailyCandles("AAPL", 30);
 
         assertThat(candles).hasSize(1);
         assertThat(candles.getLast().provisional()).isFalse();
+    }
+
+    @Test
+    void 미국_프리마켓에는_프리마켓_가격이_아니라_전일_종가로_오늘_칸을_붙인다() {
+        givenUsaDaily("2026-12-15");
+        givenUsaQuotes(usaQuote("2026-12-15T10:00", "330"), usaQuote("2026-12-16T08:00", "335"));
+
+        List<StockDailyCandle> candles = service.getUsaDailyCandles("AAPL", 30);
+
+        assertThat(candles).hasSize(2);
+        assertThat(candles.getLast().date()).isEqualTo(LocalDate.of(2026, 12, 16));
+        assertThat(candles.getLast().awaitingOpen()).isTrue();
+        assertThat(candles.getLast().close())
+                .isEqualByComparingTo(candles.getFirst().close());
     }
 
     @Test
