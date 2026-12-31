@@ -45,6 +45,15 @@ class UsaConstituentsTest {
     }
 
     @Test
+    void 본주를_다른_국가_화면에서_보는_기업은_화면에서만_뺀다() {
+        assertThat(new UsaConstituents().top())
+                .extracting(Constituent::symbol)
+                .contains("TSM", "BABA", "PDD", "JD")
+                .doesNotContain("TM", "SONY", "MUFG", "KB", "SHG", "ASX", "UMC", "CHT");
+        assertThat(constituents).extracting(Constituent::symbol).contains("TM", "KB", "ASX");
+    }
+
+    @Test
     void 해외_기업은_예탁증서_비율과_처음_한글_이름을_적는다() {
         assertThat(constituents)
                 .filteredOn(item -> item.symbol().equals("TSM"))
