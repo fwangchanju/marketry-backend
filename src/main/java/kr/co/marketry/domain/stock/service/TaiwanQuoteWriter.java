@@ -23,6 +23,7 @@ import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 대만 하루치를 저장한다. 날짜 순서대로 한 번씩만 불러야 한다. 감자·액면변경·주식배당이 있는 날은 그 종목의 앞선 가격을 같은 비율로 고치는데, 이미 저장한 날을
  * 다시 저장하면 두 번 고치게 되므로 저장한 날은 거부한다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TaiwanQuoteWriter {
@@ -69,11 +71,17 @@ public class TaiwanQuoteWriter {
             throw new IllegalStateException("대만 시세 종목 수가 모자랍니다: " + targets + "/" + previousDay.size());
         }
 
-        Map<String, BigDecimal> baseByCode = new HashMap<>();
+        Map<String, PriceEvent> eventByCode = new HashMap<>();
         for (PriceEvent event : events) {
+            // 비율을 짐작해 앞 가격을 고치면 되돌리기 어렵다. 저장하지 않고 수집 실패로 알린다.
+            if (event.hasFactor() == false) {
+                throw new IllegalStateException("대만 배당 숫자를 읽지 못했습니다: " + event.stockCode() + " " + day);
+            }
             adjustPast(event, day);
-            correctIntraday(event, day);
-            baseByCode.put(event.stockCode(), event.base());
+            if (event.hasBase()) {
+                correctIntraday(event, day);
+            }
+            eventByCode.put(event.stockCode(), event);
         }
 
         Map<String, OverseasStockQuote> previousByCode = new HashMap<>();
@@ -93,9 +101,16 @@ public class TaiwanQuoteWriter {
                                 MARKET, stock.code(), day.atStartOfDay())
                         .orElse(null);
             }
-            OverseasStockQuote row = toQuote(stock, price, previous, baseByCode.get(stock.code()), snapshotTime);
-            if (row != null) {
-                quoteRows.add(row);
+            PriceEvent event = eventByCode.get(stock.code());
+            if (isBaseUnknown(event, price)) {
+                // 배당락 등으로 기준가가 바뀐 날이라 전 거래일 종가와 비교하면 틀린 등락률이 된다. 그 종목의 이날 시세만 비워 둔다.
+                log.warn("[대만종가] 기준가가 없어 이날 시세를 비웁니다 | context : {}|{}", stock.code(), day);
+            } else {
+                BigDecimal eventBase = event == null ? null : event.base();
+                OverseasStockQuote row = toQuote(stock, price, previous, eventBase, snapshotTime);
+                if (row != null) {
+                    quoteRows.add(row);
+                }
             }
             if (price.traded()) {
                 dailyRows.add(OverseasStockDaily.create(
@@ -123,6 +138,11 @@ public class TaiwanQuoteWriter {
                 null,
                 now));
         return quoteRows.size();
+    }
+
+    /** 기준가가 바뀐 날인데 거래소의 두 자료(배당락 목록·하루 시세) 모두 기준가를 주지 않았는지. */
+    private static boolean isBaseUnknown(PriceEvent event, DayPrice price) {
+        return event != null && event.hasBase() == false && price.traded() && price.base() == null;
     }
 
     private void adjustPast(PriceEvent event, LocalDate day) {

@@ -3,6 +3,7 @@ package kr.co.marketry.domain.stock.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -143,6 +144,46 @@ class TaiwanQuoteWriterTest {
         assertThat(intraday.getLastPrice()).isEqualByComparingTo("10");
         assertThat(intraday.getChangeRate()).isEqualByComparingTo("10");
         assertThat(savedQuote().getId().getSnapshotTime()).isEqualTo(DAY.atTime(13, 30));
+    }
+
+    @Test
+    void 기준가를_모르는_종목은_그날_시세만_비우고_나머지_저장은_마친다() {
+        havePrevious("100.00", "50000");
+
+        writer.save(
+                INDEX,
+                Map.of("2330", traded("99.00", null)),
+                List.of(new PriceEvent(DAY, "2330", null, BigDecimal.ONE)));
+
+        verify(quotes).saveAll(List.of());
+        verify(dailies).saveAll(argThat(rows -> rows.iterator().hasNext()));
+        verify(indexes).save(any());
+    }
+
+    @Test
+    void 배당락_목록에_기준가가_없어도_하루_시세에_있으면_그_값을_쓴다() {
+        havePrevious("100.00", "50000");
+
+        writer.save(
+                INDEX,
+                Map.of("2330", traded("99.00", "90.00")),
+                List.of(new PriceEvent(DAY, "2330", null, BigDecimal.ONE)));
+
+        assertThat(savedQuote().getChangeRate()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void 배당_숫자를_모르면_앞_가격을_바꾸지_않고_저장을_멈춘다() {
+        havePrevious("100.00", "50000");
+
+        assertThatThrownBy(() -> writer.save(
+                        INDEX,
+                        Map.of("2330", traded("99.00", null)),
+                        List.of(new PriceEvent(DAY, "2330", new BigDecimal("90"), null))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2330");
+        verify(quotes, never()).findAllByIdMarketAndIdStockCode(any(), any());
+        verify(quotes, never()).saveAll(any());
     }
 
     private void haveClose(LocalDate day) {
