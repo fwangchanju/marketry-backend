@@ -25,20 +25,22 @@ import org.springframework.stereotype.Component;
  * 적는다. 비율이 1인 예탁증서(NVO)도 있어 예탁증서 여부는 adr 칸에 Y로 따로 적는다. 뉴욕 등록주(ASML)와 직접 상장한 해외 기업(SHOP)은 예탁증서가
  * 아니다. 종목 코드는 야후 표기(BRK-B)다.
  *
- * <p>시세는 두 파일의 종목을 모두 받고, 화면에는 usa-top-500.txt의 시가총액 상위 500개만 보인다. 500위 밖 종목의 시세와 분류를 남겨 두어야
- * 순위가 바뀔 때 다시 받거나 분류하지 않는다.
+ * <p>시세는 두 파일의 종목을 모두 받고, 화면에는 usa-screen-stocks.txt의 종목만 보인다. 화면에 없는 종목의 시세와 분류를 남겨 두어야 목록이 바뀔
+ * 때 다시 받거나 분류하지 않는다.
  *
- * <p>일본·한국·대만 기업의 예탁증서는 본주가 그 국가 화면에 있어 500개에서 뺀다. 미국에서 먼저 움직이는 TSMC만 남긴다. 중국은 쇼핑
- * 기업(BABA·PDD·JD)만 남긴다. 해외 대형 은행의 예탁증서도 뺀다(2026-12-31 사용자 결정). 뺀 자리는 다음 순위 종목으로 채웠으니 순위를 다시 매길 때도 이 기준을 지킨다.
+ * <p>화면 종목은 S&amp;P 500 전부와, S&amp;P 500이 아니면서 거래대금(최근 60거래일 중간값) 200위 안에 드는 종목이다(2027-01-01 사용자
+ * 결정). 손으로 골라 넣거나 빼지 않는다. 순위는 그때까지 화면에 있던 500개 안에서 매겼다. 그 500개에서 이미 뺀 일본·한국·대만 기업과 해외 은행의
+ * 예탁증서는 순위에 넣지 않았다. 순위는 S&amp;P 500 정기 변경에 맞춰 1년에 네 번(3·6·9·12월) 다시 매긴다.
  *
  * <p>S&amp;P가 종목을 바꾸면 목록을 직접 갱신해야 한다. 큰 종목이 S&amp;P 500에 들어오면 usa-large-caps.csv에서 지우고
- * usa-constituents.csv로 옮긴다. 두 파일에 같은 종목이 있으면 시험이 실패한다.
+ * usa-constituents.csv로 옮긴다. 화면 목록에도 새 종목을 더하고, 빠진 종목은 거래대금 200위 밖이면 지운다. 두 파일에 같은 종목이 있거나 S&amp;P 500
+ * 종목이 화면 목록에 없으면 시험이 실패한다.
  */
 @Component
 public class UsaConstituents {
     static final String SP500_RESOURCE = "usa-constituents.csv";
     static final String LARGE_CAP_RESOURCE = "usa-large-caps.csv";
-    private static final String TOP_RESOURCE = "usa-top-500.txt";
+    private static final String TOP_RESOURCE = "usa-screen-stocks.txt";
 
     private static final String ADR_MARK = "Y";
 
@@ -65,7 +67,7 @@ public class UsaConstituents {
         return constituents;
     }
 
-    /** 화면에 보이는 시가총액 상위 종목. */
+    /** 화면에 보이는 종목. */
     public List<Constituent> top() {
         return top;
     }
