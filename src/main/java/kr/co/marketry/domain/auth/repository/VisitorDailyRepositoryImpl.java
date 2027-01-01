@@ -34,6 +34,11 @@ public class VisitorDailyRepositoryImpl implements VisitorDailyRepositoryCustom 
     }
 
     @Override
+    public void deleteBotVisitsBefore(LocalDate before) {
+        jdbcTemplate.update("DELETE FROM bot_visit_daily WHERE visit_date < ?", before);
+    }
+
+    @Override
     public List<AdminBotNameCountResponse> countBotVisitsByName(LocalDate from, LocalDate to) {
         return jdbcTemplate.query(
                 """

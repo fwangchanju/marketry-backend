@@ -27,7 +27,7 @@ class TelegramSendSettingServiceTest {
 
     private final TelegramSendSettingRepository repository = mock(TelegramSendSettingRepository.class);
     private final TelegramProperties properties =
-            new TelegramProperties("token", "chat", "developer", 5, 30, 15, AverageMode.SIMPLE, true);
+            new TelegramProperties("token", "chat", "developer", 5, 30, AverageMode.SIMPLE, true);
     private final TelegramSendSettingService service = new TelegramSendSettingService(repository, properties);
 
     TelegramSendSettingServiceTest() {

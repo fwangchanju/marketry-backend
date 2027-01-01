@@ -51,11 +51,6 @@ public class MarketValueTierThresholdService {
         return DEFAULT_TIERS;
     }
 
-    /** 프론트 필터 UI(시가총액 구간 슬라이더)가 하드코딩 대신 조회해서 그리는 용도. */
-    public List<MarketValueTierItem> getValueTiers() {
-        return toItems(findAllSortedAscending());
-    }
-
     public List<MarketValueTierItem> getDefaultValueTiers() {
         return toItems(findDefaultSortedAscending());
     }

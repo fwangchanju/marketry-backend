@@ -38,11 +38,7 @@ public class TelegramSendSchedule {
 
     @PostConstruct
     void validateConfiguration() {
-        validate(
-                telegramProperties.sendMinute(),
-                telegramProperties.sendIntervalMinutes(),
-                telegramProperties.beforeMinutes(),
-                collectIntervalMinutes);
+        validate(telegramProperties.sendMinute(), telegramProperties.sendIntervalMinutes(), collectIntervalMinutes);
     }
 
     /**
@@ -104,16 +100,12 @@ public class TelegramSendSchedule {
     //
     // send-minute이 0이면 마감 조건(shouldCollect가 꺼지고 endHour:sendMinute)이 절대 성립하지 않는다
     // — shouldCollect는 "시각 <= endHour:00"까지 true라서 20:00 정각엔 아직 꺼지지 않는다.
-    public static void validate(
-            int sendMinute, int sendIntervalMinutes, int beforeMinutes, int collectIntervalMinutes) {
+    public static void validate(int sendMinute, int sendIntervalMinutes, int collectIntervalMinutes) {
         if (sendMinute <= 0) {
             throw new IllegalStateException("telegram.send-minute은 0보다 커야 함: " + sendMinute);
         }
         if (sendIntervalMinutes <= 0) {
             throw new IllegalStateException("telegram.send-interval-minutes는 0보다 커야 함: " + sendIntervalMinutes);
-        }
-        if (beforeMinutes <= 0) {
-            throw new IllegalStateException("telegram.before-minutes는 0보다 커야 함: " + beforeMinutes);
         }
         if (sendMinute % collectIntervalMinutes != 0) {
             throw new IllegalStateException("telegram.send-minute(%d)이 collect.interval-minutes(%d)의 배수가 아님"
@@ -122,10 +114,6 @@ public class TelegramSendSchedule {
         if (sendIntervalMinutes % collectIntervalMinutes != 0) {
             throw new IllegalStateException("telegram.send-interval-minutes(%d)이 collect.interval-minutes(%d)의 배수가 아님"
                     .formatted(sendIntervalMinutes, collectIntervalMinutes));
-        }
-        if (beforeMinutes % collectIntervalMinutes != 0) {
-            throw new IllegalStateException("telegram.before-minutes(%d)가 collect.interval-minutes(%d)의 배수가 아님"
-                    .formatted(beforeMinutes, collectIntervalMinutes));
         }
     }
 }

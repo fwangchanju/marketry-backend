@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class JapanQuoteScheduler {
     private static final LocalTime FIRST_COLLECTION_TIME = LocalTime.of(9, 18);
-    // 판단 전제: Yahoo 시세가 약 15분 지연되고 정규 수집은 매시 03, 08, ... 53, 58분에 시작한다.
+    // 판단 전제: Yahoo 시세가 15~20분 지연되고 정규 수집은 매시 03, 08, ... 53, 58분에 시작한다.
     // 오전장 마지막 11:30 시세는 11:45경 제공된다고 보고 11:48과 11:53에 조회한다.
     // 오후장 12:30 시세는 12:45경 제공된다고 보고 그 다음 정규 회차인 12:48에 조회를 재개한다.
     // 2026-11-11 운영 확인: 09:18 회차가 09:00 시세 216/225, 11:48 회차가 11:30 시세 전 종목, 12:48 회차가 12:30 시세

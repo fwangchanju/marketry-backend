@@ -67,15 +67,6 @@ public class GlobalExceptionHandler {
         return toProblemDetail(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_INPUT, detail);
     }
 
-    /**
-     * 처리되지 않은 나머지 전부(NPE 등 진짜 예상 못 한 예외)를 잡아 알림을 보낸다.
-     * ResponseEntityExceptionHandler가 다루는 MVC 내장 예외들은 대부분 ErrorResponse를 구현하지만,
-     * TypeMismatchException 계열(MethodArgumentTypeMismatchException 등)과
-     * HttpMessageNotWritableException·HttpMessageNotReadableException·AsyncRequestNotUsableException은
-     * 그렇지 않다 — 이 다섯 부류는 전부 정상적인 4xx/클라이언트 연결 끊김이므로 그대로 다시 던져 Spring
-     * 기본 처리로 보낸다. 안 그러면 domain/access의 403이 500으로 바뀌고, 봇 스캔의 404나 잘못된
-     * 파라미터 하나하나가 텔레그램 알림이 된다.
-     */
     /** 업종 동시 변경으로 생긴 외래키 위반만 409로 알린다. 그 밖의 무결성 오류는 실제 결함일 수 있어 기존처럼 알림을 남긴다. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException e) throws Exception {
@@ -100,6 +91,15 @@ public class GlobalExceptionHandler {
         return false;
     }
 
+    /**
+     * 처리되지 않은 나머지 전부(NPE 등 진짜 예상 못 한 예외)를 잡아 알림을 보낸다.
+     * ResponseEntityExceptionHandler가 다루는 MVC 내장 예외들은 대부분 ErrorResponse를 구현하지만,
+     * TypeMismatchException 계열(MethodArgumentTypeMismatchException 등)과
+     * HttpMessageNotWritableException·HttpMessageNotReadableException·AsyncRequestNotUsableException은
+     * 그렇지 않다 — 이 다섯 부류는 전부 정상적인 4xx/클라이언트 연결 끊김이므로 그대로 다시 던져 Spring
+     * 기본 처리로 보낸다. 안 그러면 domain/access의 403이 500으로 바뀌고, 봇 스캔의 404나 잘못된
+     * 파라미터 하나하나가 텔레그램 알림이 된다.
+     */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpectedException(Exception e) throws Exception {
         if (isSpringHandledException(e)) {

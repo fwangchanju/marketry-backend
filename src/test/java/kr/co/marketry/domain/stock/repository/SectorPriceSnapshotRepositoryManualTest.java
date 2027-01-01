@@ -81,8 +81,6 @@ class SectorPriceSnapshotRepositoryManualTest {
             price(session, Market.KOSDAQ, latest.atTime(19, 55), "one");
             session.flush();
             var repository = new SectorPriceSnapshotRepositoryImpl(new JPAQueryFactory(session));
-            assertThat(repository.findTradingSnapshotDates(today))
-                    .containsExactly(today, latest, noCandidate, soleAfter, second, FIRST);
             assertThat(repository.findLatestCommonSnapshotTime(List.of(Market.KOSPI), today))
                     .contains(latest.atTime(20, 0));
             assertThat(repository.findLatestCommonSnapshotTime(List.of(Market.KOSPI, Market.KOSDAQ), today))

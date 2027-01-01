@@ -27,6 +27,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,6 @@ public class UsaCloseReconciler {
     private static final int MAX_PASSES = 3;
     private static final int LOOKBACK_DAYS = 14;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final Duration RATE_LIMIT_WAIT = Duration.ofSeconds(5);
 
@@ -146,10 +146,8 @@ public class UsaCloseReconciler {
                             new OverseasStockQuoteId(MARKET, symbol, closeTime),
                             price,
                             prior,
-                            price.subtract(prior).multiply(PERCENT).divide(prior, PRICE_SCALE, RoundingMode.HALF_UP),
-                            base.getTotalMarketValue()
-                                    .multiply(price)
-                                    .divide(base.getCurrentPrice(), 0, RoundingMode.HALF_UP));
+                            OverseasQuoteMath.changeRateOf(price, prior),
+                            OverseasQuoteMath.marketValueOf(base.getTotalMarketValue(), base.getCurrentPrice(), price));
                     quote.markCloseVerified();
                     candles.add(OverseasStockDaily.create(
                             MARKET,
@@ -213,7 +211,6 @@ public class UsaCloseReconciler {
         }
     }
 
-    /** 이 날짜 앞의 가장 최근 종가 줄 — 종가 저장 때 빠진 종목의 시가총액을 이어 붙일 기준이다. */
     /**
      * date 앞에서 종가 줄이 있는 가장 가까운 거래일. 주말·휴장일을 건너뛰어 전 거래일 재확인에 쓴다.
      * 야후가 그날 일봉 종가를 비워 주는 종목이 있어(2026-12-17 META 등 약 70종목) 다음 날 한 번 더 확인한다.
@@ -234,6 +231,7 @@ public class UsaCloseReconciler {
         return found;
     }
 
+    /** 이 날짜 앞의 가장 최근 종가 줄 — 종가 저장 때 빠진 종목의 시가총액을 이어 붙일 기준이다. */
     private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
         LocalDateTime found = previousCloseTime(date);
         Map<String, OverseasStockQuote> rows = new LinkedHashMap<>();

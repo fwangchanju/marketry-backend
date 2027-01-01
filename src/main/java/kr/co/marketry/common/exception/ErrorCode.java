@@ -33,6 +33,7 @@ public enum ErrorCode {
     // Auth
     REFRESH_TOKEN_CLEANUP_FAILED("갱신 토큰 정리 배치 실행에 실패했습니다."),
     VISITOR_CLEANUP_FAILED("비회원 방문 기록 정리 배치 실행에 실패했습니다."),
+    CLIENT_METRIC_CLEANUP_FAILED("화면 기록·로그인 단계 정리 배치 실행에 실패했습니다."),
     DEV_LOGIN_OWNER_NOT_FOUND("개발용 로그인 소유자 계정을 찾을 수 없습니다."),
     PROFILE_NICKNAME_INVALID("닉네임은 2~12자의 한글, 영문, 숫자만 사용할 수 있습니다."),
     PROFILE_NICKNAME_RESERVED("사용할 수 없는 닉네임입니다."),
@@ -69,6 +70,7 @@ public enum ErrorCode {
     GROUP_NOT_FOUND("이미 삭제되었거나 존재하지 않는 그룹입니다."),
     GROUP_NAME_DUPLICATE("이미 사용 중인 그룹명입니다."),
     GROUP_CIRCULAR_REFERENCE("해당 위치로 그룹 위치 변경이 불가능합니다."),
+    GROUP_DEPTH_EXCEEDED("그룹은 대분류·중분류·소분류 3단계까지만 만들 수 있습니다."),
     GROUP_HAS_SUB_GROUPS("하위 그룹이 있어 삭제할 수 없습니다. 하위 그룹을 먼저 정리해 주세요."),
     GROUP_MOVE_COUNT_CHANGED("옮길 종목 수가 바뀌었습니다. 다시 확인해 주세요."),
     GROUP_CHANGED_CONCURRENTLY("다른 요청이 같은 그룹을 바꾸고 있어 처리하지 못했습니다. 화면을 새로고침한 뒤 다시 시도해 주세요."),
@@ -79,8 +81,6 @@ public enum ErrorCode {
     GROUP_PROTECTED_UNCLASSIFIED("미분류는 삭제, 이름 변경, 이동이 불가능합니다."),
     STOCK_GROUP_NOT_FOUND("그룹 배정 정보가 없는 종목입니다."),
     SNAPSHOT_NOT_FOUND("이미 삭제되었거나 존재하지 않는 스냅샷입니다."),
-    SCALE_THRESHOLD_NOT_FOUND("이미 삭제되었거나 존재하지 않는 색상 기준값입니다."),
-    SCALE_THRESHOLD_DUPLICATE("이미 사용 중인 기준 등락률입니다."),
     SNAPSHOT_FORMAT_UNSUPPORTED("이 스냅샷 형식은 복원할 수 없습니다."),
     CLASSIFICATION_SOURCE_INVALID("지원하지 않는 분류입니다.");
 

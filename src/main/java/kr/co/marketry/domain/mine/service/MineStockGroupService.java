@@ -61,6 +61,14 @@ public class MineStockGroupService {
     private static final int MAX_GROUP_DEPTH = 3;
     private static final Duration UPLOAD_WINDOW = Duration.ofHours(1);
 
+    // ON CONFLICT ... DO UPDATE upsert — JPQL/QueryDSL에 없는 문법이라 JdbcTemplate으로 직접 쓴다.
+    private static final String ASSIGN_SQL = """
+            INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id, stock_code)
+            DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
+            """;
+
     private final MineStockGroupRepository mineStockGroupRepository;
     private final MineStockAliasRepository mineStockAliasRepository;
     private final MineGroupRepository mineGroupRepository;
@@ -82,16 +90,8 @@ public class MineStockGroupService {
         requireClassifiable(market, stockCode);
         requireNotSuspendedGroup(requireOwnedGroup(market, groupId, userId));
         requireNotLocked(market, userId, stockCode);
-        // ON CONFLICT ... DO UPDATE upsert — JPQL/QueryDSL에 없는 문법이라 JdbcTemplate으로 직접 쓴다.
-        jdbcTemplate.update("""
-                INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                ON CONFLICT (user_id, stock_code)
-                DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
-                """, userId, market.name(), market.toStoredStockCode(stockCode), groupId);
-        jdbcTemplate.update(
-                "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
-                userId);
+        jdbcTemplate.update(ASSIGN_SQL, userId, market.name(), market.toStoredStockCode(stockCode), groupId);
+        markFirstClassification(userId);
     }
 
     /** 요청에 있는 유효 종목은 배정 행 유무와 관계없이 upsert한다. */
@@ -108,21 +108,13 @@ public class MineStockGroupService {
         remaining.removeAll(validStockCodes);
 
         if (!validStockCodes.isEmpty()) {
-            // ON CONFLICT ... DO UPDATE upsert — 위와 동일한 이유로 배치 처리도 JdbcTemplate을 쓴다.
-            jdbcTemplate.batchUpdate("""
-                    INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                    ON CONFLICT (user_id, stock_code)
-                    DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
-                    """, validStockCodes, validStockCodes.size(), (statement, stockCode) -> {
+            jdbcTemplate.batchUpdate(ASSIGN_SQL, validStockCodes, validStockCodes.size(), (statement, stockCode) -> {
                 statement.setLong(1, userId);
                 statement.setString(2, market.name());
                 statement.setString(3, market.toStoredStockCode(stockCode));
                 statement.setLong(4, groupId);
             });
-            jdbcTemplate.update(
-                    "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
-                    userId);
+            markFirstClassification(userId);
         }
         return new BulkAssignResponse(new ArrayList<>(remaining), groupId);
     }
@@ -259,20 +251,13 @@ public class MineStockGroupService {
         }
 
         if (!assignmentRows.isEmpty()) {
-            jdbcTemplate.batchUpdate("""
-                    INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                    ON CONFLICT (user_id, stock_code)
-                    DO UPDATE SET sector_id = EXCLUDED.sector_id, updated_at = CURRENT_TIMESTAMP
-                    """, assignmentRows, assignmentRows.size(), (statement, assignment) -> {
+            jdbcTemplate.batchUpdate(ASSIGN_SQL, assignmentRows, assignmentRows.size(), (statement, assignment) -> {
                 statement.setLong(1, userId);
                 statement.setString(2, market.name());
                 statement.setString(3, market.toStoredStockCode(assignment.stockCode()));
                 statement.setLong(4, assignment.groupId());
             });
-            jdbcTemplate.update(
-                    "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
-                    userId);
+            markFirstClassification(userId);
         }
         protectedGroupService.ensureForUser(userId, market);
         if (market.locksSuspendedStocks()) {
@@ -436,6 +421,12 @@ public class MineStockGroupService {
             current = current.getParentId() == null ? null : groupById.get(current.getParentId());
         }
         return List.copyOf(path);
+    }
+
+    private void markFirstClassification(Long userId) {
+        jdbcTemplate.update(
+                "UPDATE users SET first_mine_classification_at = CURRENT_TIMESTAMP WHERE id = ? AND first_mine_classification_at IS NULL",
+                userId);
     }
 
     private record UploadAssignmentRow(String stockCode, Long groupId) {}

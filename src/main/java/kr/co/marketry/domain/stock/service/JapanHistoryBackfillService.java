@@ -22,6 +22,7 @@ import kr.co.marketry.domain.stock.repository.HistoryBackfillProgressRepository;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import org.springframework.stereotype.Service;
 
 /**
@@ -123,7 +124,7 @@ public class JapanHistoryBackfillService {
                 .fetchMarketValue(
                         Instrument.stock(Country.JP, stockCode), to.minusDays(MARKET_VALUE_LOOKBACK_DAYS), to);
         pause(CALL_INTERVAL);
-        BigDecimal baseClose = OverseasBackfillRows.closeOn(bars, marketValue.date());
+        BigDecimal baseClose = OverseasQuoteMath.closeOn(bars, marketValue.date());
         List<OverseasStockQuote> rows = OverseasBackfillRows.toQuotes(
                 MARKET, CLOSE_TIME, stockCode, bars, marketValue.value(), baseClose, from);
         quotes.saveAll(rows);
@@ -132,7 +133,7 @@ public class JapanHistoryBackfillService {
         List<OverseasStockQuote> later =
                 quotes.findAllByIdMarketAndIdStockCodeAndIdSnapshotTimeAfter(MARKET, stockCode, to.atTime(CLOSE_TIME));
         later.forEach(quote -> quote.changeMarketValue(
-                OverseasBackfillRows.marketValueOf(marketValue.value(), baseClose, quote.getCurrentPrice())));
+                OverseasQuoteMath.marketValueOf(marketValue.value(), baseClose, quote.getCurrentPrice())));
         quotes.saveAll(later);
         OverseasBackfillRows.saveAtLatestSnapshot(quotes, rows);
         return rows.size();

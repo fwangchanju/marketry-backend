@@ -26,6 +26,7 @@ import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -146,16 +147,13 @@ public class JapanCloseReconciler {
                     BigDecimal price = today.close().setScale(2, RoundingMode.HALF_UP);
                     BigDecimal prior =
                             priorClose(previous, previousDate, old, date).setScale(2, RoundingMode.HALF_UP);
-                    BigDecimal cap = old.getTotalMarketValue()
-                            .multiply(price)
-                            .divide(old.getCurrentPrice(), 0, RoundingMode.HALF_UP);
+                    BigDecimal cap =
+                            OverseasQuoteMath.marketValueOf(old.getTotalMarketValue(), old.getCurrentPrice(), price);
                     OverseasStockQuote quote = OverseasStockQuote.create(
                             new OverseasStockQuoteId(MARKET, code, date.atTime(CLOSE_TIME)),
                             price,
                             prior,
-                            price.subtract(prior)
-                                    .multiply(BigDecimal.valueOf(100))
-                                    .divide(prior, 2, RoundingMode.HALF_UP),
+                            OverseasQuoteMath.changeRateOf(price, prior),
                             cap);
                     quote.markCloseVerified();
                     candles.add(OverseasStockDaily.create(

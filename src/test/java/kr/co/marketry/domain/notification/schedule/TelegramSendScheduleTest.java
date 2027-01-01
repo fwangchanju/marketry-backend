@@ -81,39 +81,27 @@ class TelegramSendScheduleTest {
 
     @Test
     void validate_sendMinute이_0이하이면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(0, SEND_INTERVAL_MINUTES, 15)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> validate(0, SEND_INTERVAL_MINUTES)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void validate_sendIntervalMinutes가_0이하이면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(SEND_MINUTE, 0, 15)).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void validate_beforeMinutes가_0이하이면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(SEND_MINUTE, SEND_INTERVAL_MINUTES, 0))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> validate(SEND_MINUTE, 0)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void validate_sendMinute이_collect_interval의_배수가_아니면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(7, SEND_INTERVAL_MINUTES, 15)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> validate(7, SEND_INTERVAL_MINUTES)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void validate_sendIntervalMinutes가_collect_interval의_배수가_아니면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(SEND_MINUTE, 7, 15)).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void validate_beforeMinutes가_collect_interval의_배수가_아니면_기동을_막는다() {
-        assertThatThrownBy(() -> validate(SEND_MINUTE, SEND_INTERVAL_MINUTES, 7))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> validate(SEND_MINUTE, 7)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void validate_조건을_모두_만족하면_통과한다() {
-        assertThatCode(() -> validate(SEND_MINUTE, SEND_INTERVAL_MINUTES, 15)).doesNotThrowAnyException();
+        assertThatCode(() -> validate(SEND_MINUTE, SEND_INTERVAL_MINUTES)).doesNotThrowAnyException();
     }
 
     @Test
@@ -134,8 +122,8 @@ class TelegramSendScheduleTest {
         return TelegramSendSchedule.due(now, shouldCollect, START_HOUR, END_HOUR, SEND_MINUTE, SEND_INTERVAL_MINUTES);
     }
 
-    private void validate(int sendMinute, int sendIntervalMinutes, int beforeMinutes) {
-        TelegramSendSchedule.validate(sendMinute, sendIntervalMinutes, beforeMinutes, COLLECT_INTERVAL_MINUTES);
+    private void validate(int sendMinute, int sendIntervalMinutes) {
+        TelegramSendSchedule.validate(sendMinute, sendIntervalMinutes, COLLECT_INTERVAL_MINUTES);
     }
 
     private boolean japanDue(LocalDateTime now) {

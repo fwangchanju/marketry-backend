@@ -21,7 +21,6 @@ import kr.co.marketry.domain.auth.dto.AdminDailyAccessResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberPageResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberResponse;
 import kr.co.marketry.domain.auth.dto.AdminMemberSummaryResponse;
-import kr.co.marketry.domain.auth.entity.UserAccount;
 import kr.co.marketry.domain.auth.enums.MemberGrade;
 import kr.co.marketry.domain.auth.enums.Role;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +47,7 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
             boolean ascending,
             int page,
             int size) {
-        var predicate = new BooleanBuilder(managedMember());
+        var predicate = new BooleanBuilder(ManagedMember.condition());
         if (!query.isEmpty()) {
             predicate.and(
                     userAccount.email.containsIgnoreCase(query).or(userProfile.nickname.containsIgnoreCase(query)));
@@ -121,7 +120,7 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
                 .select(userAccount.createdAt)
                 .from(userAccount)
                 .where(
-                        managedMember(),
+                        ManagedMember.condition(),
                         userAccount.createdAt.goe(from.atStartOfDay()),
                         userAccount.createdAt.lt(to.plusDays(1).atStartOfDay()))
                 .fetch();
@@ -139,11 +138,6 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
     }
 
     @Override
-    public long countMembers() {
-        return count(userAccount.id.isNotNull());
-    }
-
-    @Override
     public long countNonAdminMembers() {
         return count(userAccount.role.ne(Role.ADMIN));
     }
@@ -157,20 +151,11 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
         };
     }
 
-    // 회원 관리(목록·집계·내보내기)에는 실제 가입 회원만 센다 — 로컬 테스트 회원과 시스템 회원은 따로 관리한다.
-    // 연동 값으로 거르므로 나중에 시스템 회원이 더 생겨도(예: 거래소 공개본 계정) 자동으로 빠진다.
-    private Predicate managedMember() {
-        return userAccount
-                .issuer
-                .isNull()
-                .or(userAccount.issuer.notIn(UserAccount.LOCAL_TEST_ISSUER, UserAccount.SYSTEM_ISSUER));
-    }
-
     private long count(Predicate condition) {
         Long count = queryFactory
                 .select(userAccount.count())
                 .from(userAccount)
-                .where(managedMember(), condition)
+                .where(ManagedMember.condition(), condition)
                 .fetchOne();
         return count == null ? 0 : count;
     }

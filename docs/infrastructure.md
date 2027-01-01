@@ -199,7 +199,7 @@ DB만 OrbStack 컨테이너로 띄우고 백엔드와 프론트는 손으로 띄
 | 컨테이너 | `market-monitor-*` | `marketry-*` |
 | DB | `market_monitor_db` | `marketry_db` |
 | Docker 네트워크 | `proxy` | `marketry-network` (키움 프록시와 헷갈리지 않게) |
-| Java 패키지 | `dev.eolmae.marketmonitor` | `dev.eolmae.marketry` |
+| Java 패키지 | `dev.eolmae.marketmonitor` | `kr.co.marketry` |
 | 설정 접두사 | `market-monitor.*` | `marketry.*` |
 
 레포 이름을 바꾸면 GitHub가 옛 주소를 새 주소로 연결해 줘서 기존 clone과 서버의 `git fetch`는 깨지지 않는다.

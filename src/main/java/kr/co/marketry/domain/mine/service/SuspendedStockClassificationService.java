@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import kr.co.marketry.common.event.StockSuspensionSyncedEvent;
 import kr.co.marketry.common.util.KstClock;
-import kr.co.marketry.domain.auth.service.SignupInitializationService;
+import kr.co.marketry.domain.auth.service.IndustryUserSyncLock;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.enums.ProtectedGroup;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
@@ -15,7 +15,6 @@ import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.stereotype.Service;
@@ -99,14 +98,7 @@ public class SuspendedStockClassificationService {
         if (excludedStockCodes.isEmpty() && resumedStockCodes.isEmpty()) {
             return;
         }
-        // pg_advisory_xact_lock — 가입·업종·신규 종목 전파와 같은 락으로 직렬화한다. JPQL/QueryDSL에는 대응하는 문법이 없다.
-        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
-            try (var statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
-                statement.setLong(1, SignupInitializationService.INDUSTRY_USER_SYNC_LOCK);
-                statement.execute();
-            }
-            return null;
-        });
+        IndustryUserSyncLock.acquire(jdbcTemplate);
         if (onlyUserId == null) {
             protectedGroupService.ensureForAllUsers();
         } else {

@@ -20,6 +20,9 @@ public interface VisitorDailyRepositoryCustom {
      */
     void recordBotVisit(LocalDate visitDate, String botName);
 
+    /** 보관 기간이 지난 날짜의 로봇 방문 횟수를 지운다. bot_visit_daily는 엔티티가 없는 표라 SQL로 지운다. */
+    void deleteBotVisitsBefore(LocalDate before);
+
     List<AdminBotNameCountResponse> countBotVisitsByName(LocalDate from, LocalDate to);
 
     List<AdminBotDayCountResponse> countBotVisitsByDate(LocalDate from, LocalDate to);

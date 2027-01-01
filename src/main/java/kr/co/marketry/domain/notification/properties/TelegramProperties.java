@@ -12,7 +12,6 @@ public record TelegramProperties(
         String developerChatId,
         int sendMinute,
         int sendIntervalMinutes,
-        int beforeMinutes,
         AverageMode averageMode,
         boolean sectorFilter) {
 

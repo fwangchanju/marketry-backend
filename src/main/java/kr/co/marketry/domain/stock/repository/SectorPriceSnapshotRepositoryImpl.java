@@ -91,33 +91,6 @@ public class SectorPriceSnapshotRepositoryImpl implements SectorPriceSnapshotRep
                 .fetch();
     }
 
-    @Override
-    public List<LocalDate> findTradingSnapshotDates(LocalDate today) {
-        var latest = sectorPriceSnapshot.snapshotTime.max();
-        return queryFactory
-                .select(latest)
-                .from(sectorPriceSnapshot)
-                .where(
-                        sectorPriceSnapshot.snapshotTime.lt(today.plusDays(1).atStartOfDay()),
-                        JPAExpressions.selectOne()
-                                .from(marketCalendar)
-                                .where(
-                                        marketCalendar.country.eq(Country.KR),
-                                        marketCalendar.status.in(
-                                                MarketCalendarStatus.TRADING_DAY, MarketCalendarStatus.FAILED),
-                                        matchesCalendarDate())
-                                .exists())
-                .groupBy(
-                        sectorPriceSnapshot.snapshotTime.year(),
-                        sectorPriceSnapshot.snapshotTime.month(),
-                        sectorPriceSnapshot.snapshotTime.dayOfMonth())
-                .orderBy(latest.desc())
-                .fetch()
-                .stream()
-                .map(LocalDateTime::toLocalDate)
-                .toList();
-    }
-
     private BooleanExpression matchesCalendarDate() {
         var start = Expressions.dateTimeOperation(
                 LocalDateTime.class, JPQLOps.CAST, marketCalendar.date, Expressions.constant("LocalDateTime"));

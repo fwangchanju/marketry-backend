@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@RequestMapping({"/api/mine/stock-groups", "/api/mine/stock-sectors", "/api/custom/stock-sectors"})
+@RequestMapping({"/api/mine/stock-groups", "/api/mine/stock-sectors"})
 @RestController
 @RequiredArgsConstructor
 public class MineStockGroupController {

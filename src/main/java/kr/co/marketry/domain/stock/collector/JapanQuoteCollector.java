@@ -28,6 +28,7 @@ import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -48,11 +49,8 @@ public class JapanQuoteCollector {
     // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 505종목은 그 뒤 6회차(약 30분) 안에 다 받는다.
     static final int OPEN_FETCHES_PER_RUN = 100;
     private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
-    // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
-    private static final int CLOSE_LOOKBACK_DAYS = 10;
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
@@ -165,8 +163,9 @@ public class JapanQuoteCollector {
     /**
      * 닛케이 225 지수의 지금 값을 종목 시세와 같은 시각으로 저장한다. 종목 시세를 먼저 저장한 뒤에 하며, 지수를 받지 못해도 종목 시세는
      * 그대로 둔다. 그 시각의 지수가 없으면 그래프가 지수 막대만 만들지 않는다.
+     *
+     * @return 실패하면 사유, 저장에 성공하면 null
      */
-    /** 실패하면 사유를 돌려주고, 저장에 성공하면 null을 돌려준다. */
     private String saveIndexQuote(LocalDateTime snapshotTime) {
         try {
             QuoteSource.Quote quote = client.fetchQuote(Instrument.index(Country.JP));
@@ -180,7 +179,7 @@ public class JapanQuoteCollector {
                     new OverseasIndexQuoteId(INDEX_MARKET, snapshotTime),
                     value,
                     previousClose,
-                    changeRateOf(value, previousClose)));
+                    OverseasQuoteMath.changeRateOf(value, previousClose)));
             return null;
         } catch (RuntimeException failure) {
             log.warn("[일본지수] 지수 저장 실패: {} {}", snapshotTime, failure.getMessage());
@@ -325,9 +324,8 @@ public class JapanQuoteCollector {
         return (samePrice && samePreviousClose) == false;
     }
 
-    // 야후의 체결 시각을 5분 단위로 내려 저장한다. 수집 시각을 쓰면 지연된 시세가 최신처럼 보이기 때문이다.
     /**
-     * 가장 늦은 체결 시각을 5분 단위로 내린 시각. 마감 동시호가 가격은 야후 15:30 칸에 있어 체결 시각이 15:35로 오지만, 일본 종가는
+     * 가장 늦은 체결 시각을 5분 단위로 내린 시각. 수집 시각을 쓰면 지연된 시세가 최신처럼 보여서 체결 시각을 쓴다. 마감 동시호가 가격은 야후 15:30 칸에 있어 체결 시각이 15:35로 오지만, 일본 종가는
      * 15:30이므로 그 뒤의 시각은 15:30으로 저장한다. 저녁 종가 확인·전일 종가·날짜별 정리가 모두 15:30을 종가로 본다.
      */
     private static LocalDateTime snapshotTimeOf(List<Fetched> fetched) {
@@ -396,14 +394,7 @@ public class JapanQuoteCollector {
      * 첫 저장의 등락률이 틀렸다(2026-11-30 09:05: 225종목 중 224종목). 저장된 종가는 저녁 종가 확인이 야후 확정 종가로 맞춰 둔다.
      */
     private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
-        Map<String, OverseasStockQuote> rows = new HashMap<>();
-        for (int back = 1; back <= CLOSE_LOOKBACK_DAYS && rows.isEmpty(); back++) {
-            for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(
-                    MARKET, date.minusDays(back).atTime(CLOSE_TIME))) {
-                rows.put(quote.getId().getStockCode(), quote);
-            }
-        }
-        return rows;
+        return PreviousCloseRows.find(repository, MARKET, date, CLOSE_TIME);
     }
 
     // 저장된 전일 종가가 있으면 그 값을, 없으면 야후의 전일 종가를 쓴다.
@@ -421,16 +412,8 @@ public class JapanQuoteCollector {
                 id,
                 price,
                 previousClose,
-                changeRateOf(price, previousClose),
-                marketValueOf(last.getTotalMarketValue(), last.getCurrentPrice(), price));
-    }
-
-    static BigDecimal changeRateOf(BigDecimal price, BigDecimal previousClose) {
-        return price.subtract(previousClose).multiply(PERCENT).divide(previousClose, PRICE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    static BigDecimal marketValueOf(BigDecimal lastMarketValue, BigDecimal lastPrice, BigDecimal price) {
-        return lastMarketValue.multiply(price).divide(lastPrice, 0, RoundingMode.HALF_UP);
+                OverseasQuoteMath.changeRateOf(price, previousClose),
+                OverseasQuoteMath.marketValueOf(last.getTotalMarketValue(), last.getCurrentPrice(), price));
     }
 
     private static void sleep(Duration duration) {

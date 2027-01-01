@@ -59,11 +59,7 @@ public class TelegramSendSettingService {
     // 서버가 시작할 때 설정값에 하던 시각 검사와 같은 기준이다 — 저장된 값 때문에 발송 시각 판정이 깨지지 않게 한다.
     private void validate(int sectorSendMinute, int sectorSendIntervalMinutes) {
         try {
-            TelegramSendSchedule.validate(
-                    sectorSendMinute,
-                    sectorSendIntervalMinutes,
-                    telegramProperties.beforeMinutes(),
-                    collectIntervalMinutes);
+            TelegramSendSchedule.validate(sectorSendMinute, sectorSendIntervalMinutes, collectIntervalMinutes);
         } catch (IllegalStateException exception) {
             throw new BadRequestException(ErrorCode.TELEGRAM_SEND_SETTING_INVALID, exception, exception.getMessage());
         }

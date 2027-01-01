@@ -14,9 +14,6 @@ public interface SectorPriceSnapshotRepositoryCustom {
      * 한쪽 마켓에만 있고 다른 쪽엔 없는 시각은 제외. */
     Optional<LocalDateTime> findLatestCommonSnapshotTime(List<Market> markets, LocalDate today);
 
-    /** 오늘 이하의 확인된 거래일 중 가격 데이터가 있는 날짜. 최신 날짜부터 반환한다. */
-    List<LocalDate> findTradingSnapshotDates(LocalDate today);
-
     /** 이미 한 시각으로 정리된 시장은 제외하고, 여러 시각이 남은 오래된 거래일만 찾는다. */
     List<LocalDate> findMultipleSnapshotDates(LocalDate throughDate);
 

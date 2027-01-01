@@ -1,10 +1,6 @@
 package kr.co.marketry.domain.notification.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import kr.co.marketry.common.util.SecretMasker;
 import kr.co.marketry.domain.notification.dto.TelegramRequest;
 import kr.co.marketry.domain.notification.exception.TelegramSendException;
@@ -31,8 +27,6 @@ public class TelegramClient {
 
     @Qualifier("telegramRestClient")
     private final RestClient restClient;
-
-    private final ObjectMapper objectMapper;
 
     public void sendMessage(String chatId, String text) {
         long startedAt = System.nanoTime();
@@ -72,47 +66,6 @@ public class TelegramClient {
             log.debug("텔레그램 사진 발송 완료: chatId={}", chatId);
         } catch (Exception e) {
             throw toSendException(e, "sendPhoto", startedAt, imageData.length);
-        }
-    }
-
-    // 여러 장을 앨범(하나의 메시지)으로 발송 — 각 사진을 하나로 합치는 게 아니라, 별개의 사진 여러 장을
-    // 텔레그램 알림 1번으로 묶어 보낸다. 캡션은 첫 번째 사진에만 붙인다 — 대부분의 텔레그램 클라이언트가
-    // 앨범의 캡션으로 첫 사진 것만 보여준다.
-    public void sendMediaGroup(String chatId, List<byte[]> images, String caption) {
-        long startedAt = System.nanoTime();
-        try {
-            MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-            form.add("chat_id", chatId);
-
-            ArrayNode media = objectMapper.createArrayNode();
-            for (int i = 0; i < images.size(); i++) {
-                String attachName = "photo" + i;
-                ObjectNode item = objectMapper.createObjectNode();
-                item.put("type", "photo");
-                item.put("media", "attach://" + attachName);
-                if (i == 0 && caption != null && !caption.isBlank()) {
-                    item.put("caption", caption);
-                }
-                media.add(item);
-                form.add(attachName, namedResource(images.get(i), attachName + ".png"));
-            }
-            form.add("media", objectMapper.writeValueAsString(media));
-
-            restClient
-                    .post()
-                    .uri(botUrl("/sendMediaGroup"))
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(form)
-                    .retrieve()
-                    .toBodilessEntity();
-
-            log.debug("텔레그램 앨범 발송 완료: chatId={}, {}장", chatId, images.size());
-        } catch (Exception e) {
-            int imageBytes = 0;
-            for (byte[] image : images) {
-                imageBytes += image.length;
-            }
-            throw toSendException(e, "sendMediaGroup", startedAt, imageBytes);
         }
     }
 

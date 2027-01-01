@@ -17,6 +17,7 @@ import kr.co.marketry.domain.stock.client.QuoteSource.DailyBar;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -30,7 +31,7 @@ class OverseasBackfillRowsTest {
 
     @Test
     void 시가총액은_최신값을_주가_비율로_환산한다() {
-        var value = OverseasBackfillRows.marketValueOf(
+        var value = OverseasQuoteMath.marketValueOf(
                 new BigDecimal("39315789530794"), new BigDecimal("3338"), new BigDecimal("1669"));
 
         assertThat(value).isEqualByComparingTo("19657894765397");
@@ -78,10 +79,8 @@ class OverseasBackfillRowsTest {
     void 시가총액_날짜의_종가를_찾는다() {
         List<DailyBar> bars = List.of(bar("2026-11-05", "100"), bar("2026-11-06", "110"));
 
-        assertThat(OverseasBackfillRows.closeOn(bars, LocalDate.of(2026, 11, 8)))
-                .isEqualByComparingTo("110");
-        assertThat(OverseasBackfillRows.closeOn(bars, LocalDate.of(2026, 11, 5)))
-                .isEqualByComparingTo("100");
+        assertThat(OverseasQuoteMath.closeOn(bars, LocalDate.of(2026, 11, 8))).isEqualByComparingTo("110");
+        assertThat(OverseasQuoteMath.closeOn(bars, LocalDate.of(2026, 11, 5))).isEqualByComparingTo("100");
     }
 
     @Test

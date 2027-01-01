@@ -107,14 +107,15 @@ class AdminMemberServiceTest {
         var expected = new AdminMemberPageResponse(List.of(), 0, false);
         when(repository.findMembers("회원", Set.of(MemberGrade.USER), "createdAt", false, 2, 50))
                 .thenReturn(expected);
-        assertThat(service.findMembers(" 회원 ", "USER", "createdAt", "desc", 2)).isEqualTo(expected);
+        assertThat(service.findMembers(" 회원 ", "USER", "", "createdAt", "desc", 2))
+                .isEqualTo(expected);
     }
 
     @Test
     void 전체_권한은_필터_없이_조회한다() {
         var expected = new AdminMemberPageResponse(List.of(), 0, false);
         when(repository.findMembers("", Set.of(), "createdAt", false, 0, 50)).thenReturn(expected);
-        assertThat(service.findMembers("", "", "createdAt", "desc", 0)).isEqualTo(expected);
+        assertThat(service.findMembers("", "", "", "createdAt", "desc", 0)).isEqualTo(expected);
     }
 
     @Test
@@ -122,7 +123,7 @@ class AdminMemberServiceTest {
         var expected = new AdminMemberPageResponse(List.of(), 0, false);
         when(repository.findMembers("", Set.of(MemberGrade.ADMIN), "createdAt", false, 0, 50))
                 .thenReturn(expected);
-        assertThat(service.findMembers("", "ADMIN", "createdAt", "desc", 0)).isEqualTo(expected);
+        assertThat(service.findMembers("", "ADMIN", "", "createdAt", "desc", 0)).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -132,14 +133,14 @@ class AdminMemberServiceTest {
         var descending = new AdminMemberPageResponse(List.of(), 2, false);
         when(repository.findMembers("", Set.of(), sort, true, 0, 50)).thenReturn(ascending);
         when(repository.findMembers("", Set.of(), sort, false, 0, 50)).thenReturn(descending);
-        assertThat(service.findMembers("", "", sort, "asc", 0)).isEqualTo(ascending);
-        assertThat(service.findMembers("", "", sort, "desc", 0)).isEqualTo(descending);
+        assertThat(service.findMembers("", "", "", sort, "asc", 0)).isEqualTo(ascending);
+        assertThat(service.findMembers("", "", "", sort, "desc", 0)).isEqualTo(descending);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"invalid", "password", ""})
     void 지원하지_않는_정렬은_거부한다(String sort) {
-        assertThatThrownBy(() -> service.findMembers("", "", sort, "desc", 0))
+        assertThatThrownBy(() -> service.findMembers("", "", "", sort, "desc", 0))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(repository);
     }
@@ -147,18 +148,18 @@ class AdminMemberServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"up", "ASC", ""})
     void 지원하지_않는_정렬_방향은_거부한다(String order) {
-        assertThatThrownBy(() -> service.findMembers("", "", "createdAt", order, 0))
+        assertThatThrownBy(() -> service.findMembers("", "", "", "createdAt", order, 0))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(repository);
     }
 
     @Test
     void 잘못된_페이지_검색어_권한은_조회하지_않는다() {
-        assertThatThrownBy(() -> service.findMembers("", "", "createdAt", "desc", -1))
+        assertThatThrownBy(() -> service.findMembers("", "", "", "createdAt", "desc", -1))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.findMembers("a".repeat(101), "", "createdAt", "desc", 0))
+        assertThatThrownBy(() -> service.findMembers("a".repeat(101), "", "", "createdAt", "desc", 0))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.findMembers("", "OWNER", "createdAt", "desc", 0))
+        assertThatThrownBy(() -> service.findMembers("", "OWNER", "", "createdAt", "desc", 0))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(repository);
     }
@@ -176,7 +177,7 @@ class AdminMemberServiceTest {
         var expected = new AdminMemberPageResponse(List.of(), 3, false);
         when(repository.findMembers("", Set.of(MemberGrade.USER, MemberGrade.SPECIAL), "createdAt", false, 0, 50))
                 .thenReturn(expected);
-        assertThat(service.findMembers("", "USER,SPECIAL", "createdAt", "desc", 0))
+        assertThat(service.findMembers("", "USER,SPECIAL", "", "createdAt", "desc", 0))
                 .isEqualTo(expected);
     }
 
@@ -185,21 +186,22 @@ class AdminMemberServiceTest {
         var expected = new AdminMemberPageResponse(List.of(), 2, false);
         when(repository.findMembers("", Set.of(MemberGrade.SPECIAL), "createdAt", false, 0, 50))
                 .thenReturn(expected);
-        assertThat(service.findMembers("", "SPECIAL", "createdAt", "desc", 0)).isEqualTo(expected);
+        assertThat(service.findMembers("", "SPECIAL", "", "createdAt", "desc", 0))
+                .isEqualTo(expected);
     }
 
     @Test
     void 세_구분을_모두_고르면_구분_없이_조회한다() {
         var expected = new AdminMemberPageResponse(List.of(), 6, false);
         when(repository.findMembers("", Set.of(), "createdAt", false, 0, 50)).thenReturn(expected);
-        assertThat(service.findMembers("", "USER,SPECIAL,ADMIN", "createdAt", "desc", 0))
+        assertThat(service.findMembers("", "USER,SPECIAL,ADMIN", "", "createdAt", "desc", 0))
                 .isEqualTo(expected);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"user", "OWNER", "USER,", ",ADMIN", "USER,OWNER"})
     void 올바르지_않은_회원_구분은_거부한다(String role) {
-        assertThatThrownBy(() -> service.findMembers("", role, "createdAt", "desc", 0))
+        assertThatThrownBy(() -> service.findMembers("", role, "", "createdAt", "desc", 0))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(repository);
     }
@@ -303,7 +305,7 @@ class AdminMemberServiceTest {
                         eq(List.of(1L, 2L)), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(Map.of(1L, 12L));
 
-        var result = service.findMembers("", "", "createdAt", "desc", 0);
+        var result = service.findMembers("", "", "", "createdAt", "desc", 0);
 
         assertThat(result.items()).extracting(AdminMemberResponse::accessDays).containsExactly(12L, 0L);
         assertThat(result.total()).isEqualTo(2);

@@ -129,7 +129,6 @@ public class HeatmapController {
         return SharedSnapshotResponse.of(closes, closes.days().isEmpty() == false);
     }
 
-    /** from(포함하지 않음)~to(포함) 사이의 거래일 수 — 날짜는 yyyy-MM-dd. */
     /** GRAPH의 선이 쓴다. 하루 안의 두 시각 사이에 저장된 종목별 등락률을 한 번에 준다(코스피·코스닥 함께). */
     @GetMapping("/day-flow")
     public ResponseEntity<DayFlow> getDayFlow(
@@ -146,6 +145,7 @@ public class HeatmapController {
         return priceAdjustmentService.factorsBetween(from, to);
     }
 
+    /** from(포함하지 않음)~to(포함) 사이의 거래일 수 — 날짜는 yyyy-MM-dd. */
     @GetMapping("/trading-day-gap")
     public TradingDayGapResponse getTradingDayGap(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

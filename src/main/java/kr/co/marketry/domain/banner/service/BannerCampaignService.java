@@ -113,6 +113,9 @@ public class BannerCampaignService {
                 || (campaign.getEndsAt() != null && !campaign.getEndsAt().isAfter(campaign.getStartsAt()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "게시 시작·종료 시각을 확인해 주세요.");
         }
+        if (campaign.getEndsAt() != null && !campaign.getEndsAt().isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "종료 시각이 이미 지났습니다. 종료 시각을 다시 정해 주세요.");
+        }
         campaign.approve();
         return toResponse(repository.save(campaign), now);
     }
@@ -134,10 +137,9 @@ public class BannerCampaignService {
     public void deleteCampaign(long id) {
         BannerCampaign campaign = find(id);
         LocalDateTime now = now();
-        if (campaign.getApprovedAt() == null
-                || campaign.getEndsAt() == null
-                || campaign.getEndsAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "종료된 배너만 삭제할 수 있습니다.");
+        boolean ended = campaign.getEndsAt() != null && !campaign.getEndsAt().isAfter(now);
+        if (campaign.getApprovedAt() != null && ended == false) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "게시 중이거나 예약된 배너는 삭제할 수 없습니다.");
         }
         repository.delete(campaign);
     }

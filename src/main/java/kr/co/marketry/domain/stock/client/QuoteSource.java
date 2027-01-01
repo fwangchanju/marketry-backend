@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 
 /**
- * 일본·미국 시세와 환율을 주는 출처의 공통 창구. 수집기는 이 창구만 부르고 어느 출처인지 모른다. 출처는 {@link QuoteSources}가 설정값으로
+ * 일본·미국·대만(장중) 시세와 환율을 주는 출처의 공통 창구. 수집기는 이 창구만 부르고 어느 출처인지 모른다. 출처는 {@link QuoteSources}가 설정값으로
  * 고른다.
  *
  * <p>새 출처의 연결 코드가 지켜야 할 약속:

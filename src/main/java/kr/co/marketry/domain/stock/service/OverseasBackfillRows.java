@@ -13,11 +13,11 @@ import kr.co.marketry.domain.stock.entity.OverseasStockDaily;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 
 /** 야후 일봉을 저장할 줄로 바꾸는 계산. 일본과 미국의 과거 데이터 받기가 같이 쓴다. */
 final class OverseasBackfillRows {
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private OverseasBackfillRows() {}
 
@@ -75,8 +75,8 @@ final class OverseasBackfillRows {
                     new OverseasStockQuoteId(market, stockCode, bar.date().atTime(closeTime)),
                     close,
                     previous,
-                    close.subtract(previous).multiply(PERCENT).divide(previous, PRICE_SCALE, RoundingMode.HALF_UP),
-                    marketValueOf(latestValue, baseClose, close)));
+                    OverseasQuoteMath.changeRateOf(close, previous),
+                    OverseasQuoteMath.marketValueOf(latestValue, baseClose, close)));
         }
         return rows;
     }
@@ -109,25 +109,6 @@ final class OverseasBackfillRows {
                 .map(latestTime -> atLatestSnapshot(lastClose, latestTime))
                 .filter(row -> quotes.existsById(row.getId()) == false)
                 .ifPresent(quotes::save);
-    }
-
-    /** 시가총액 날짜의 종가. 그날 봉이 없으면 그 앞의 가장 가까운 봉을 쓰고, 그것도 없으면 첫 봉을 쓴다. */
-    static BigDecimal closeOn(List<DailyBar> bars, LocalDate date) {
-        if (bars.isEmpty()) {
-            throw new IllegalStateException("일봉이 없습니다");
-        }
-        BigDecimal close = bars.getFirst().close();
-        for (DailyBar bar : bars) {
-            if (bar.date().isAfter(date)) {
-                break;
-            }
-            close = bar.close();
-        }
-        return close;
-    }
-
-    static BigDecimal marketValueOf(BigDecimal latestValue, BigDecimal baseClose, BigDecimal price) {
-        return latestValue.multiply(price).divide(baseClose, 0, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal price(BigDecimal value) {

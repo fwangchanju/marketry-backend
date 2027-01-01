@@ -33,13 +33,14 @@ import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 미국 S&amp;P 500 종가를 야후에서 받아 하루에 한 번 저장한다.
+ * 미국 종목(S&amp;P 500과 큰 미국 상장 종목)의 종가를 야후에서 받아 하루에 한 번 저장한다.
  *
  * <p>정규장 종료 시각 + 대기 시간이 지난 뒤에만 저장한다. 종료 시각은 야후가 알려 주는 값이라 조기 마감일도 따른다. 받지 못한
  * 종목은 직전 값을 복사하지 않고 저장하지 않는다. 받은 종목이 90% 미만이거나 야후가 호출을 제한하면 아무것도 저장하지 않는다.
@@ -61,7 +62,6 @@ public class UsaQuoteCollector {
     // 지수가 빈 날을 찾아 다시 받는 구간.
     private static final int INDEX_LOOKBACK_DAYS = 14;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
@@ -303,7 +303,7 @@ public class UsaQuoteCollector {
                     client.fetchMarketValue(constituent.instrument(), day.minusDays(NEW_STOCK_LOOKBACK_DAYS), day);
             sleeper.accept(REQUEST_INTERVAL);
             baseMarketValue = marketValue.value();
-            baseClose = closeOn(bars, marketValue.date());
+            baseClose = OverseasQuoteMath.closeOn(bars, marketValue.date());
         } else {
             baseMarketValue = last.getTotalMarketValue();
             baseClose = lastClose;
@@ -324,8 +324,8 @@ public class UsaQuoteCollector {
                 new OverseasStockQuoteId(MARKET, symbol, snapshotTime),
                 price,
                 previousClose,
-                changeRateOf(price, previousClose),
-                marketValueOf(baseMarketValue, baseClose, today.close()));
+                OverseasQuoteMath.changeRateOf(price, previousClose),
+                OverseasQuoteMath.marketValueOf(baseMarketValue, baseClose, today.close()));
     }
 
     /**
@@ -340,14 +340,6 @@ public class UsaQuoteCollector {
                 client.fetchQuote(Instrument.stock(Country.US, symbol)).previousClose();
         sleeper.accept(REQUEST_INTERVAL);
         return previousClose;
-    }
-
-    static BigDecimal changeRateOf(BigDecimal price, BigDecimal previousClose) {
-        return price.subtract(previousClose).multiply(PERCENT).divide(previousClose, PRICE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    static BigDecimal marketValueOf(BigDecimal baseMarketValue, BigDecimal baseClose, BigDecimal price) {
-        return baseMarketValue.multiply(price).divide(baseClose, 0, RoundingMode.HALF_UP);
     }
 
     private static DailyBar barOn(List<DailyBar> bars, LocalDate date) {
@@ -368,18 +360,6 @@ public class UsaQuoteCollector {
             }
         }
         return found;
-    }
-
-    /** 시가총액 날짜의 종가. 그날 봉이 없으면 그 앞의 가장 가까운 봉을 쓰고, 그것도 없으면 첫 봉을 쓴다. */
-    static BigDecimal closeOn(List<DailyBar> bars, LocalDate date) {
-        BigDecimal close = bars.getFirst().close();
-        for (DailyBar bar : bars) {
-            if (bar.date().isAfter(date)) {
-                break;
-            }
-            close = bar.close();
-        }
-        return close;
     }
 
     private static void sleep(Duration duration) {

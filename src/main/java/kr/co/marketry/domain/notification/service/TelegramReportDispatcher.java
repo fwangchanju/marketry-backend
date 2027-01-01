@@ -29,10 +29,6 @@ public class TelegramReportDispatcher {
         return mapReportSender.sendLatestKoreaOnce();
     }
 
-    public boolean sendLatestJapan() {
-        return mapReportSender.sendLatestJapan();
-    }
-
     public MapReportSender.CloseSendResult sendLatestCloseOnce(MapReportSender.CloseMap map) {
         return mapReportSender.sendLatestCloseOnce(map);
     }

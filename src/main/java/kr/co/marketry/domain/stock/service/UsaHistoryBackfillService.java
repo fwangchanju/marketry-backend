@@ -27,6 +27,7 @@ import kr.co.marketry.domain.stock.repository.HistoryBackfillProgressRepository;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -173,7 +174,7 @@ public class UsaHistoryBackfillService {
         // 기록을 놓치지 않고, 그 기록의 날짜가 받은 일봉 안에 들어와 그날 종가로 환산할 수 있게 한다.
         MarketValue marketValue = marketValueOf(symbol, from, to);
         pause(CALL_INTERVAL);
-        BigDecimal baseClose = OverseasBackfillRows.closeOn(bars, marketValue.date());
+        BigDecimal baseClose = OverseasQuoteMath.closeOn(bars, marketValue.date());
         List<OverseasStockQuote> rows =
                 OverseasBackfillRows.toQuotes(MARKET, CLOSE_TIME, symbol, bars, marketValue.value(), baseClose, from);
         quotes.saveAll(rows);

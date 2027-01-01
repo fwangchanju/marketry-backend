@@ -340,4 +340,38 @@ class MineGroupServiceTest {
         order.verify(groupRepository).findLockedByIdAndUserIdAndMarket(31L, USER_ID, ClassificationMarket.KOREA);
         order.verify(stockGroupRepository).findLockedByIdUserIdAndGroupId(USER_ID, 31L);
     }
+
+    @Test
+    void createChild_소분류_아래에는_만들_수_없다() {
+        MineGroup major = MineGroup.createParent(USER_ID, ClassificationMarket.KOREA, "대");
+        MineGroup middle = MineGroup.createChild(USER_ID, "중", major);
+        MineGroup minor = MineGroup.createChild(USER_ID, "소", middle);
+        ReflectionTestUtils.setField(minor, "id", 12L);
+        when(groupRepository.findByIdAndUserIdAndMarket(12L, USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(Optional.of(minor));
+
+        assertThatThrownBy(() -> service.createChild(ClassificationMarket.KOREA, "더 아래", 12L))
+                .isInstanceOf(ConflictException.class);
+
+        verify(groupRepository, Mockito.never()).save(any());
+    }
+
+    @Test
+    void reparent_하위_그룹까지_3단계를_넘으면_옮기지_않는다() {
+        MineGroup target = groupWithId(MineGroup.createParent(USER_ID, ClassificationMarket.KOREA, "옮길 그룹"), 10L);
+        MineGroup child = groupWithId(MineGroup.createChild(USER_ID, "하위", target), 11L);
+        MineGroup major = groupWithId(MineGroup.createParent(USER_ID, ClassificationMarket.KOREA, "대"), 20L);
+        MineGroup middle = groupWithId(MineGroup.createChild(USER_ID, "중", major), 21L);
+        when(groupRepository.findAllByUserIdAndMarket(USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(List.of(target, child, major, middle));
+
+        assertThatThrownBy(() -> service.reparent(ClassificationMarket.KOREA, 10L, 21L))
+                .isInstanceOf(ConflictException.class);
+        assertThat(target.getParentId()).isNull();
+        assertThat(child.getDepth()).isEqualTo(1);
+
+        service.reparent(ClassificationMarket.KOREA, 10L, 20L);
+        assertThat(target.getParentId()).isEqualTo(20L);
+        assertThat(child.getDepth()).isEqualTo(2);
+    }
 }

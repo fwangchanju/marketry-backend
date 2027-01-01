@@ -32,6 +32,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -195,7 +196,7 @@ class JapanQuoteCollectorTest {
 
     @Test
     void 등락률은_전일_종가_기준_소수_둘째_자리로_반올림한다() {
-        assertThat(JapanQuoteCollector.changeRateOf(new BigDecimal("1022.00"), new BigDecimal("1131.50")))
+        assertThat(OverseasQuoteMath.changeRateOf(new BigDecimal("1022.00"), new BigDecimal("1131.50")))
                 .isEqualByComparingTo("-9.68");
     }
 

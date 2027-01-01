@@ -17,6 +17,7 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
+import kr.co.marketry.common.util.ImageSignature;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,11 +29,9 @@ public class ProfileImageProcessor {
     static final int OUTPUT_SIZE = 256;
     static final int MAX_SOURCE_SIDE = 4096;
     private static final float JPEG_QUALITY = 0.85f;
-    private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
-    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
 
     public byte[] toProfileJpeg(byte[] source) {
-        if (!startsWith(source, JPEG_SIGNATURE) && !startsWith(source, PNG_SIGNATURE)) {
+        if (!ImageSignature.isJpeg(source) && !ImageSignature.isPng(source)) {
             throw unsupportedImage(null);
         }
         BufferedImage decoded = decode(source);
@@ -97,18 +96,6 @@ public class ProfileImageProcessor {
         } finally {
             writer.dispose();
         }
-    }
-
-    private boolean startsWith(byte[] source, byte[] signature) {
-        if (source.length < signature.length) {
-            return false;
-        }
-        for (int index = 0; index < signature.length; index++) {
-            if (source[index] != signature[index]) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private ResponseStatusException unsupportedImage(Exception cause) {
