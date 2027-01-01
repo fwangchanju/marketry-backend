@@ -90,7 +90,42 @@ class BannerCampaignServiceTest {
 
         assertThatThrownBy(() -> service.deleteCampaign(1L))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("종료된 배너만 삭제할 수 있습니다.");
+                .hasMessageContaining("게시 중이거나 예약된 배너는 삭제할 수 없습니다.");
+    }
+
+    @Test
+    void deleteCampaign_예약된_배너는_삭제할_수_없고_승인_전_배너는_삭제한다() {
+        BannerCampaignRepository repository = mock(BannerCampaignRepository.class);
+        LocalDateTime now = LocalDateTime.now(Zone.KST.zoneId());
+        BannerCampaign campaign = BannerCampaign.draft(
+                BannerType.NOTICE, "공지", "내용", 100, false, null, null, null, now.plusDays(1), now.plusDays(8));
+        campaign.approve();
+        when(repository.findById(1L)).thenReturn(Optional.of(campaign));
+        BannerCampaignService service = new BannerCampaignService(
+                repository, mock(BannerRotationSettingRepository.class), mock(BannerImageProcessor.class));
+
+        assertThatThrownBy(() -> service.deleteCampaign(1L)).isInstanceOf(ResponseStatusException.class);
+
+        campaign.cancelApproval();
+        service.deleteCampaign(1L);
+
+        verify(repository).delete(campaign);
+    }
+
+    @Test
+    void approve_종료_시각이_지난_배너는_승인하지_않는다() {
+        BannerCampaignRepository repository = mock(BannerCampaignRepository.class);
+        LocalDateTime now = LocalDateTime.now(Zone.KST.zoneId());
+        BannerCampaign campaign = BannerCampaign.draft(
+                BannerType.NOTICE, "공지", "내용", 100, false, null, null, null, now.minusDays(2), now.minusDays(1));
+        when(repository.findById(1L)).thenReturn(Optional.of(campaign));
+        BannerCampaignService service = new BannerCampaignService(
+                repository, mock(BannerRotationSettingRepository.class), mock(BannerImageProcessor.class));
+
+        assertThatThrownBy(() -> service.approve(1L))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("종료 시각이 이미 지났습니다.");
+        assertThat(campaign.getApprovedAt()).isNull();
     }
 
     @Test
