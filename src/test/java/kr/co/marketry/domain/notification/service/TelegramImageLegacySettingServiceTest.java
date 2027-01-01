@@ -2,8 +2,6 @@ package kr.co.marketry.domain.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,62 +15,44 @@ import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.entity.DefaultPreference;
-import kr.co.marketry.domain.setting.entity.UserPreference;
 import kr.co.marketry.domain.setting.repository.DefaultPreferenceRepository;
-import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class TelegramImageLegacySettingServiceTest {
-    private final UserPreferenceRepository preferences = mock(UserPreferenceRepository.class);
     private final DefaultPreferenceRepository defaultPreferences = mock(DefaultPreferenceRepository.class);
     private final MineGroupRepository groups = mock(MineGroupRepository.class);
     private final MarketValueTierThresholdService tiers = mock(MarketValueTierThresholdService.class);
     private final TelegramImageLegacySettingService service = new TelegramImageLegacySettingService(
-            preferences,
-            defaultPreferences,
-            groups,
-            tiers,
-            new MarketryProperties("http://localhost", 7L, 8L),
-            new ObjectMapper());
+            defaultPreferences, groups, tiers, new MarketryProperties("http://localhost", 7L, 8L), new ObjectMapper());
 
     @Test
-    void 렌더러_소유자_설정과_발행된_업종_제외_경로를_읽는다() {
-        UserPreference owner = UserPreference.createEmpty(7L);
+    void 제외_업종은_상위_이름까지_이어_적고_시가총액_구간은_소유자_값을_쓴다() {
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
-        owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.sectorFilterEnabled\":false,"
-                + "\"korea.marketry.excludedSectorKeys\":[\"" + stableKey + "\"],\"korea.mine.topPickCount\":3}");
         MineGroup parent = MineGroup.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(parent, "id", 10L);
         MineGroup child = MineGroup.createChild(8L, "지주", parent, stableKey);
         ReflectionTestUtils.setField(child, "id", 11L);
         child.exclude();
-        when(preferences.findById(7L)).thenReturn(Optional.of(owner));
+        when(defaultPreferences.findById(1L)).thenReturn(Optional.empty());
         when(groups.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(parent, child));
         when(tiers.getValueTiers(7L)).thenReturn(List.of(new MarketValueTierItem(1L, "대형주", 0L, false)));
 
-        TelegramImageLegacySettingService.Response response = service.find();
+        TelegramImageLegacySettingService.Response response = service.findForCapture();
 
-        assertThat(response.preferences())
-                .containsEntry("korea.marketry.boxSizeMarketCapRatio", 45)
-                .containsEntry("korea.marketry.sectorFilterEnabled", false)
-                .doesNotContainKey("korea.mine.topPickCount");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융 > 지주"));
         assertThat(response.tiers()).extracting(MarketValueTierItem::label).containsExactly("대형주");
     }
 
     @Test
-    void 저장된_MARKETRY_기본값이_소유자_개인값보다_캡처에_우선한다() {
+    void 저장된_MARKETRY_기본값과_제외_업종을_캡처에_쓴다() {
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
-        UserPreference owner = UserPreference.createEmpty(7L);
-        owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.excludedSectorKeys\":[]}");
         DefaultPreference defaults = DefaultPreference.create();
         defaults.update("{\"marketry\":{\"boxSizeMarketCapRatio\":80,\"excludedSectorKeys\":[\"" + stableKey + "\"]}}");
         MineGroup group = MineGroup.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(group, "id", 10L);
         ReflectionTestUtils.setField(group, "stableKey", stableKey);
-        when(preferences.findById(7L)).thenReturn(Optional.of(owner));
         when(defaultPreferences.findById(1L)).thenReturn(Optional.of(defaults));
         when(groups.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(group));
         when(tiers.getValueTiers(7L)).thenReturn(List.of());
@@ -82,7 +62,6 @@ class TelegramImageLegacySettingServiceTest {
         assertThat(response.preferences()).containsEntry("boxSizeMarketCapRatio", 80);
         assertThat(response.preferences()).doesNotContainKey("stockLabelModeIndex");
         assertThat(response.excludedSectors()).containsExactly(List.of(stableKey.toString(), "금융"));
-        verify(preferences, never()).findById(7L);
     }
 
     @Test

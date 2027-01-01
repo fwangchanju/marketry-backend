@@ -26,13 +26,13 @@ class TelegramClientTest {
     private static final String BOT_TOKEN = "123456:SECRET-TOKEN";
 
     private final TelegramProperties properties =
-            new TelegramProperties(BOT_TOKEN, "chat", "dev-chat", 10, 15, 15, AverageMode.SIMPLE, true);
+            new TelegramProperties(BOT_TOKEN, "chat", "dev-chat", 10, 15, AverageMode.SIMPLE, true);
 
     private TelegramClient clientFailingWith(IOException failure) {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(once(), anything()).andRespond(withException(failure));
-        return new TelegramClient(properties, builder.build(), new ObjectMapper());
+        return new TelegramClient(properties, builder.build());
     }
 
     @Test
@@ -77,7 +77,7 @@ class TelegramClientTest {
         server.expect(once(), anything())
                 .andExpect(request -> body.set(((MockClientHttpRequest) request).getBodyAsString()))
                 .andRespond(withSuccess());
-        new TelegramClient(properties, builder.build(), new ObjectMapper()).sendMessage("chat", text);
+        new TelegramClient(properties, builder.build()).sendMessage("chat", text);
         return new ObjectMapper().readTree(body.get());
     }
 
@@ -113,22 +113,13 @@ class TelegramClientTest {
     }
 
     @Test
-    void sendMediaGroup_전송_크기는_사진_바이트_수의_합이다() {
-        TelegramClient client = clientFailingWith(new IOException("끊김"));
-
-        assertThatThrownBy(() -> client.sendMediaGroup("chat", List.of(new byte[100], new byte[250]), "caption"))
-                .isInstanceOf(TelegramSendException.class)
-                .hasMessageContaining("전송 350B");
-    }
-
-    @Test
     void sendPhoto_원인이_없는_실패는_원인_체인을_없음으로_적는다() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(once(), anything()).andRespond(request -> {
             throw new IllegalStateException("직접 던진 실패");
         });
-        TelegramClient client = new TelegramClient(properties, builder.build(), new ObjectMapper());
+        TelegramClient client = new TelegramClient(properties, builder.build());
 
         assertThatThrownBy(() -> client.sendPhoto("chat", new byte[1], null))
                 .isInstanceOf(TelegramSendException.class)

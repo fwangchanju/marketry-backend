@@ -90,10 +90,6 @@ public class MapReportSender {
         TELEGRAM_SEND_FAILED
     }
 
-    public boolean sendLatestJapan() {
-        return sendLatestJapanOnce() == JapanSendResult.SENT;
-    }
-
     public JapanSendResult sendLatestJapanOnce() {
         OverseasStockQuoteService.QuoteSnapshot snapshot;
         try {
@@ -397,7 +393,6 @@ public class MapReportSender {
     private Optional<CaptureResult> captureKoreaMap(Optional<RenderBasis> basis) {
         try {
             CaptureResult map = captureKoreaMapWithRetry(basis);
-            escalationPublisher.resolve(KOREA_MAP_ERROR_SOURCE);
             return Optional.of(map);
         } catch (EscalateException e) {
             escalationPublisher.report(KOREA_MAP_ERROR_SOURCE, e);

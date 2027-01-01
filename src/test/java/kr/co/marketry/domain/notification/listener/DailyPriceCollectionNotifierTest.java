@@ -49,7 +49,7 @@ class DailyPriceCollectionNotifierTest {
     private DailyPriceCollectionNotifier notifierFor(String developerChatId) {
         return new DailyPriceCollectionNotifier(
                 telegramClient,
-                new TelegramProperties("token", "chat", developerChatId, 10, 15, 15, AverageMode.SIMPLE, true));
+                new TelegramProperties("token", "chat", developerChatId, 10, 15, AverageMode.SIMPLE, true));
     }
 
     private DailyPriceCollectionFailedEvent failedEvent() {

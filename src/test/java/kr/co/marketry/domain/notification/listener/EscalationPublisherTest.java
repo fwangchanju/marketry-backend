@@ -21,7 +21,6 @@ class EscalationPublisherTest {
     void 봇은_매번_받고_채널은_하루_세번째에_시각과_함께_한번_받는다() {
         var failure = new EscalateException(ErrorCode.SCREENSHOT_CAPTURE_FAILED);
         publisher.report(failure, FIRST);
-        publisher.resolve("map-capture");
         publisher.report(
                 new EscalateException(ErrorCode.SCREENSHOT_CAPTURE_FAILED, new RuntimeException("다른 원인")),
                 FIRST.plusMinutes(10));

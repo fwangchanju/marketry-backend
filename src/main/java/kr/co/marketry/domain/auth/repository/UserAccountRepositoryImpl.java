@@ -139,11 +139,6 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
     }
 
     @Override
-    public long countMembers() {
-        return count(userAccount.id.isNotNull());
-    }
-
-    @Override
     public long countNonAdminMembers() {
         return count(userAccount.role.ne(Role.ADMIN));
     }

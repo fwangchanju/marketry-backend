@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.common.exception.EscalateException;
 import kr.co.marketry.domain.notification.client.TelegramClient;
@@ -57,7 +56,7 @@ class MapReportSenderTest {
     private final EscalationPublisher escalationPublisher = mock(EscalationPublisher.class);
     private final RenderBasisResolver renderBasisResolver = mock(RenderBasisResolver.class);
     private final TelegramProperties properties =
-            new TelegramProperties("token", "chat", "developer", 5, 30, 15, AverageMode.SIMPLE, true);
+            new TelegramProperties("token", "chat", "developer", 5, 30, AverageMode.SIMPLE, true);
     private final MapReportSender sender = new MapReportSender(
             screenshotClient,
             telegramClient,
@@ -97,7 +96,7 @@ class MapReportSenderTest {
         assertThat(sender.send(DATA_TIME)).isFalse();
 
         verify(screenshotClient, never()).captureWithRows(any(), any(), any());
-        verify(telegramClient, never()).sendMediaGroup(any(), any(), any());
+        verify(telegramClient, never()).sendPhoto(any(), any(), any());
         verifyNoInteractions(escalationPublisher);
     }
 
@@ -246,7 +245,7 @@ class MapReportSenderTest {
         when(groupRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
                 .thenReturn("기술 +4.5%\n금융 +4.2%");
 
-        assertThat(sender.sendLatestJapan()).isTrue();
+        assertThat(sender.sendLatestJapanOnce()).isEqualTo(MapReportSender.JapanSendResult.SENT);
 
         verify(telegramClient).sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 #테스트 (20분 지연)\n기술 +4.5%\n금융 +4.2%");
         verify(screenshotClient, never())
@@ -292,7 +291,7 @@ class MapReportSenderTest {
 
     @Test
     void 일본_일회성_발송은_시세가_없으면_발송하지_않는다() {
-        assertThat(sender.sendLatestJapan()).isFalse();
+        assertThat(sender.sendLatestJapanOnce()).isEqualTo(MapReportSender.JapanSendResult.NO_QUOTES);
 
         verify(screenshotClient, never()).captureWithRows(any(), any(), any());
         verify(telegramClient, never()).sendPhoto(any(), any(), any());
@@ -320,7 +319,6 @@ class MapReportSenderTest {
 
         verify(telegramClient).sendPhoto("chat", JAPAN_MAP_IMAGE, "#닛케이 (20분 지연)\n기술 +4.5%\n금융 +4.2%");
         verify(telegramClient, never()).sendPhoto(eq("chat"), eq(MAP_IMAGE), anyString());
-        verify(telegramClient, never()).sendMediaGroup(any(), any(), any());
     }
 
     @Test
@@ -599,7 +597,6 @@ class MapReportSenderTest {
                         ROW_SELECTOR);
         verify(escalationPublisher).report("국내 지도", failure);
         verify(telegramClient, never()).sendPhoto(any(), any(), any());
-        verify(telegramClient, never()).sendMediaGroup(any(), any(), any());
     }
 
     @Test
@@ -674,15 +671,6 @@ class MapReportSenderTest {
         assertThat(RenderTarget.MAP_MOBILE.selector()).isEqualTo("[data-captureid='map-mobile-capture']");
         assertThat(RenderTarget.JAPAN_MAP_MOBILE.path()).isEqualTo("/map/japan?capture=mobile");
         assertThat(RenderTarget.JAPAN_MAP_MOBILE.selector()).isEqualTo("[data-captureid='map-mobile-capture']");
-    }
-
-    @Test
-    void 마켓_세그먼트는_프론트_지도_주소와_맞다() {
-        // 프론트에 없는 주소(옛 /map/allstock)를 열면 캡처 요소가 없어 스크린샷이 타임아웃으로 실패한다.
-        assertThat(RenderTarget.marketSegment(MarketQuery.ALL_STOCK)).isEqualTo("korea");
-        assertThat(RenderTarget.marketSegment(MarketQuery.KOSPI)).isEqualTo("korea/kospi");
-        assertThat(RenderTarget.marketSegment(MarketQuery.KOSDAQ)).isEqualTo("korea/kosdaq");
-        assertThat(RenderTarget.marketSegment(Market.KOSPI)).isEqualTo("korea/kospi");
     }
 
     @Test

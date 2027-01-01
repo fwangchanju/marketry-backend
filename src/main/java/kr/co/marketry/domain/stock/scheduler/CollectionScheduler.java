@@ -158,7 +158,6 @@ public class CollectionScheduler {
         boolean success = true;
         try {
             task.run();
-            escalationPublisher.resolve(collectorName);
         } catch (Exception e) {
             if ("시장스냅샷".equals(collectorName)) {
                 lastCollectionFailureCode = e instanceof BusinessException businessException

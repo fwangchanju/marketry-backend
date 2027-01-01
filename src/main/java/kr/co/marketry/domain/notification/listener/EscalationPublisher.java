@@ -43,10 +43,6 @@ public class EscalationPublisher {
         report(source, e, LocalDateTime.now(Zone.KST.zoneId()));
     }
 
-    public synchronized void resolve(String source) {
-        // 일일 집계는 성공 후에도 유지한다.
-    }
-
     synchronized void report(EscalateException e, LocalDateTime now) {
         report(null, e, now);
     }

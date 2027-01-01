@@ -33,16 +33,6 @@ public class UserPreferenceService {
                 .orElseGet(Map::of);
     }
 
-    @Transactional
-    public void replacePreferences(Map<String, Object> payload) {
-        Long userId = CurrentUser.requireId();
-        String json = toJson(payload == null ? Map.of() : payload);
-        UserPreference preference =
-                userPreferenceRepository.findById(userId).orElseGet(() -> UserPreference.createEmpty(userId));
-        preference.overwrite(json);
-        userPreferenceRepository.save(preference);
-    }
-
     /** 보낸 항목만 바꾸고 나머지 저장값은 그대로 둔다. */
     @Transactional
     public void changePreferences(PreferenceChangeRequest request) {

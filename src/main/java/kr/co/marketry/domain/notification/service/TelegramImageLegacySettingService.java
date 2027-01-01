@@ -17,19 +17,15 @@ import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.repository.DefaultPreferenceRepository;
-import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 저장된 발송값이 없을 때 렌더러가 사용하던 소유자 설정과 MARKETRY 제외 업종을 읽는다. */
+/** 렌더러가 텔레그램 이미지를 그릴 때 쓰는 MARKETRY 기본값과 제외 업종, 시가총액 구간을 읽는다. */
 @Service
 @RequiredArgsConstructor
 public class TelegramImageLegacySettingService {
-    /** 한국 MARKETRY 저장 이름의 앞머리(화면의 저장 이름 규칙 시장.모드.항목, 2026-12-07). */
-    private static final String MARKETRY_PREFIX = "korea.marketry.";
-
     /** 지도 태그 — 기본값에는 국가 이름을 붙여 두고, 발송값에는 다른 항목처럼 이름만 쓴다. */
     private static final String DEFAULT_GROUP_TAGS_KEY = "korea.sectorTags";
 
@@ -58,7 +54,6 @@ public class TelegramImageLegacySettingService {
             "topPickEnabled",
             "sectorLinkIconEnabled");
 
-    private final UserPreferenceRepository preferences;
     private final DefaultPreferenceRepository defaultPreferences;
     private final MineGroupRepository groups;
     private final MarketValueTierThresholdService tiers;
@@ -68,32 +63,15 @@ public class TelegramImageLegacySettingService {
     public record Response(
             Map<String, Object> preferences, List<List<Object>> excludedSectors, List<MarketValueTierItem> tiers) {}
 
-    @Transactional(readOnly = true)
-    public Response find() {
-        return find(false);
-    }
-
     /** 텔레그램 렌더러에는 소유자 개인값을 섞지 않고 MARKETRY 기본값만 제공한다. */
     @Transactional(readOnly = true)
     public Response findForCapture() {
-        return find(true);
-    }
-
-    private Response find(boolean useDefaults) {
         Long ownerId = properties.ownerUserId();
         Long publishedId = properties.publishedUserId();
-        Map<String, Object> stored = useDefaults || ownerId == null
-                ? Map.of()
-                : preferences
-                        .findById(ownerId)
-                        .map(preference -> parse(preference.getPayload()))
-                        .orElseGet(Map::of);
-        Map<String, Object> defaultPayload = useDefaults
-                ? defaultPreferences
-                        .findById(1L)
-                        .map(preference -> parse(preference.getPayload()))
-                        .orElseGet(Map::of)
-                : Map.of();
+        Map<String, Object> defaultPayload = defaultPreferences
+                .findById(1L)
+                .map(preference -> parse(preference.getPayload()))
+                .orElseGet(Map::of);
         Map<String, Object> marketryDefaults = defaultPayload.get("marketry") instanceof Map<?, ?> map
                 ? objectMapper.convertValue(map, new TypeReference<>() {})
                 : Map.of();
@@ -102,9 +80,7 @@ public class TelegramImageLegacySettingService {
                 : groups.findAllByUserIdAndMarket(publishedId, ClassificationMarket.KOREA);
         Map<Long, MineGroup> byId = new HashMap<>();
         all.forEach(group -> byId.put(group.getId(), group));
-        Object configuredKeys = useDefaults
-                ? marketryDefaults.get("excludedSectorKeys")
-                : stored.get(MARKETRY_PREFIX + "excludedSectorKeys");
+        Object configuredKeys = marketryDefaults.get("excludedSectorKeys");
         Set<String> excludedKeys = configuredKeys instanceof List<?> list
                 ? list.stream()
                         .filter(String.class::isInstance)
@@ -127,22 +103,12 @@ public class TelegramImageLegacySettingService {
                 .toList();
         List<MarketValueTierItem> ownerTiers =
                 ownerId == null ? tiers.getDefaultValueTiers() : tiers.getValueTiers(ownerId);
-        // 기본값(렌더러)은 항목 이름으로, 소유자 저장값(관리 화면)은 저장 이름(korea.marketry.항목) 그대로 돌려준다.
         Map<String, Object> imagePreferences = new HashMap<>();
-        if (useDefaults) {
-            marketryDefaults.forEach((key, value) -> {
-                if (IMAGE_ITEMS.contains(key)) imagePreferences.put(key, value);
-            });
-        } else {
-            IMAGE_ITEMS.forEach(item -> {
-                String key = MARKETRY_PREFIX + item;
-                if (stored.containsKey(key)) imagePreferences.put(key, stored.get(key));
-            });
-        }
+        marketryDefaults.forEach((key, value) -> {
+            if (IMAGE_ITEMS.contains(key)) imagePreferences.put(key, value);
+        });
         // 지도 태그는 기본값에 "korea.sectorTags"로 두고 발송값에는 다른 항목처럼 이름만 "sectorTags"로 보낸다.
-        Object sectorTags = useDefaults
-                ? marketryDefaults.get(DEFAULT_GROUP_TAGS_KEY)
-                : stored.get(MARKETRY_PREFIX + GROUP_TAGS_ITEM);
+        Object sectorTags = marketryDefaults.get(DEFAULT_GROUP_TAGS_KEY);
         if (sectorTags != null) imagePreferences.put(GROUP_TAGS_ITEM, sectorTags);
         return new Response(imagePreferences, excluded, ownerTiers);
     }

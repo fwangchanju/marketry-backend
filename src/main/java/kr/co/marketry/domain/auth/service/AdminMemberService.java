@@ -66,11 +66,6 @@ public class AdminMemberService {
     private final VisitorDailyRepository visitorDailyRepository;
 
     @Transactional(readOnly = true)
-    public AdminMemberPageResponse findMembers(String query, String role, String sort, String order, int page) {
-        return findMembers(query, role, "", sort, order, page);
-    }
-
-    @Transactional(readOnly = true)
     public AdminMemberPageResponse findMembers(
             String query, String role, String issuer, String sort, String order, int page) {
         String keyword = query.trim();

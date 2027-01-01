@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class TelegramPropertiesTest {
 
     private TelegramProperties withDeveloperChatId(String developerChatId) {
-        return new TelegramProperties("token", "chat", developerChatId, 10, 15, 15, AverageMode.SIMPLE, true);
+        return new TelegramProperties("token", "chat", developerChatId, 10, 15, AverageMode.SIMPLE, true);
     }
 
     @Test

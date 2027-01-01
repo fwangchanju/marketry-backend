@@ -25,7 +25,6 @@ public class AdminClientMetricCleanupScheduler {
         try {
             repository.purgeBefore(before);
             loginFunnelService.purgeBefore(before);
-            escalationPublisher.resolve("화면 기록·로그인 단계 정리");
         } catch (Exception e) {
             escalationPublisher.report(
                     "화면 기록·로그인 단계 정리", EscalateException.wrap(ErrorCode.CLIENT_METRIC_CLEANUP_FAILED, e));

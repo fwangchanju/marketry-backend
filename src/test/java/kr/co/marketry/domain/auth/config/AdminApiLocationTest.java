@@ -28,7 +28,6 @@ class AdminApiLocationTest {
             "/api/map",
             "/api/mine",
             "/api/settings",
-            "/api/custom",
             "/api/japan",
             "/api/usa",
             "/api/taiwan",

@@ -58,11 +58,4 @@ public class ColorScaleThreshold {
         entity.updatedAt = now;
         return entity;
     }
-
-    public void update(BigDecimal thresholdPercent, String color, ColorLabel colorLabel) {
-        this.thresholdPercent = thresholdPercent;
-        this.color = color;
-        this.colorLabel = colorLabel;
-        this.updatedAt = LocalDateTime.now(Zone.KST.zoneId());
-    }
 }
