@@ -28,15 +28,15 @@ class MarketEventServiceTest {
 
     @Test
     void 공지_파일에_없는_지연_개장과_임시_휴장은_한국_시간표로_더한다() {
-        LocalDate exam = LocalDate.of(2027, 11, 18);
-        LocalDate closed = LocalDate.of(2027, 11, 19);
+        LocalDate late = LocalDate.of(2027, 10, 20);
+        LocalDate closed = LocalDate.of(2027, 10, 21);
         givenCalendars(
-                trading(exam, "10:00"), MarketCalendar.create(Country.KR, closed, MarketCalendarStatus.HOLIDAY, null));
+                trading(late, "10:00"), MarketCalendar.create(Country.KR, closed, MarketCalendarStatus.HOLIDAY, null));
 
-        List<MarketEvent> events = service.createResponse(exam).events();
+        List<MarketEvent> events = service.createResponse(late).events();
 
-        assertThat(koreaIds(events, exam)).containsExactly("market:2027-11-18|한국|lateOpen|지연 개장");
-        assertThat(koreaIds(events, closed)).containsExactly("market:2027-11-19|한국|closed|휴장");
+        assertThat(koreaIds(events, late)).containsExactly("market:2027-10-20|한국|lateOpen|지연 개장");
+        assertThat(koreaIds(events, closed)).containsExactly("market:2027-10-21|한국|closed|휴장");
     }
 
     @Test

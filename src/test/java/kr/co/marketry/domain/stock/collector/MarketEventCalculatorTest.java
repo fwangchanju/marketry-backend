@@ -58,7 +58,7 @@ class MarketEventCalculatorTest {
     void 미국_조기_폐장은_다음_날_새벽이고_번호는_캘린더의_열쇠와_같다() {
         MarketEvent event = find("market:2027-11-26|미국|earlyClose|익일 03:00 폐장");
 
-        assertThat(event.title()).isEqualTo("13:00 ET 폐장");
+        assertThat(event.title()).isEqualTo("추수감사절 다음 날 (조기 폐장)");
         assertThat(event.koreaTime()).hasToString("2027-11-27T03:00+09:00");
     }
 
