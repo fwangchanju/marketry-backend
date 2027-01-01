@@ -1,6 +1,7 @@
 package kr.co.marketry.domain.stock.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
@@ -49,6 +50,9 @@ public interface OverseasStockQuoteRepository
     boolean existsByIdMarketAndIdStockCode(String market, String stockCode);
 
     List<OverseasStockQuote> findAllByIdMarketAndIdSnapshotTime(String market, LocalDateTime snapshotTime);
+
+    List<OverseasStockQuote> findAllByIdMarketAndIdSnapshotTimeInAndIdStockCodeIn(
+            String market, Collection<LocalDateTime> snapshotTimes, Collection<String> stockCodes);
 
     Optional<OverseasStockQuote> findFirstByIdMarketOrderByIdSnapshotTimeDesc(String market);
 

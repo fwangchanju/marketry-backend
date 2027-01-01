@@ -3,7 +3,10 @@ package kr.co.marketry.domain.stock.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
 import kr.co.marketry.domain.stock.entity.OverseasStockQuote;
@@ -39,6 +42,19 @@ public class OverseasStockQuoteService {
                 .map(Quote::from)
                 .toList();
         return new QuoteSnapshot(snapshotTime, quotes);
+    }
+
+    /** 여러 시각의 시세를 한 번에 읽어 시각별로 돌려준다. 시세가 없는 시각은 담지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<LocalDateTime, List<Quote>> findQuotesByTime(
+            String market, Collection<LocalDateTime> snapshotTimes, Collection<String> stockCodes) {
+        validateMarket(market);
+        return repository
+                .findAllByIdMarketAndIdSnapshotTimeInAndIdStockCodeIn(market, snapshotTimes, stockCodes)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        quote -> quote.getId().getSnapshotTime(),
+                        Collectors.mapping(Quote::from, Collectors.toList())));
     }
 
     @Transactional(readOnly = true)
