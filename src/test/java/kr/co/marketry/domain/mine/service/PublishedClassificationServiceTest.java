@@ -6,12 +6,12 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.UUID;
-import kr.co.marketry.domain.mine.entity.MineSector;
-import kr.co.marketry.domain.mine.entity.MineStockSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
+import kr.co.marketry.domain.mine.entity.MineStockGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.stock.repository.OverseasClassificationCategoryRepository;
 import org.junit.jupiter.api.Test;
@@ -21,30 +21,30 @@ class PublishedClassificationServiceTest {
 
     private static final long PUBLISHED_ID = 900000L;
 
-    private final MineSectorRepository sectors = mock(MineSectorRepository.class);
-    private final MineStockSectorRepository stocks = mock(MineStockSectorRepository.class);
+    private final MineGroupRepository groups = mock(MineGroupRepository.class);
+    private final MineStockGroupRepository stocks = mock(MineStockGroupRepository.class);
     private final PublishedClassificationService service = new PublishedClassificationService(
             new MarketryProperties("http://localhost", 1L, PUBLISHED_ID),
-            sectors,
+            groups,
             stocks,
             mock(MineSnapshotRepository.class),
             mock(OverseasClassificationCategoryRepository.class));
 
     @Test
     void 발행_계정의_그_시장_업종을_경로로_돌려준다() {
-        MineSector root = MineSector.createParent(PUBLISHED_ID, ClassificationMarket.USA, "금융");
+        MineGroup root = MineGroup.createParent(PUBLISHED_ID, ClassificationMarket.USA, "금융");
         ReflectionTestUtils.setField(root, "id", 10L);
-        MineSector child = MineSector.createChild(PUBLISHED_ID, "은행", root);
+        MineGroup child = MineGroup.createChild(PUBLISHED_ID, "은행", root);
         ReflectionTestUtils.setField(child, "id", 11L);
-        MineSector leaf = MineSector.createChild(PUBLISHED_ID, "지역 은행", child);
+        MineGroup leaf = MineGroup.createChild(PUBLISHED_ID, "지역 은행", child);
         ReflectionTestUtils.setField(leaf, "id", 12L);
-        when(sectors.findAllByUserIdAndMarket(PUBLISHED_ID, ClassificationMarket.USA))
+        when(groups.findAllByUserIdAndMarket(PUBLISHED_ID, ClassificationMarket.USA))
                 .thenReturn(List.of(root, child, leaf));
         when(stocks.findAllByIdUserIdAndMarket(PUBLISHED_ID, ClassificationMarket.USA))
                 .thenReturn(List.of(
-                        MineStockSector.create(PUBLISHED_ID, ClassificationMarket.USA, "JPM", 11L),
-                        MineStockSector.create(PUBLISHED_ID, ClassificationMarket.USA, "RF", 12L),
-                        MineStockSector.create(PUBLISHED_ID, ClassificationMarket.USA, "BRK-B", 10L)));
+                        MineStockGroup.create(PUBLISHED_ID, ClassificationMarket.USA, "JPM", 11L),
+                        MineStockGroup.create(PUBLISHED_ID, ClassificationMarket.USA, "RF", 12L),
+                        MineStockGroup.create(PUBLISHED_ID, ClassificationMarket.USA, "BRK-B", 10L)));
 
         assertThat(service.findClassifications(ClassificationMarket.USA))
                 .containsEntry("JPM", new PublishedClassificationService.Classification("금융", "은행", null))

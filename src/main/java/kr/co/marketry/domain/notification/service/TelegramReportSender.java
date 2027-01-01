@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 // target()/buildText()/captureQueryValues()만 구현하면 된다. 발송 여부(발송 주기 게이팅, 데이터 존재
 // 여부 등) 판단은 호출부(CollectionScheduler) 책임 — 여기선 호출되면 무조건 캡처+발송한다. query는
 // "무엇을 요청받았는지"(KOSPI/KOSDAQ/ALL_STOCK)를 그대로 표현할 뿐, 이걸 캡처할 화면 목록으로 어떻게
-// 펼칠지는 화면 구조가 sender마다 달라서(맵은 마켓별로 따로, 섹터는 ALL_STOCK 하나로 합쳐서 보여줌)
+// 펼칠지는 화면 구조가 sender마다 달라서(맵은 마켓별로 따로, 그룹은 ALL_STOCK 하나로 합쳐서 보여줌)
 // captureQueryValues()에서 각자 정한다. 캡처 결과는 서로 합치지 않고 각각 별개 사진으로 앨범
 // (sendMediaGroup) 하나에 담아 알림 1번으로 보낸다.
 @Slf4j

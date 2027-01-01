@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * (마켓, 시각) 하나 단위의 종목코드 → 가격 캐시. buildSectorTree/buildDefaultHeatmap이 매번
+ * (마켓, 시각) 하나 단위의 종목코드 → 가격 캐시. buildGroupTree/buildDefaultHeatmap이 매번
  * SectorPriceSnapshotService로 가격 행을 DB에서 새로 읽던 것을 캐시로 감싼다.
  *
  * <p>SectorPriceSnapshotService 안에 두지 않고 별도 빈으로 분리했다 — Spring {@code @Cacheable}은
@@ -34,7 +34,7 @@ public class SectorPriceCacheService {
 
     /**
      * 빈 결과는 캐시하지 않는다 — 수집 커밋 전에 어떤 시각을 조회하면 빈 맵이 그대로 2시간 동안 굳어
-     * 버려서, 그 시각은 그동안 지도·섹터·텔레그램 전부 빈다. 과거 시각의 가격 행은 개장 시각을 다시 받을
+     * 버려서, 그 시각은 그동안 지도·그룹·텔레그램 전부 빈다. 과거 시각의 가격 행은 개장 시각을 다시 받을
      * 때만 바뀌고, 그때는 수집기가 {@link #evict}로 비운다.
      */
     @Cacheable(

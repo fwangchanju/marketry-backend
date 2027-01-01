@@ -14,7 +14,7 @@ import java.util.List;
  */
 public record HeatmapResponse(
         LocalDateTime snapshotTime,
-        List<HeatmapSectorNode> items,
+        List<HeatmapGroupNode> items,
         MarketOverviewItem marketOverview,
         LocalDateTime taxonomyUpdatedAt,
         LocalDateTime afterHoursStart,

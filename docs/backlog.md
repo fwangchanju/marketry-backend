@@ -600,7 +600,7 @@ suffix가 붙는다. KRX와 NXT 중 유리한 쪽 호가를 알아서 물어다 
 |---|---|
 | `MarketSnapshotCollector.toSectorPriceEntity` | 키움 `flu_rt`를 그대로 `change_rate`에 **저장** |
 | `MarketMapQueryService.toMarketMapItem` | 그 값을 읽어 `MarketMapItem.changeRate`로 |
-| ~~`MarketMapCategoryChangeRateSnapshotService.computeRawSums`~~ | (집계 테이블 제거로 없어졌다 — 지금은 `SectorTierAggregationService`가 조회 시점에 합산) |
+| ~~`MarketMapCategoryChangeRateSnapshotService.computeRawSums`~~ | (집계 테이블 제거로 없어졌다 — 지금은 `GroupTierAggregationService`가 조회 시점에 합산) |
 
 **중간에 다른 출처가 끼어들지 않는다.** 저장 시점의 한 줄을 바꾸면 지도 박스, 카테고리 가중평균,
 섹터 페이지, 텔레그램 캡션이 전부 따라온다. 계획의 전제 중 가장 불확실했던 부분인데, 다행히 좁다.

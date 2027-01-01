@@ -160,7 +160,7 @@ public class SectorPriceSnapshotService {
         CalendarDayTimes times =
                 marketCalendarTimeService.resolveTradingDays(List.of(date)).get(date);
         if (times == null) {
-            log.debug("[섹터가격스냅샷정리] 확인된 거래일이 아니어서 생략 | context : {}", date);
+            log.debug("[그룹가격스냅샷정리] 확인된 거래일이 아니어서 생략 | context : {}", date);
             return;
         }
         List<SnapshotDaySummary> summaries = sectorPriceSnapshotRepository.findSnapshotDaySummaries(
@@ -170,10 +170,10 @@ public class SectorPriceSnapshotService {
                 .flatMap(summary -> summary.closingSnapshot().stream())
                 .toList();
         if (retained.isEmpty()) {
-            log.debug("[섹터가격스냅샷정리] 이미 정리됐거나 종가 후보가 없어 생략 | context : {}", date);
+            log.debug("[그룹가격스냅샷정리] 이미 정리됐거나 종가 후보가 없어 생략 | context : {}", date);
             return;
         }
         long deletedCount = sectorPriceSnapshotRepository.deleteSnapshotsForDate(date, retained);
-        log.info("[섹터가격스냅샷정리] 삭제완료 | context : {}|{}", date, deletedCount);
+        log.info("[그룹가격스냅샷정리] 삭제완료 | context : {}|{}", date, deletedCount);
     }
 }

@@ -33,14 +33,14 @@ public class SnapshotRetentionScheduler {
 
     @Scheduled(cron = "0 0 4 * * *", zone = KST_ZONE_ID)
     public void cleanupSnapshots() {
-        run("섹터가격스냅샷정리 대상 조회", () -> cleanupSnapshots(KstClock.now().toLocalDate()));
+        run("그룹가격스냅샷정리 대상 조회", () -> cleanupSnapshots(KstClock.now().toLocalDate()));
     }
 
     void cleanupSnapshots(LocalDate today) {
         var dates = sectorPriceSnapshotService.findCleanupDates(today, RETAINED_TRADING_DAYS);
         log.info("스냅샷 정리 배치 시작: days={}", dates.size());
         for (LocalDate date : dates) {
-            run("섹터가격스냅샷정리 " + date, () -> sectorPriceSnapshotService.cleanupSnapshotsForDate(date));
+            run("그룹가격스냅샷정리 " + date, () -> sectorPriceSnapshotService.cleanupSnapshotsForDate(date));
         }
         run("일본시세정리", () -> japanQuoteRetentionService.cleanup(RETAINED_TRADING_DAYS));
         run("미국시세정리", () -> japanQuoteRetentionService.cleanupUsa(RETAINED_TRADING_DAYS));

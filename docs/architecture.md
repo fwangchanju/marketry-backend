@@ -70,7 +70,7 @@ REST API (화면)      domain/notification
 - 도메인 간 순환 금지. 순환이 생기면 이벤트로 끊는다
   - 실제 사례: `StockInfoCollector`(stock)가 새 업종을 만들면 전 사용자에게 섹터를 만들어야 하는데,
     `stock → auth/mine` 직접 의존은 역방향과 순환이 된다. 그래서
-    `common/event/IndustryInfoCreatedEvent`를 발행하고 `IndustrySectorPropagationService`가 수신한다
+    `common/event/IndustryInfoCreatedEvent`를 발행하고 `IndustryGroupPropagationService`가 수신한다
 - `view`는 다른 도메인을 읽기만 한다. `view`가 데이터를 만들거나 바꾸지 않는다
 - 외부 API 클라이언트는 소비하는 도메인에 귀속시킨다
   (`KiwoomApiClient` → `domain/stock/client`, `TelegramClient` → `domain/notification/client`)

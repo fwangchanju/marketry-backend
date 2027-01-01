@@ -41,7 +41,7 @@ class UsaClassificationSeedTest {
     }
 
     @Test
-    void 섹터와_업종_이름은_시장_안에서_겹치지_않는다() {
+    void 그룹과_업종_이름은_시장_안에서_겹치지_않는다() {
         List<String> names = new ArrayList<>(roots);
         industries.forEach(pair -> names.add(pair[1]));
 
@@ -49,12 +49,12 @@ class UsaClassificationSeedTest {
     }
 
     @Test
-    void 섹터_11개와_미분류가_있다() {
+    void 그룹_11개와_미분류가_있다() {
         assertThat(roots).hasSize(12).contains("미분류");
     }
 
     @Test
-    void 모든_구성종목이_업종에_배정되고_업종은_자기_섹터_아래에_있다() {
+    void 모든_구성종목이_업종에_배정되고_업종은_자기_그룹_아래에_있다() {
         Set<String> industryKeys = new HashSet<>();
         industries.forEach(pair -> industryKeys.add(pair[0] + "/" + pair[1]));
         Set<String> constituents = new HashSet<>();
@@ -94,12 +94,12 @@ class UsaClassificationSeedTest {
         return result;
     }
 
-    // 업종 VALUES 줄은 (섹터, 업종) 두 칸이고 종목 줄은 ('USA', 티커, 섹터, 업종) 네 칸이라 정규식이 서로 겹치지 않는다.
+    // 업종 VALUES 줄은 (그룹, 업종) 두 칸이고 종목 줄은 ('USA', 티커, 그룹, 업종) 네 칸이라 정규식이 서로 겹치지 않는다.
     private List<String[]> pairs() {
         List<String[]> result = new ArrayList<>();
         Matcher matcher = PAIR.matcher(sql);
         while (matcher.find()) {
-            // 루트 줄 ('USA', 섹터)도 두 칸이라 업종에서 뺀다.
+            // 루트 줄 ('USA', 그룹)도 두 칸이라 업종에서 뺀다.
             if (matcher.group(1).equals(MARKET)) continue;
             result.add(new String[] {
                 matcher.group(1).replace("''", "'"), matcher.group(2).replace("''", "'")

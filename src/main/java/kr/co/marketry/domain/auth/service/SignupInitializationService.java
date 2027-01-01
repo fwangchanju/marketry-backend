@@ -2,7 +2,7 @@ package kr.co.marketry.domain.auth.service;
 
 import kr.co.marketry.common.event.UserSignedUpEvent;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.ProtectedGroupService;
 import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
 import kr.co.marketry.domain.setting.entity.UserPreference;
@@ -25,7 +25,7 @@ public class SignupInitializationService {
     private final JdbcTemplate jdbcTemplate;
     private final MarketValueTierThresholdRepository marketValueTierThresholdRepository;
     private final UserPreferenceRepository userPreferenceRepository;
-    private final ProtectedSectorService protectedSectorService;
+    private final ProtectedGroupService protectedGroupService;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
 
     /** 템플릿 계정(user_id = 1)의 시가총액 구간만 신규 사용자에게 복제한다. 업종 분류, 종목 배정, 별칭, 스냅샷 이력, 저장 설정, 색상 구간은 복제하지 않아 빈 상태로 시작한다. */
@@ -50,7 +50,7 @@ public class SignupInitializationService {
                         .toList());
         copyPreference(userId);
         // 새 회원에게도 보호 업종(신규 상장·거래 정지·미분류)이 처음부터 있게 한다.
-        protectedSectorService.ensureForUser(userId, ClassificationMarket.KOREA);
+        protectedGroupService.ensureForUser(userId, ClassificationMarket.KOREA);
         // 지금 거래 정지로 제외 중인 종목도 처음부터 거래 정지 업종에 둔다.
         suspendedStockClassificationService.applyCurrentExclusionsToUser(userId);
     }

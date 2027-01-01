@@ -15,23 +15,23 @@ public enum ClassificationMarket {
     // 대만 종목코드는 일본과 같은 숫자 네 자리라 겹치는 코드가 있는데(1605 등), 배정 표는 회원마다 종목코드 하나에 한 줄만 담는다.
     private static final String TAIWAN_STORED_SUFFIX = ".TW";
 
-    private List<ProtectedSector> protectedSectors() {
+    private List<ProtectedGroup> protectedGroups() {
         return switch (this) {
-            case KOREA -> List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_LISTING, ProtectedSector.SUSPENDED);
-            case JAPAN, USA -> List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_INCLUSION);
-            case TAIWAN -> List.of(ProtectedSector.UNCLASSIFIED, ProtectedSector.NEW_LISTING);
+            case KOREA -> List.of(ProtectedGroup.UNCLASSIFIED, ProtectedGroup.NEW_LISTING, ProtectedGroup.SUSPENDED);
+            case JAPAN, USA -> List.of(ProtectedGroup.UNCLASSIFIED, ProtectedGroup.NEW_INCLUSION);
+            case TAIWAN -> List.of(ProtectedGroup.UNCLASSIFIED, ProtectedGroup.NEW_LISTING);
         };
     }
 
-    public List<String> protectedSectorNames() {
-        return protectedSectors().stream().map(ProtectedSector::getSectorName).toList();
+    public List<String> protectedGroupNames() {
+        return protectedGroups().stream().map(ProtectedGroup::getGroupName).toList();
     }
 
     /** 새로 들어온 종목을 자동으로 넣는 업종. 전 종목을 다루는 한국·대만은 신규 상장, 지수 종목만 다루는 일본·미국은 신규 편입이다. */
-    public String newStockSectorName() {
+    public String newStockGroupName() {
         return switch (this) {
-            case KOREA, TAIWAN -> ProtectedSector.NEW_LISTING.getSectorName();
-            case JAPAN, USA -> ProtectedSector.NEW_INCLUSION.getSectorName();
+            case KOREA, TAIWAN -> ProtectedGroup.NEW_LISTING.getGroupName();
+            case JAPAN, USA -> ProtectedGroup.NEW_INCLUSION.getGroupName();
         };
     }
 
@@ -40,12 +40,12 @@ public enum ClassificationMarket {
      * 어느 시장에서도 보호 업종 이름은 새 업종 이름으로 쓰지 못한다.
      */
     public boolean isReservedName(String name) {
-        return ProtectedSector.isReservedName(name);
+        return ProtectedGroup.isReservedName(name);
     }
 
     /** 처음부터 주어지는 업종(삭제·이름 변경·이동 불가)인지. */
     public boolean isProtectedName(String name) {
-        return protectedSectorNames().contains(name);
+        return protectedGroupNames().contains(name);
     }
 
     /** 거래 정지 종목을 거래 정지 업종에 자동으로 넣고 잠그는 시장인지. */

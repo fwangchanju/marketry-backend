@@ -33,7 +33,7 @@ class NewStockListingPropagationServiceTest {
     }
 
     @Test
-    void 신규_일반주를_모든_사용자의_신규_상장_섹터에_일괄_배정한다() throws Exception {
+    void 신규_일반주를_모든_사용자의_신규_상장_그룹에_일괄_배정한다() throws Exception {
         service.onStockInfoSynced(new StockInfoSyncedEvent(List.of("005930", "000660")));
 
         InOrder order = Mockito.inOrder(jdbcTemplate);

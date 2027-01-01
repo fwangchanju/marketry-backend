@@ -6,10 +6,10 @@ import kr.co.marketry.domain.auth.repository.UserAccessDailyRepository;
 import kr.co.marketry.domain.auth.repository.UserAccountRepository;
 import kr.co.marketry.domain.auth.repository.UserProfileRepository;
 import kr.co.marketry.domain.auth.repository.UserRefreshTokenRepository;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
 import kr.co.marketry.domain.mine.repository.MineStockAliasRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import kr.co.marketry.domain.setting.repository.ColorScaleThresholdRepository;
 import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
 import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
@@ -34,9 +34,9 @@ public class AccountWithdrawalService {
     private final UserAccessDailyRepository userAccessDailyRepository;
     private final UserRefreshTokenRepository userRefreshTokenRepository;
     private final UserPreferenceRepository userPreferenceRepository;
-    private final MineStockSectorRepository mineStockSectorRepository;
+    private final MineStockGroupRepository mineStockGroupRepository;
     private final MineStockAliasRepository mineStockAliasRepository;
-    private final MineSectorRepository mineSectorRepository;
+    private final MineGroupRepository mineGroupRepository;
     private final MineSnapshotRepository mineSnapshotRepository;
     private final ColorScaleThresholdRepository colorScaleThresholdRepository;
     private final MarketValueTierThresholdRepository marketValueTierThresholdRepository;
@@ -50,9 +50,9 @@ public class AccountWithdrawalService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "탈퇴할 수 없는 계정입니다.");
         }
         // 종목 배정 → 업종 → 스냅샷 순서다 — 배정이 업종을, 업종이 스냅샷을 가리키므로 가리키는 쪽을 먼저 지워야 FK를 어기지 않는다.
-        mineStockSectorRepository.deleteAllOfWithdrawnUser(userId);
+        mineStockGroupRepository.deleteAllOfWithdrawnUser(userId);
         mineStockAliasRepository.deleteAllOfUser(userId);
-        mineSectorRepository.deleteAllOfWithdrawnUser(userId);
+        mineGroupRepository.deleteAllOfWithdrawnUser(userId);
         mineSnapshotRepository.deleteAllOfWithdrawnUser(userId);
         colorScaleThresholdRepository.deleteAllOfUser(userId);
         marketValueTierThresholdRepository.deleteAllByUserId(userId);

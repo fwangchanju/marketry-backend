@@ -28,17 +28,17 @@ class SuspendedStockClassificationServiceTest {
     private static final long PUBLISHED_USER_ID = 8L;
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final ProtectedSectorService protectedSectorService = mock(ProtectedSectorService.class);
+    private final ProtectedGroupService protectedGroupService = mock(ProtectedGroupService.class);
     private final StockTradingSuspensionService suspensionService = mock(StockTradingSuspensionService.class);
     private final MarketryProperties marketryProperties = new MarketryProperties(null, 1L, PUBLISHED_USER_ID);
     private final SuspendedStockClassificationService service = new SuspendedStockClassificationService(
-            jdbcTemplate, protectedSectorService, suspensionService, marketryProperties);
+            jdbcTemplate, protectedGroupService, suspensionService, marketryProperties);
 
     @Test
     void 정지_종목은_거래_정지로_재개_종목은_미분류로_모든_사용자에게_옮긴다() {
         service.onSuspensionSynced(new StockSuspensionSyncedEvent(Set.of("005930"), Set.of("000660")));
 
-        verify(protectedSectorService).ensureForAllUsers();
+        verify(protectedGroupService).ensureForAllUsers();
         verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
         verify(jdbcTemplate).update(contains("UPDATE mine_stock_sector"), any(PreparedStatementSetter.class));
     }
@@ -47,7 +47,7 @@ class SuspendedStockClassificationServiceTest {
     void 옮길_종목이_없으면_아무것도_하지_않는다() {
         service.onSuspensionSynced(new StockSuspensionSyncedEvent(Set.of(), Set.of()));
 
-        verify(protectedSectorService, never()).ensureForAllUsers();
+        verify(protectedGroupService, never()).ensureForAllUsers();
         verify(jdbcTemplate, never()).update(anyString(), any(PreparedStatementSetter.class));
     }
 
@@ -74,7 +74,7 @@ class SuspendedStockClassificationServiceTest {
 
         service.applyCurrentExclusionsToUser(USER_ID);
 
-        verify(protectedSectorService).ensureForUser(USER_ID, ClassificationMarket.KOREA);
+        verify(protectedGroupService).ensureForUser(USER_ID, ClassificationMarket.KOREA);
         verify(jdbcTemplate).update(contains("INSERT INTO mine_stock_sector"), any(PreparedStatementSetter.class));
     }
 
@@ -97,6 +97,6 @@ class SuspendedStockClassificationServiceTest {
 
         assertThat(service.findLockedStockCodes(USER_ID, List.of())).isEmpty();
         verify(jdbcTemplate, never()).query(anyString(), any(PreparedStatementSetter.class), any(RowMapper.class));
-        verify(protectedSectorService, never()).ensureForUser(eq(USER_ID), eq(ClassificationMarket.KOREA));
+        verify(protectedGroupService, never()).ensureForUser(eq(USER_ID), eq(ClassificationMarket.KOREA));
     }
 }

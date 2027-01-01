@@ -15,7 +15,7 @@ import kr.co.marketry.domain.renderer.client.ScreenshotClient;
 import kr.co.marketry.domain.renderer.client.ScreenshotClient.CaptureResult;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
 import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
-import kr.co.marketry.domain.view.dto.TopSectorItem;
+import kr.co.marketry.domain.view.dto.TopGroupItem;
 import kr.co.marketry.domain.view.enums.MarketQuery;
 import kr.co.marketry.domain.view.service.HeatmapQueryService;
 import kr.co.marketry.domain.view.service.MarketTradingScheduleService;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 public class MapReportSender {
 
     private static final MarketQuery REPORT_MARKETS = MarketQuery.ALL_STOCK;
-    private static final int CAPTION_SECTOR_COUNT = 2;
+    private static final int CAPTION_GROUP_COUNT = 2;
     private static final String KOREA_HEADER = "#코스피 #코스닥";
     private static final String KOREA_CLOSE_HEADER = "#코스피 #코스닥 #마감";
     private static final String KOREA_AFTER_HOURS_HEADER = "#코스피 #코스닥 #애프터마켓";
@@ -52,7 +52,7 @@ public class MapReportSender {
     private final ScreenshotClient screenshotClient;
     private final TelegramClient telegramClient;
     private final TelegramProperties telegramProperties;
-    private final SectorRankingTextBuilder sectorRankingTextBuilder;
+    private final GroupRankingTextBuilder groupRankingTextBuilder;
     private final HeatmapQueryService heatmapQueryService;
     private final SectorPriceSnapshotService sectorPriceSnapshotService;
     private final MarketTradingScheduleService marketTradingScheduleService;
@@ -284,15 +284,15 @@ public class MapReportSender {
             return Optional.empty();
         }
         try {
-            String topSectors =
-                    sectorRankingTextBuilder.buildCaptionFromRenderedRows(captured.rows(), CAPTION_SECTOR_COUNT);
-            if (topSectors == null || topSectors.isBlank()) {
+            String topGroups =
+                    groupRankingTextBuilder.buildCaptionFromRenderedRows(captured.rows(), CAPTION_GROUP_COUNT);
+            if (topGroups == null || topGroups.isBlank()) {
                 escalationPublisher.report(
                         map.errorSource(), new EscalateException(ErrorCode.MAP_CAPTION_BUILD_FAILED));
                 log.warn("[홈리포트] {} 대분류 TOP2를 읽지 못해 지도 발송 생략", map.label);
                 return Optional.empty();
             }
-            return Optional.of(new CapturedCloseMap(captured.images(), header + "\n" + topSectors));
+            return Optional.of(new CapturedCloseMap(captured.images(), header + "\n" + topGroups));
         } catch (Exception e) {
             escalationPublisher.report(
                     map.errorSource(), EscalateException.wrap(ErrorCode.MAP_CAPTION_BUILD_FAILED, e));
@@ -339,15 +339,15 @@ public class MapReportSender {
             return Optional.empty();
         }
         try {
-            String topSectors =
-                    sectorRankingTextBuilder.buildCaptionFromRenderedRows(captured.rows(), CAPTION_SECTOR_COUNT);
-            if (topSectors == null || topSectors.isBlank()) {
+            String topGroups =
+                    groupRankingTextBuilder.buildCaptionFromRenderedRows(captured.rows(), CAPTION_GROUP_COUNT);
+            if (topGroups == null || topGroups.isBlank()) {
                 escalationPublisher.report(
                         JAPAN_MAP_ERROR_SOURCE, new EscalateException(ErrorCode.MAP_CAPTION_BUILD_FAILED));
                 log.warn("[홈리포트] 일본 대분류 TOP2를 읽지 못해 일본 지도 발송 생략");
                 return Optional.empty();
             }
-            return Optional.of(new CapturedJapanMap(captured.images(), header + "\n" + topSectors));
+            return Optional.of(new CapturedJapanMap(captured.images(), header + "\n" + topGroups));
         } catch (Exception e) {
             escalationPublisher.report(
                     JAPAN_MAP_ERROR_SOURCE, EscalateException.wrap(ErrorCode.MAP_CAPTION_BUILD_FAILED, e));
@@ -381,7 +381,7 @@ public class MapReportSender {
 
     // 지도에서 읽은 업종 등락률로 TOP2를 만든다. 못 읽으면 서버에서 계산한 순위로, 그것도 실패하면 헤더만 보낸다.
     private String koreaCaption(List<String> rows, String header, LocalDateTime dataTime) {
-        String caption = sectorRankingTextBuilder.buildCaptionFromRenderedRows(rows, CAPTION_SECTOR_COUNT);
+        String caption = groupRankingTextBuilder.buildCaptionFromRenderedRows(rows, CAPTION_GROUP_COUNT);
         if (caption == null) {
             log.warn("[홈리포트] 지도에서 업종 등락률 값을 읽지 못해 서버 계산 캡션으로 발송 | context : {}", dataTime);
             try {
@@ -425,20 +425,20 @@ public class MapReportSender {
 
     /**
      * 캡션을 못 만들면 null — TelegramClient가 null/공백 캡션을 붙이지 않는다. 이미지는 이미 찍었으므로 캡션만 버리고 보낸다.
-     * 등락률이 가장 높은 상위 업종 {@value #CAPTION_SECTOR_COUNT}개를 "업종 등락률" 한 줄씩 보낸다.
+     * 등락률이 가장 높은 상위 업종 {@value #CAPTION_GROUP_COUNT}개를 "업종 등락률" 한 줄씩 보낸다.
      */
     private String buildCaption(LocalDateTime dataTime) {
         // NXT 단독 시간대(프리·애프터 마켓)에는 화면이 NXT 종목만 보여 주므로 캡션도 같은 종목으로 계산해야 이미지와 숫자가 맞는다.
-        List<TopSectorItem> ranking = heatmapQueryService.getMergedSectorRanking(
+        List<TopGroupItem> ranking = heatmapQueryService.getMergedGroupRanking(
                 REPORT_MARKETS,
                 dataTime,
                 telegramProperties.averageMode(),
                 telegramProperties.sectorFilter(),
                 marketTradingScheduleService.isNxtOnly(dataTime));
-        if (ranking.size() < CAPTION_SECTOR_COUNT) {
-            log.warn("{} 시각 병합 섹터 랭킹이 {}개 미만이라 홈 캡션 없이 발송", dataTime, CAPTION_SECTOR_COUNT);
+        if (ranking.size() < CAPTION_GROUP_COUNT) {
+            log.warn("{} 시각 병합 그룹 랭킹이 {}개 미만이라 홈 캡션 없이 발송", dataTime, CAPTION_GROUP_COUNT);
             return null;
         }
-        return sectorRankingTextBuilder.buildMapCaption(ranking.subList(0, CAPTION_SECTOR_COUNT));
+        return groupRankingTextBuilder.buildMapCaption(ranking.subList(0, CAPTION_GROUP_COUNT));
     }
 }

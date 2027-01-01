@@ -16,10 +16,10 @@ import kr.co.marketry.domain.auth.repository.UserAccessDailyRepository;
 import kr.co.marketry.domain.auth.repository.UserAccountRepository;
 import kr.co.marketry.domain.auth.repository.UserProfileRepository;
 import kr.co.marketry.domain.auth.repository.UserRefreshTokenRepository;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
 import kr.co.marketry.domain.mine.repository.MineStockAliasRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import kr.co.marketry.domain.setting.repository.ColorScaleThresholdRepository;
 import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
 import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
@@ -35,9 +35,9 @@ class AccountWithdrawalServiceTest {
     private final UserRefreshTokenRepository userRefreshTokenRepository = mock(UserRefreshTokenRepository.class);
     private final UserAccessDailyRepository userAccessDailyRepository = mock(UserAccessDailyRepository.class);
     private final UserPreferenceRepository userPreferenceRepository = mock(UserPreferenceRepository.class);
-    private final MineStockSectorRepository mineStockSectorRepository = mock(MineStockSectorRepository.class);
+    private final MineStockGroupRepository mineStockGroupRepository = mock(MineStockGroupRepository.class);
     private final MineStockAliasRepository mineStockAliasRepository = mock(MineStockAliasRepository.class);
-    private final MineSectorRepository mineSectorRepository = mock(MineSectorRepository.class);
+    private final MineGroupRepository mineGroupRepository = mock(MineGroupRepository.class);
     private final MineSnapshotRepository mineSnapshotRepository = mock(MineSnapshotRepository.class);
     private final ColorScaleThresholdRepository colorScaleThresholdRepository =
             mock(ColorScaleThresholdRepository.class);
@@ -49,9 +49,9 @@ class AccountWithdrawalServiceTest {
             userAccessDailyRepository,
             userRefreshTokenRepository,
             userPreferenceRepository,
-            mineStockSectorRepository,
+            mineStockGroupRepository,
             mineStockAliasRepository,
-            mineSectorRepository,
+            mineGroupRepository,
             mineSnapshotRepository,
             colorScaleThresholdRepository,
             marketValueTierThresholdRepository);
@@ -64,13 +64,13 @@ class AccountWithdrawalServiceTest {
         service.withdraw(USER_ID);
 
         var order = inOrder(
-                mineStockSectorRepository,
-                mineSectorRepository,
+                mineStockGroupRepository,
+                mineGroupRepository,
                 mineSnapshotRepository,
                 userProfileRepository,
                 userAccountRepository);
-        order.verify(mineStockSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
-        order.verify(mineSectorRepository).deleteAllOfWithdrawnUser(USER_ID);
+        order.verify(mineStockGroupRepository).deleteAllOfWithdrawnUser(USER_ID);
+        order.verify(mineGroupRepository).deleteAllOfWithdrawnUser(USER_ID);
         order.verify(mineSnapshotRepository).deleteAllOfWithdrawnUser(USER_ID);
         order.verify(userProfileRepository).deleteAllOfUser(USER_ID);
         order.verify(userAccountRepository).deleteById(USER_ID);
@@ -92,7 +92,7 @@ class AccountWithdrawalServiceTest {
                         ResponseStatusException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verify(userAccountRepository, never()).deleteById(any());
-        verify(mineSectorRepository, never()).deleteAllOfWithdrawnUser(any());
+        verify(mineGroupRepository, never()).deleteAllOfWithdrawnUser(any());
     }
 
     @Test

@@ -19,15 +19,15 @@ import kr.co.marketry.common.enums.Market;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.domain.auth.enums.Role;
 import kr.co.marketry.domain.auth.service.AuthenticatedUserPrincipal;
-import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
 import kr.co.marketry.domain.mine.entity.MineSnapshot;
-import kr.co.marketry.domain.mine.entity.MineStockSector;
+import kr.co.marketry.domain.mine.entity.MineStockGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
 import kr.co.marketry.domain.mine.repository.MineStockAliasRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
-import kr.co.marketry.domain.mine.service.SectorTierAggregationService;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
+import kr.co.marketry.domain.mine.service.GroupTierAggregationService;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
 import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdRepository;
@@ -50,15 +50,15 @@ import kr.co.marketry.domain.stock.service.StockDailyPriceService;
 import kr.co.marketry.domain.stock.service.StockIndustryNameResolver;
 import kr.co.marketry.domain.stock.service.StockInfoCacheService;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
+import kr.co.marketry.domain.view.dto.HeatmapGroupNode;
 import kr.co.marketry.domain.view.dto.HeatmapItem;
 import kr.co.marketry.domain.view.dto.HeatmapResponse;
-import kr.co.marketry.domain.view.dto.HeatmapSectorNode;
 import kr.co.marketry.domain.view.dto.HeatmapSnapshotDay;
-import kr.co.marketry.domain.view.dto.MonthCloseSector;
+import kr.co.marketry.domain.view.dto.MonthCloseGroup;
 import kr.co.marketry.domain.view.dto.MonthCloseStock;
 import kr.co.marketry.domain.view.dto.MonthCloses;
 import kr.co.marketry.domain.view.dto.StockCatalogItem;
-import kr.co.marketry.domain.view.dto.TopSectorItem;
+import kr.co.marketry.domain.view.dto.TopGroupItem;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import kr.co.marketry.domain.view.enums.ChangeRateMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
@@ -82,9 +82,8 @@ class HeatmapQueryServiceTest {
     private final SectorPriceSnapshotRepository sectorPriceSnapshotRepository =
             Mockito.mock(SectorPriceSnapshotRepository.class);
     private final SectorPriceCacheService sectorPriceCacheService = Mockito.mock(SectorPriceCacheService.class);
-    private final MineSectorRepository heatmapSectorRepository = Mockito.mock(MineSectorRepository.class);
-    private final MineStockSectorRepository heatmapStockSectorRepository =
-            Mockito.mock(MineStockSectorRepository.class);
+    private final MineGroupRepository heatmapGroupRepository = Mockito.mock(MineGroupRepository.class);
+    private final MineStockGroupRepository heatmapStockGroupRepository = Mockito.mock(MineStockGroupRepository.class);
     private final MineStockAliasRepository mineStockAliasRepository = Mockito.mock(MineStockAliasRepository.class);
     private final MineSnapshotRepository mineSnapshotRepository = Mockito.mock(MineSnapshotRepository.class);
     // 구간 리포지토리 하나를 합산 클래스·구간 서비스가 같이 본다 — 트리 기반 랭킹은 이 둘이 같은 구간
@@ -98,8 +97,8 @@ class HeatmapQueryServiceTest {
     // 들어간다(5-1).
     private final MarketValueTierThresholdService marketValueTierThresholdService =
             new MarketValueTierThresholdService(marketValueTierThresholdRepository);
-    private final SectorTierAggregationService sectorTierAggregationService =
-            new SectorTierAggregationService(marketValueTierThresholdService, marketryProperties);
+    private final GroupTierAggregationService groupTierAggregationService =
+            new GroupTierAggregationService(marketValueTierThresholdService, marketryProperties);
     private final MarketOverviewSnapshotRepository marketOverviewSnapshotRepository =
             Mockito.mock(MarketOverviewSnapshotRepository.class);
     private final IndustryInfoRepository industryInfoRepository = Mockito.mock(IndustryInfoRepository.class);
@@ -115,11 +114,11 @@ class HeatmapQueryServiceTest {
             stockInfoCacheService,
             sectorPriceSnapshotService,
             sectorPriceCacheService,
-            heatmapSectorRepository,
-            heatmapStockSectorRepository,
+            heatmapGroupRepository,
+            heatmapStockGroupRepository,
             mineStockAliasRepository,
             mineSnapshotRepository,
-            sectorTierAggregationService,
+            groupTierAggregationService,
             marketValueTierThresholdService,
             marketOverviewSnapshotRepository,
             new StockIndustryNameResolver(industryInfoRepository, Mockito.mock(StockIndustryOverrideRepository.class)),
@@ -149,11 +148,11 @@ class HeatmapQueryServiceTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(
                         new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
-        Mockito.doAnswer(invocation -> heatmapSectorRepository.findAll())
-                .when(heatmapSectorRepository)
+        Mockito.doAnswer(invocation -> heatmapGroupRepository.findAll())
+                .when(heatmapGroupRepository)
                 .findAllByUserIdAndMarket(ArgumentMatchers.anyLong(), ArgumentMatchers.eq(ClassificationMarket.KOREA));
-        Mockito.doAnswer(invocation -> heatmapStockSectorRepository.findAll())
-                .when(heatmapStockSectorRepository)
+        Mockito.doAnswer(invocation -> heatmapStockGroupRepository.findAll())
+                .when(heatmapStockGroupRepository)
                 .findAllByIdUserIdAndMarket(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.eq(ClassificationMarket.KOREA));
         Mockito.doReturn(List.of()).when(mineStockAliasRepository).findAllByIdUserId(ArgumentMatchers.anyLong());
@@ -188,7 +187,7 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(publishedUpdatedAt);
 
         HeatmapResponse exchange = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
@@ -203,25 +202,24 @@ class HeatmapQueryServiceTest {
     @Test
     void MARKETRY_업데이트는_업종과_종목배정_중_더_최근의_고정본_수정시각이다() {
         LocalDateTime assignmentUpdatedAt = LocalDateTime.of(2026, 10, 6, 18, 0);
-        LocalDateTime sectorUpdatedAt = LocalDateTime.of(2026, 10, 7, 9, 0);
-        MineSector ownerSector =
-                MineSector.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "수정된 업종");
-        ReflectionTestUtils.setField(ownerSector, "updatedAt", sectorUpdatedAt);
+        LocalDateTime groupUpdatedAt = LocalDateTime.of(2026, 10, 7, 9, 0);
+        MineGroup ownerGroup = MineGroup.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "수정된 업종");
+        ReflectionTestUtils.setField(ownerGroup, "updatedAt", groupUpdatedAt);
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
-                .thenReturn(Optional.of(sectorUpdatedAt));
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(Optional.of(groupUpdatedAt));
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(assignmentUpdatedAt);
-        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
-                .thenReturn(sectorUpdatedAt);
+        when(heatmapGroupRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(groupUpdatedAt);
 
         assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
-                .isEqualTo(sectorUpdatedAt);
+                .isEqualTo(groupUpdatedAt);
 
-        LocalDateTime newerAssignmentUpdatedAt = sectorUpdatedAt.plusHours(1);
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        LocalDateTime newerAssignmentUpdatedAt = groupUpdatedAt.plusHours(1);
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(newerAssignmentUpdatedAt);
 
         assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
@@ -233,10 +231,9 @@ class HeatmapQueryServiceTest {
     void MARKETRY_업데이트는_지금_올라간_버전을_올린_시각이라_되돌리면_이전_버전_시각이_된다() {
         LocalDateTime versionCreatedAt = LocalDateTime.of(2026, 10, 6, 9, 0);
         LocalDateTime restoredDataUpdatedAt = LocalDateTime.of(2026, 10, 8, 18, 0);
-        MineSector liveSector =
-                MineSector.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "되돌린 업종");
-        ReflectionTestUtils.setField(liveSector, "updatedAt", restoredDataUpdatedAt);
-        ReflectionTestUtils.setField(liveSector, "snapshotId", 7L);
+        MineGroup liveGroup = MineGroup.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "되돌린 업종");
+        ReflectionTestUtils.setField(liveGroup, "updatedAt", restoredDataUpdatedAt);
+        ReflectionTestUtils.setField(liveGroup, "snapshotId", 7L);
         MineSnapshot version = MineSnapshot.create(
                 PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "MARKETRY 2026-10-06 09:00", "{}");
         ReflectionTestUtils.setField(version, "createdAt", versionCreatedAt);
@@ -244,10 +241,10 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(restoredDataUpdatedAt));
-        when(heatmapSectorRepository.findFirstByUserIdAndMarketOrderByIdAsc(
+        when(heatmapGroupRepository.findFirstByUserIdAndMarketOrderByIdAsc(
                         PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
-                .thenReturn(Optional.of(liveSector));
-        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(Optional.of(liveGroup));
+        when(heatmapGroupRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(restoredDataUpdatedAt);
         when(mineSnapshotRepository.findByIdAndUserIdAndMarket(
                         7L, PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
@@ -260,20 +257,19 @@ class HeatmapQueryServiceTest {
 
     @Test
     void MARKETRY_업데이트는_종목배정이_없어도_고정본_업종_수정시각을_표시한다() {
-        LocalDateTime sectorUpdatedAt = LocalDateTime.of(2026, 10, 7, 9, 0);
-        MineSector ownerSector =
-                MineSector.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "새 업종");
-        ReflectionTestUtils.setField(ownerSector, "updatedAt", sectorUpdatedAt);
+        LocalDateTime groupUpdatedAt = LocalDateTime.of(2026, 10, 7, 9, 0);
+        MineGroup ownerGroup = MineGroup.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "새 업종");
+        ReflectionTestUtils.setField(ownerGroup, "updatedAt", groupUpdatedAt);
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
-                .thenReturn(Optional.of(sectorUpdatedAt));
-        when(heatmapSectorRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
-                .thenReturn(sectorUpdatedAt);
+                .thenReturn(Optional.of(groupUpdatedAt));
+        when(heatmapGroupRepository.findLatestEditedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+                .thenReturn(groupUpdatedAt);
 
         assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
-                .isEqualTo(sectorUpdatedAt);
+                .isEqualTo(groupUpdatedAt);
     }
 
     @Test
@@ -328,11 +324,11 @@ class HeatmapQueryServiceTest {
                 .containsExactlyInAnyOrder("005930", "000660");
         // 거래소 분류에서는 정지 종목을 "거래 정지" 업종으로 묶고, 나머지 종목은 원래 업종에 둔다.
         assertThat(included.items())
-                .filteredOn(node -> node.sectorName().equals("거래 정지"))
+                .filteredOn(node -> node.groupName().equals("거래 정지"))
                 .singleElement()
                 .satisfies(
                         node -> assertThat(node.items()).extracting("stockCode").containsExactly("000660"));
-        assertThat(excluded.items()).noneMatch(node -> node.sectorName().equals("거래 정지"));
+        assertThat(excluded.items()).noneMatch(node -> node.groupName().equals("거래 정지"));
         // 뺀 지도는 정지 종목 수를 함께 알려 설정창 분모를 맞추고, 포함한 응답은 이미 담았으므로 0이다.
         assertThat(excluded.suspendedStockCount()).isEqualTo(1);
         assertThat(included.suspendedStockCount()).isZero();
@@ -349,20 +345,20 @@ class HeatmapQueryServiceTest {
         when(sectorPriceCacheService.getCache(Market.KOSPI, snapshotTime))
                 .thenReturn(Map.ofEntries(priceSnapshot("005930", snapshotTime, BigDecimal.TEN)));
         Mockito.doReturn(List.of())
-                .when(heatmapSectorRepository)
+                .when(heatmapGroupRepository)
                 .findAllByUserIdAndMarket(LEGACY_OWNER_ID, ClassificationMarket.KOREA);
         Mockito.doReturn(List.of())
-                .when(heatmapStockSectorRepository)
+                .when(heatmapStockGroupRepository)
                 .findAllByIdUserIdAndMarket(LEGACY_OWNER_ID, ClassificationMarket.KOREA);
-        MineSector publishedSector =
-                MineSector.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "공개 반도체");
-        ReflectionTestUtils.setField(publishedSector, "id", 1L);
-        Mockito.doReturn(List.of(publishedSector))
-                .when(heatmapSectorRepository)
+        MineGroup publishedGroup =
+                MineGroup.createParent(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "공개 반도체");
+        ReflectionTestUtils.setField(publishedGroup, "id", 1L);
+        Mockito.doReturn(List.of(publishedGroup))
+                .when(heatmapGroupRepository)
                 .findAllByUserIdAndMarket(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA);
         Mockito.doReturn(List.of(
-                        MineStockSector.create(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "005930", 1L)))
-                .when(heatmapStockSectorRepository)
+                        MineStockGroup.create(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA, "005930", 1L)))
+                .when(heatmapStockGroupRepository)
                 .findAllByIdUserIdAndMarket(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA);
 
         HeatmapResponse mine = service.getMineHeatmap(MarketQuery.KOSPI, null);
@@ -371,7 +367,7 @@ class HeatmapQueryServiceTest {
 
         assertThat(mine.items()).isEmpty();
         assertThat(published.items()).hasSize(1);
-        assertThat(published.items().get(0).sectorName()).isEqualTo("공개 반도체");
+        assertThat(published.items().get(0).groupName()).isEqualTo("공개 반도체");
         assertThat(published.items().get(0).items()).extracting("stockCode").containsExactly("005930");
         assertThat(krx.items()).hasSize(1);
         assertThat(krx.items().get(0).items()).extracting("stockCode").containsExactly("005930");
@@ -386,7 +382,7 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(publishedAt);
 
         HeatmapResponse response = service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY);
@@ -402,9 +398,9 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(LEGACY_OWNER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(LEGACY_OWNER_ID, ClassificationMarket.KOREA))
                 .thenReturn(myUpdatedAt);
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(LocalDateTime.of(2026, 10, 7, 9, 0));
 
         assertThat(service.getMineHeatmap(MarketQuery.KOSPI, null).taxonomyUpdatedAt())
@@ -418,7 +414,7 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "내 업종")));
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(group(1L, null, "내 업종")));
 
         assertThat(service.getPublishedHeatmap(MarketQuery.KOSPI, null, false, ChangeRateMode.DAILY)
                         .taxonomyUpdatedAt())
@@ -432,7 +428,7 @@ class HeatmapQueryServiceTest {
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
                 .thenReturn(Optional.of(snapshotTime));
-        when(heatmapStockSectorRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
+        when(heatmapStockGroupRepository.findLatestUpdatedAt(PUBLISHED_PROPERTY_USER_ID, ClassificationMarket.KOREA))
                 .thenReturn(LocalDateTime.of(2026, 10, 6, 18, 0));
 
         HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
@@ -450,20 +446,20 @@ class HeatmapQueryServiceTest {
     }
 
     @Test
-    void getMineHeatmap_트리집계와_섹터명_매칭이_정확히_반영된다() {
+    void getMineHeatmap_트리집계와_그룹명_매칭이_정확히_반영된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        MineSector electronics = sector(1L, null, "전기/전자");
-        MineSector semiconductor = sector(2L, 1L, "반도체");
-        MineSector chemical = sector(3L, null, "화학");
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(electronics, semiconductor, chemical));
+        MineGroup electronics = group(1L, null, "전기/전자");
+        MineGroup semiconductor = group(2L, 1L, "반도체");
+        MineGroup chemical = group(3L, null, "화학");
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(electronics, semiconductor, chemical));
 
-        when(heatmapStockSectorRepository.findAll())
+        when(heatmapStockGroupRepository.findAll())
                 .thenReturn(List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "009150", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "051910", 3L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "009150", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "051910", 3L)));
 
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
         StockInfo skHynix = stockInfo("000660", "SK하이닉스", 50L, BigDecimal.valueOf(20));
@@ -488,26 +484,26 @@ class HeatmapQueryServiceTest {
         HeatmapResponse response = service.getMineHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.snapshotTime()).isEqualTo(snapshotTime);
-        List<HeatmapSectorNode> nodes = response.items();
+        List<HeatmapGroupNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        HeatmapSectorNode electronicsNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("전기/전자"))
+        HeatmapGroupNode electronicsNode = nodes.stream()
+                .filter(node -> node.groupName().equals("전기/전자"))
                 .findFirst()
                 .orElseThrow();
         assertThat(electronicsNode.items()).extracting("stockCode").containsExactly("009150");
         assertThat(electronicsNode.children()).hasSize(1);
 
-        HeatmapSectorNode semiconductorNode = electronicsNode.children().get(0);
-        assertThat(semiconductorNode.sectorName()).isEqualTo("반도체");
+        HeatmapGroupNode semiconductorNode = electronicsNode.children().get(0);
+        assertThat(semiconductorNode.groupName()).isEqualTo("반도체");
         assertThat(semiconductorNode.items()).extracting("stockCode").containsExactlyInAnyOrder("005930", "000660");
         assertThat(semiconductorNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(2000));
 
         // 전기/전자 총액 = 직속(009150: 5*200=1000) + 자식(반도체: 2000) = 3000
         assertThat(electronicsNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(3000));
 
-        HeatmapSectorNode chemicalNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("화학"))
+        HeatmapGroupNode chemicalNode = nodes.stream()
+                .filter(node -> node.groupName().equals("화학"))
                 .findFirst()
                 .orElseThrow();
         assertThat(chemicalNode.children()).isEmpty();
@@ -518,12 +514,12 @@ class HeatmapQueryServiceTest {
     @Test
     void getMineHeatmap_nxtOnly면_내_분류에서_NXT_거래_가능_종목만_남긴다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector semiconductor = sector(1L, null, "반도체");
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
-        when(heatmapStockSectorRepository.findAll())
+        MineGroup semiconductor = group(1L, null, "반도체");
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(semiconductor));
+        when(heatmapStockGroupRepository.findAll())
                 .thenReturn(List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
         StockInfo samsung = StockInfo.create("005930", "삼성전자", Market.KOSPI, "0", null, 100L, BigDecimal.TEN, true);
         StockInfo skHynix = StockInfo.create("000660", "SK하이닉스", Market.KOSPI, "0", null, 50L, BigDecimal.TEN, false);
         when(stockInfoCacheService.getCache())
@@ -541,11 +537,11 @@ class HeatmapQueryServiceTest {
         HeatmapResponse all = service.getMineHeatmap(MarketQuery.KOSPI, null, false);
 
         assertThat(nxtOnly.items())
-                .flatExtracting(HeatmapSectorNode::items)
+                .flatExtracting(HeatmapGroupNode::items)
                 .extracting("stockCode")
                 .containsExactly("005930");
         assertThat(all.items())
-                .flatExtracting(HeatmapSectorNode::items)
+                .flatExtracting(HeatmapGroupNode::items)
                 .extracting("stockCode")
                 .containsExactlyInAnyOrder("005930", "000660");
     }
@@ -570,11 +566,11 @@ class HeatmapQueryServiceTest {
         HeatmapResponse all = service.getDefaultHeatmap(MarketQuery.KOSPI, null, false);
 
         assertThat(nxtOnly.items())
-                .flatExtracting(HeatmapSectorNode::items)
+                .flatExtracting(HeatmapGroupNode::items)
                 .extracting("stockCode")
                 .containsExactly("005930");
         assertThat(all.items())
-                .flatExtracting(HeatmapSectorNode::items)
+                .flatExtracting(HeatmapGroupNode::items)
                 .extracting("stockCode")
                 .containsExactlyInAnyOrder("005930", "051910");
     }
@@ -610,38 +606,38 @@ class HeatmapQueryServiceTest {
         HeatmapResponse response = service.getDefaultHeatmap(MarketQuery.KOSPI, null);
 
         assertThat(response.snapshotTime()).isEqualTo(snapshotTime);
-        List<HeatmapSectorNode> nodes = response.items();
+        List<HeatmapGroupNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        HeatmapSectorNode semiconductorNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("반도체"))
+        HeatmapGroupNode semiconductorNode = nodes.stream()
+                .filter(node -> node.groupName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
         assertThat(semiconductorNode.children()).isEmpty();
         assertThat(semiconductorNode.items()).extracting("stockCode").containsExactlyInAnyOrder("005930", "000660");
         assertThat(semiconductorNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(2000));
-        assertThat(semiconductorNode.sectorId()).isEqualTo(0L);
+        assertThat(semiconductorNode.groupId()).isEqualTo(0L);
         assertThat(semiconductorNode.isExcluded()).isFalse();
 
-        HeatmapSectorNode unsectoredNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("미분류"))
+        HeatmapGroupNode ungroupedNode = nodes.stream()
+                .filter(node -> node.groupName().equals("미분류"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(unsectoredNode.children()).isEmpty();
-        assertThat(unsectoredNode.items()).extracting("stockCode").containsExactly("051910");
-        assertThat(unsectoredNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(500));
+        assertThat(ungroupedNode.children()).isEmpty();
+        assertThat(ungroupedNode.items()).extracting("stockCode").containsExactly("051910");
+        assertThat(ungroupedNode.totalMarketValue()).isEqualByComparingTo(BigDecimal.valueOf(500));
     }
 
     @Test
-    void getMineHeatmap_제외되었거나_빈_섹터도_필터링없이_그대로_응답된다() {
+    void getMineHeatmap_제외되었거나_빈_그룹도_필터링없이_그대로_응답된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        MineSector semiconductor = sector(1L, null, "반도체");
-        MineSector empty = sector(2L, null, "빈섹터");
+        MineGroup semiconductor = group(1L, null, "반도체");
+        MineGroup empty = group(2L, null, "빈그룹");
         empty.exclude();
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor, empty));
-        when(heatmapStockSectorRepository.findAll())
-                .thenReturn(List.of(MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(semiconductor, empty));
+        when(heatmapStockGroupRepository.findAll())
+                .thenReturn(List.of(MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
 
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
         Map<String, StockInfo> stockInfoCache =
@@ -657,37 +653,37 @@ class HeatmapQueryServiceTest {
 
         HeatmapResponse response = service.getMineHeatmap(MarketQuery.KOSPI, null);
 
-        List<HeatmapSectorNode> nodes = response.items();
+        List<HeatmapGroupNode> nodes = response.items();
         assertThat(nodes).hasSize(2);
 
-        HeatmapSectorNode semiconductorNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("반도체"))
+        HeatmapGroupNode semiconductorNode = nodes.stream()
+                .filter(node -> node.groupName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(semiconductorNode.sectorId()).isEqualTo(1L);
+        assertThat(semiconductorNode.groupId()).isEqualTo(1L);
         assertThat(semiconductorNode.isExcluded()).isFalse();
 
-        HeatmapSectorNode emptyNode = nodes.stream()
-                .filter(node -> node.sectorName().equals("빈섹터"))
+        HeatmapGroupNode emptyNode = nodes.stream()
+                .filter(node -> node.groupName().equals("빈그룹"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(emptyNode.sectorId()).isEqualTo(2L);
+        assertThat(emptyNode.groupId()).isEqualTo(2L);
         assertThat(emptyNode.isExcluded()).isTrue();
         assertThat(emptyNode.items()).isEmpty();
         assertThat(emptyNode.children()).isEmpty();
     }
 
     @Test
-    void getMineHeatmap_자식_섹터가_있는_노드의_총액은_자기_items와_자식_합계다() {
+    void getMineHeatmap_자식_그룹이_있는_노드의_총액은_자기_items와_자식_합계다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        MineSector parent = sector(1L, null, "전기/전자");
-        MineSector child = sector(2L, 1L, "반도체");
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(parent, child));
-        when(heatmapStockSectorRepository.findAll())
+        MineGroup parent = group(1L, null, "전기/전자");
+        MineGroup child = group(2L, 1L, "반도체");
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(parent, child));
+        when(heatmapStockGroupRepository.findAll())
                 .thenReturn(List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "009150", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "009150", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 2L)));
 
         StockInfo lgElectronics = stockInfo("009150", "삼성전기", 200L, BigDecimal.valueOf(5));
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
@@ -706,8 +702,8 @@ class HeatmapQueryServiceTest {
 
         HeatmapResponse response = service.getMineHeatmap(MarketQuery.KOSPI, null);
 
-        HeatmapSectorNode parentNode = response.items().stream()
-                .filter(node -> node.sectorName().equals("전기/전자"))
+        HeatmapGroupNode parentNode = response.items().stream()
+                .filter(node -> node.groupName().equals("전기/전자"))
                 .findFirst()
                 .orElseThrow();
         // 직속(009150: 5*200=1000) + 자식(반도체: 10*100=1000) = 2000
@@ -718,12 +714,12 @@ class HeatmapQueryServiceTest {
     void getMineHeatmap_가격_스냅샷이_없는_종목은_제외된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        MineSector semiconductor = sector(1L, null, "반도체");
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(semiconductor));
-        when(heatmapStockSectorRepository.findAll())
+        MineGroup semiconductor = group(1L, null, "반도체");
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(semiconductor));
+        when(heatmapStockGroupRepository.findAll())
                 .thenReturn(List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000660", 1L)));
 
         StockInfo samsung = stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN);
         StockInfo skHynix = stockInfo("000660", "SK하이닉스", 50L, BigDecimal.valueOf(20));
@@ -741,8 +737,8 @@ class HeatmapQueryServiceTest {
 
         HeatmapResponse response = service.getMineHeatmap(MarketQuery.KOSPI, null);
 
-        HeatmapSectorNode semiconductorNode = response.items().stream()
-                .filter(node -> node.sectorName().equals("반도체"))
+        HeatmapGroupNode semiconductorNode = response.items().stream()
+                .filter(node -> node.groupName().equals("반도체"))
                 .findFirst()
                 .orElseThrow();
         assertThat(semiconductorNode.items()).extracting("stockCode").containsExactly("005930");
@@ -751,9 +747,9 @@ class HeatmapQueryServiceTest {
     @Test
     void getMineHeatmap_가격이_있어도_미배정_종목은_표시하지_않는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
-        when(heatmapStockSectorRepository.findAll())
-                .thenReturn(List.of(MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(group(1L, null, "반도체")));
+        when(heatmapStockGroupRepository.findAll())
+                .thenReturn(List.of(MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
         when(stockInfoCacheService.getCache())
                 .thenReturn(Map.of(
                         "005930", stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN),
@@ -776,9 +772,9 @@ class HeatmapQueryServiceTest {
     @Test
     void getMineHeatmap_박스_시가총액은_전일_종가_기준이고_지금_시가총액은_따로_준다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of(sector(1L, null, "반도체")));
-        when(heatmapStockSectorRepository.findAll())
-                .thenReturn(List.of(MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of(group(1L, null, "반도체")));
+        when(heatmapStockGroupRepository.findAll())
+                .thenReturn(List.of(MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "005930", 1L)));
         when(stockInfoCacheService.getCache())
                 .thenReturn(Map.of("005930", stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN)));
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
@@ -807,11 +803,11 @@ class HeatmapQueryServiceTest {
     }
 
     @Test
-    void getMineHeatmap_섹터가_하나도_없으면_빈_리스트를_반환한다() {
+    void getMineHeatmap_그룹이_하나도_없으면_빈_리스트를_반환한다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
-        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockGroupRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache())
                 .thenReturn(Map.of("005930", stockInfo("005930", "삼성전자", 100L, BigDecimal.TEN)));
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
@@ -830,8 +826,8 @@ class HeatmapQueryServiceTest {
     void getMineHeatmap_그_시각에_지수_스냅샷이_있으면_marketOverview로_붙는다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
 
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
-        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockGroupRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(List.of(Market.KOSPI)), Mockito.any(LocalDate.class)))
@@ -851,8 +847,8 @@ class HeatmapQueryServiceTest {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
         List<Market> markets = List.of(Market.KOSPI, Market.KOSDAQ);
 
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
-        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockGroupRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.findLatestCommonSnapshotTime(
                         Mockito.eq(markets), Mockito.any(LocalDate.class)))
@@ -868,8 +864,8 @@ class HeatmapQueryServiceTest {
     @Test
     void getMineHeatmap_snapshotTime을_명시하면_최신이_아니라_그_시각_그대로_쓴다() {
         LocalDateTime requestedTime = LocalDateTime.of(2026, 7, 31, 10, 5);
-        when(heatmapSectorRepository.findAll()).thenReturn(List.of());
-        when(heatmapStockSectorRepository.findAll()).thenReturn(List.of());
+        when(heatmapGroupRepository.findAll()).thenReturn(List.of());
+        when(heatmapStockGroupRepository.findAll()).thenReturn(List.of());
         when(stockInfoCacheService.getCache()).thenReturn(Map.of());
         when(sectorPriceSnapshotRepository.existsByMarketTypeAndSnapshotTime(Market.KOSPI, requestedTime))
                 .thenReturn(true);
@@ -898,15 +894,15 @@ class HeatmapQueryServiceTest {
     }
 
     @Test
-    void getMergedSectorRanking_자식_섹터는_랭킹에서_제외된다() {
+    void getMergedGroupRanking_자식_그룹은_랭킹에서_제외된다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector root = sector(1L, null, "반도체");
-        MineSector child = sector(2L, 1L, "반도체 소재");
-        stubSectorTree(
+        MineGroup root = group(1L, null, "반도체");
+        MineGroup child = group(2L, 1L, "반도체 소재");
+        stubGroupTree(
                 List.of(root, child),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 2L)));
         stubStockCache(stock("A1", Market.KOSPI), stock("A2", Market.KOSPI));
         // child(A2)가 root보다 등락률이 훨씬 높아도(부모 집계에 재귀로 포함되긴 하지만), 대분류가
         // 아니므로 결과에 별도로 나오면 안 된다.
@@ -916,27 +912,27 @@ class HeatmapQueryServiceTest {
                 price("A1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)),
                 price("A2", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(90)));
 
-        List<TopSectorItem> ranking =
-                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> ranking =
+                service.getMergedGroupRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
 
-        assertThat(ranking).extracting(TopSectorItem::sectorName).containsExactly("반도체");
+        assertThat(ranking).extracting(TopGroupItem::groupName).containsExactly("반도체");
     }
 
     @Test
-    void getMergedSectorRanking_기본_제외_구간은_평균_계산에서_빠진다() {
+    void getMergedGroupRanking_기본_제외_구간은_평균_계산에서_빠진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector root = sector(1L, null, "반도체");
+        MineGroup root = group(1L, null, "반도체");
         // 구간은 시가총액으로 정해진다 — 대형 1종목(시총 10,000, +10%)과 소형 4종목(합계 시총 10,000,
         // 각 -50%)으로 나눈다. 소형은 기본 제외 구간이라 평균에서 빠지면 +10%만 남는다.
         stubTierThresholds(tierThreshold(20L, "소형", 0L, true), tierThreshold(10L, "대형", 5_000L, false));
-        stubSectorTree(
+        stubGroupTree(
                 List.of(root),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S2", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S3", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S4", 1L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S2", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S3", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "S4", 1L)));
         stubStockCache(
                 stock("BIG", Market.KOSPI, 10_000),
                 stock("S1", Market.KOSPI, 2_500),
@@ -952,26 +948,26 @@ class HeatmapQueryServiceTest {
                 price("S3", Market.KOSPI, snapshotTime, BigDecimal.valueOf(2_500), BigDecimal.valueOf(-50)),
                 price("S4", Market.KOSPI, snapshotTime, BigDecimal.valueOf(2_500), BigDecimal.valueOf(-50)));
 
-        List<TopSectorItem> ranking =
-                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> ranking =
+                service.getMergedGroupRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
 
         assertThat(ranking.get(0).changeRate()).isEqualByComparingTo(BigDecimal.TEN);
     }
 
     @Test
-    void getMergedSectorRanking_자르지_않고_등락률_높은_순으로_전체를_돌려준다() {
+    void getMergedGroupRanking_자르지_않고_등락률_높은_순으로_전체를_돌려준다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector a = sector(1L, null, "반도체");
-        MineSector b = sector(2L, null, "화학");
-        MineSector c = sector(3L, null, "자동차");
-        stubSectorTree(
+        MineGroup a = group(1L, null, "반도체");
+        MineGroup b = group(2L, null, "화학");
+        MineGroup c = group(3L, null, "자동차");
+        stubGroupTree(
                 List.of(a, b, c),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 3L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 3L)));
         stubStockCache(
                 stock("A1", Market.KOSPI),
                 stock("A2", Market.KOSDAQ),
@@ -991,23 +987,23 @@ class HeatmapQueryServiceTest {
                 price("A2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(-90)),
                 price("B2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(8)));
 
-        List<TopSectorItem> merged =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> merged =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         // 병합 평균: a=(1,000,000-900,000)/20,000=+5%, b=(80,000+80,000)/20,000=+8%, c=60,000/10,000=+6%
         // 개수를 자르지 않아 맨 아래(하위) 그룹까지 나온다.
-        assertThat(merged).extracting(TopSectorItem::sectorName).containsExactly("화학", "자동차", "반도체");
+        assertThat(merged).extracting(TopGroupItem::groupName).containsExactly("화학", "자동차", "반도체");
     }
 
     @Test
-    void getMergedSectorRanking_원시값을_합산한_뒤_한_번만_나눈다() {
+    void getMergedGroupRanking_원시값을_합산한_뒤_한_번만_나눈다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector a = sector(1L, null, "반도체");
-        stubSectorTree(
+        MineGroup a = group(1L, null, "반도체");
+        stubGroupTree(
                 List.of(a),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A2", 1L)));
         stubStockCache(stock("A1", Market.KOSPI, 10_000), stock("A2", Market.KOSDAQ, 40_000));
         // KOSPI 시총 10,000에 +10%p, KOSDAQ 시총 40,000에 -2%p — 단순 평균이면 (10-2)/2=+4가 되지만,
         // KOSDAQ 쪽 시총 비중이 훨씬 커서 원시값을 합산한 뒤 나누면 +0.4가 맞다.
@@ -1020,8 +1016,8 @@ class HeatmapQueryServiceTest {
                 snapshotTime,
                 price("A2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(40_000), BigDecimal.valueOf(-2)));
 
-        List<TopSectorItem> merged =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> merged =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         assertThat(merged.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(0.4));
     }
@@ -1030,23 +1026,23 @@ class HeatmapQueryServiceTest {
     // 나오는데 여기는 빈 목록이 된다. 호출부가 이걸 "캡처할 마켓이 없다"로
     // 읽으면 한 장도 안 찍고 에스컬레이션하므로, 빈 목록이 정상 반환이라는 것을 못박아둔다.
     @Test
-    void getMergedSectorRanking_그_시각_스냅샷이_없으면_빈_목록이다() {
+    void getMergedGroupRanking_그_시각_스냅샷이_없으면_빈_목록이다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        stubSectorTree(List.of(sector(1L, null, "반도체")), List.of());
+        stubGroupTree(List.of(group(1L, null, "반도체")), List.of());
         // KOSPI·KOSDAQ 둘 다 그 시각 스냅샷 자체를 스텁하지 않는다 — 캡처가 아예 안 된 tick.
 
-        assertThat(service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
+        assertThat(service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
                 .isEmpty();
     }
 
     // 결정 2가 새로 더한 규칙 — 한 마켓만 데이터가 없어도(다른 마켓은 멀쩡해도) 전체가 빈 목록이어야
     // 한다. 위 테스트(둘 다 없음)만으로는 "하나라도"인지 "전부"인지 구분이 안 된다.
     @Test
-    void getMergedSectorRanking_한_마켓만_합산이_비어도_빈_목록이다() {
+    void getMergedGroupRanking_한_마켓만_합산이_비어도_빈_목록이다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector a = sector(1L, null, "반도체");
-        stubSectorTree(
-                List.of(a), List.of(MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L)));
+        MineGroup a = group(1L, null, "반도체");
+        stubGroupTree(
+                List.of(a), List.of(MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L)));
         stubStockCache(stock("A1", Market.KOSPI));
         stubPrices(
                 Market.KOSPI,
@@ -1054,23 +1050,23 @@ class HeatmapQueryServiceTest {
                 price("A1", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
         // KOSDAQ은 그 시각 스냅샷 자체가 없다 — KOSPI만 있어도 전체가 빈 목록이어야 한다.
 
-        assertThat(service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
+        assertThat(service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false))
                 .isEmpty();
     }
 
-    // 맵 앨범 캡션(getMergedSectorRanking)에서도 섹터 제외 on/off로 순위가 달라진다.
+    // 맵 앨범 캡션(getMergedGroupRanking)에서도 그룹 제외 on/off로 순위가 달라진다.
     @Test
-    void getMergedSectorRanking_섹터_제외를_켜면_isExcluded_섹터가_빠진다() {
+    void getMergedGroupRanking_그룹_제외를_켜면_isExcluded_그룹이_빠진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector excluded = sector(1L, null, "반도체");
+        MineGroup excluded = group(1L, null, "반도체");
         excluded.exclude();
-        MineSector included = sector(2L, null, "화학");
-        stubSectorTree(
+        MineGroup included = group(2L, null, "화학");
+        stubGroupTree(
                 List.of(excluded, included),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "A1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L)));
         stubStockCache(stock("A1", Market.KOSPI), stock("B1", Market.KOSPI), stock("B2", Market.KOSDAQ));
         stubPrices(
                 Market.KOSPI,
@@ -1084,31 +1080,31 @@ class HeatmapQueryServiceTest {
                 snapshotTime,
                 price("B2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)));
 
-        List<TopSectorItem> filtered =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
-        List<TopSectorItem> unfiltered =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> filtered =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
+        List<TopGroupItem> unfiltered =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
-        assertThat(filtered).extracting(TopSectorItem::sectorName).containsExactly("화학");
-        assertThat(unfiltered).extracting(TopSectorItem::sectorName).containsExactlyInAnyOrder("반도체", "화학");
+        assertThat(filtered).extracting(TopGroupItem::groupName).containsExactly("화학");
+        assertThat(unfiltered).extracting(TopGroupItem::groupName).containsExactlyInAnyOrder("반도체", "화학");
     }
 
     // 화면은 제외한 하위 업종의 종목을 상위 업종 평균에서 뺀다. 발송 순위도 같은 기준이어야 이미지와 캡션 숫자가 맞는다.
     @Test
-    void getMergedSectorRanking_섹터_제외를_켜면_제외한_하위_업종의_종목은_상위_업종_평균에서_빠진다() {
+    void getMergedGroupRanking_그룹_제외를_켜면_제외한_하위_업종의_종목은_상위_업종_평균에서_빠진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector parent = sector(1L, null, "반도체");
-        MineSector excludedChild = sector(3L, 1L, "소부장");
+        MineGroup parent = group(1L, null, "반도체");
+        MineGroup excludedChild = group(3L, 1L, "소부장");
         excludedChild.exclude();
-        MineSector other = sector(2L, null, "화학");
-        stubSectorTree(
+        MineGroup other = group(2L, null, "화학");
+        stubGroupTree(
                 List.of(parent, excludedChild, other),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P2", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 3L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P2", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 3L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B1", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "B2", 2L)));
         stubStockCache(
                 stock("P1", Market.KOSPI),
                 stock("P2", Market.KOSDAQ),
@@ -1127,23 +1123,23 @@ class HeatmapQueryServiceTest {
                 price("P2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN),
                 price("B2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(5)));
 
-        List<TopSectorItem> filtered =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
-        List<TopSectorItem> unfiltered =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> filtered =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, true);
+        List<TopGroupItem> unfiltered =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false);
 
         // 제외 on: 소부장(+50%)을 빼고 반도체는 (10+10)/2=+10%. 제외 off: (10+10+50)/3=+23.33%.
-        assertThat(filtered.get(0).sectorName()).isEqualTo("반도체");
+        assertThat(filtered.get(0).groupName()).isEqualTo("반도체");
         assertThat(filtered.get(0).changeRate()).isEqualByComparingTo(BigDecimal.TEN);
         assertThat(unfiltered.get(0).changeRate()).isGreaterThan(BigDecimal.valueOf(23));
     }
 
     // NXT 단독 시간대(프리·애프터 마켓)에는 화면이 NXT 종목만 보여 준다. 발송 순위도 같은 종목으로 만들어야 이미지와 캡션 숫자가 맞는다.
     @Test
-    void getMergedSectorRanking_NXT_단독이면_NXT_종목만으로_평균을_낸다() {
+    void getMergedGroupRanking_NXT_단독이면_NXT_종목만으로_평균을_낸다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 15, 50);
-        MineSector semiconductor = sector(1L, null, "반도체");
-        MineSector chemistry = sector(2L, null, "화학");
+        MineGroup semiconductor = group(1L, null, "반도체");
+        MineGroup chemistry = group(2L, null, "화학");
         StockInfo nxtKospi = stock("P1", Market.KOSPI);
         ReflectionTestUtils.setField(nxtKospi, "nxtEnabled", true);
         StockInfo nxtKosdaq = stock("P2", Market.KOSDAQ);
@@ -1152,14 +1148,14 @@ class HeatmapQueryServiceTest {
         ReflectionTestUtils.setField(chemistryKospi, "nxtEnabled", true);
         StockInfo chemistryKosdaq = stock("C2", Market.KOSDAQ);
         ReflectionTestUtils.setField(chemistryKosdaq, "nxtEnabled", true);
-        stubSectorTree(
+        stubGroupTree(
                 List.of(semiconductor, chemistry),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P1", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P2", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P3", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 2L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C2", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P1", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P2", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "P3", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C1", 2L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "C2", 2L)));
         stubStockCache(nxtKospi, nxtKosdaq, stock("P3", Market.KOSPI), chemistryKospi, chemistryKosdaq);
         stubPrices(
                 Market.KOSPI,
@@ -1173,26 +1169,26 @@ class HeatmapQueryServiceTest {
                 price("P2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.valueOf(4)),
                 price("C2", Market.KOSDAQ, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.ONE));
 
-        List<TopSectorItem> nxtOnly =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false, true);
-        List<TopSectorItem> all =
-                service.getMergedSectorRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false, false);
+        List<TopGroupItem> nxtOnly =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false, true);
+        List<TopGroupItem> all =
+                service.getMergedGroupRanking(MarketQuery.ALL_STOCK, snapshotTime, AverageMode.WEIGHTED, false, false);
 
         // NXT 종목만: 반도체 (4+4)/2=+4%. 전체 종목: (4+4+80)/3=+29.33%라 순위도 값도 달라진다.
-        assertThat(nxtOnly.get(0).sectorName()).isEqualTo("반도체");
+        assertThat(nxtOnly.get(0).groupName()).isEqualTo("반도체");
         assertThat(nxtOnly.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(4));
         assertThat(all.get(0).changeRate()).isGreaterThan(BigDecimal.valueOf(29));
     }
 
     @Test
-    void getMergedSectorRanking_평균_방식에_따라_결과가_달라진다() {
+    void getMergedGroupRanking_평균_방식에_따라_결과가_달라진다() {
         LocalDateTime snapshotTime = LocalDateTime.of(2026, 7, 31, 10, 0);
-        MineSector a = sector(1L, null, "반도체");
-        stubSectorTree(
+        MineGroup a = group(1L, null, "반도체");
+        stubGroupTree(
                 List.of(a),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "SMALL", 1L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "BIG", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "SMALL", 1L)));
         // 무게는 전일 종가 기준 시가총액이라 90,000 / 10,000이다.
         stubStockCache(stock("BIG", Market.KOSPI, 90_000), stock("SMALL", Market.KOSPI, 10_000));
         // +30% / +10% → 가중 +28%, 산술 +20%
@@ -1202,10 +1198,10 @@ class HeatmapQueryServiceTest {
                 price("BIG", Market.KOSPI, snapshotTime, BigDecimal.valueOf(90_000), BigDecimal.valueOf(30)),
                 price("SMALL", Market.KOSPI, snapshotTime, BigDecimal.valueOf(10_000), BigDecimal.TEN));
 
-        List<TopSectorItem> weighted =
-                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
-        List<TopSectorItem> simple =
-                service.getMergedSectorRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.SIMPLE, false);
+        List<TopGroupItem> weighted =
+                service.getMergedGroupRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.WEIGHTED, false);
+        List<TopGroupItem> simple =
+                service.getMergedGroupRanking(MarketQuery.KOSPI, snapshotTime, AverageMode.SIMPLE, false);
 
         assertThat(weighted.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(28));
         assertThat(simple.get(0).changeRate()).isEqualByComparingTo(BigDecimal.valueOf(20));
@@ -1228,9 +1224,9 @@ class HeatmapQueryServiceTest {
         return threshold;
     }
 
-    private void stubSectorTree(List<MineSector> sectors, List<MineStockSector> assignments) {
-        when(heatmapSectorRepository.findAll()).thenReturn(sectors);
-        when(heatmapStockSectorRepository.findAll()).thenReturn(assignments);
+    private void stubGroupTree(List<MineGroup> groups, List<MineStockGroup> assignments) {
+        when(heatmapGroupRepository.findAll()).thenReturn(groups);
+        when(heatmapStockGroupRepository.findAll()).thenReturn(assignments);
     }
 
     private void stubStockCache(StockInfo... stocks) {
@@ -1283,18 +1279,18 @@ class HeatmapQueryServiceTest {
                 snapshotTime);
     }
 
-    private MineSector sector(Long id, Long parentId, String name) {
-        MineSector sector = parentId == null
-                ? MineSector.createParent(LEGACY_OWNER_ID, ClassificationMarket.KOREA, name)
-                : sectorWithParent(parentId, name);
-        ReflectionTestUtils.setField(sector, "id", id);
-        return sector;
+    private MineGroup group(Long id, Long parentId, String name) {
+        MineGroup group = parentId == null
+                ? MineGroup.createParent(LEGACY_OWNER_ID, ClassificationMarket.KOREA, name)
+                : groupWithParent(parentId, name);
+        ReflectionTestUtils.setField(group, "id", id);
+        return group;
     }
 
-    private MineSector sectorWithParent(Long parentId, String name) {
-        MineSector parent = MineSector.createParent(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "parent-placeholder");
+    private MineGroup groupWithParent(Long parentId, String name) {
+        MineGroup parent = MineGroup.createParent(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "parent-placeholder");
         ReflectionTestUtils.setField(parent, "id", parentId);
-        return MineSector.createChild(LEGACY_OWNER_ID, name, parent);
+        return MineGroup.createChild(LEGACY_OWNER_ID, name, parent);
     }
 
     private StockInfo stockInfo(String stockCode, String stockName, Long listCount, BigDecimal lastPrice) {
@@ -1651,11 +1647,11 @@ class HeatmapQueryServiceTest {
                 stockInfoCacheService,
                 snapshotService,
                 sectorPriceCacheService,
-                heatmapSectorRepository,
-                heatmapStockSectorRepository,
+                heatmapGroupRepository,
+                heatmapStockGroupRepository,
                 mineStockAliasRepository,
                 mineSnapshotRepository,
-                sectorTierAggregationService,
+                groupTierAggregationService,
                 marketValueTierThresholdService,
                 marketOverviewSnapshotRepository,
                 new StockIndustryNameResolver(
@@ -1664,11 +1660,11 @@ class HeatmapQueryServiceTest {
                 closingPriceReader,
                 calendarTimeService,
                 stockTradingSuspensionService);
-        stubSectorTree(
-                List.of(sector(1L, null, "반도체"), sector(2L, 1L, "메모리")),
+        stubGroupTree(
+                List.of(group(1L, null, "반도체"), group(2L, 1L, "메모리")),
                 List.of(
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000001", 1L),
-                        MineStockSector.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000002", 2L)));
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000001", 1L),
+                        MineStockGroup.create(LEGACY_OWNER_ID, ClassificationMarket.KOREA, "000002", 2L)));
         // 000002는 첫날 지도에 있고 다음 날은 연속 정지로 빠진다. 000003은 어느 그룹에도 없다.
         stubStockCache(
                 stockInfo("000001", "하나", 10L, BigDecimal.valueOf(100)),
@@ -1687,9 +1683,9 @@ class HeatmapQueryServiceTest {
         MonthCloses closes = monthService.getPublishedMonthCloses(YearMonth.of(2026, 10), today);
 
         assertThat(closes.days()).extracting(HeatmapSnapshotDay::date).containsExactly(PREVIOUS_DAY, OFFICIAL_DAY);
-        assertThat(closes.sectors()).hasSize(1);
-        MonthCloseSector parent = closes.sectors().get(0);
-        MonthCloseSector child = parent.children().get(0);
+        assertThat(closes.groups()).hasSize(1);
+        MonthCloseGroup parent = closes.groups().get(0);
+        MonthCloseGroup child = parent.children().get(0);
         assertThat(parent.stocks()).extracting(MonthCloseStock::stockCode).containsExactly("000001");
         assertThat(child.stocks()).extracting(MonthCloseStock::stockCode).containsExactly("000002");
         assertThat(child.stocks().get(0).changeRates()).containsExactly(BigDecimal.TWO, null);

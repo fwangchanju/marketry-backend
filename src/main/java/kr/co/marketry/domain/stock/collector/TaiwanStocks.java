@@ -93,7 +93,7 @@ public class TaiwanStocks {
             String name,
             String industry,
             long shares,
-            String marketrySector,
+            String marketryGroup,
             String marketryIndustry,
             String marketrySubIndustry,
             String nameKo) {}

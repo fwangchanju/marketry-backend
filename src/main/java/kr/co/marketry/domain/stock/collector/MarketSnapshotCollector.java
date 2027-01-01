@@ -98,7 +98,7 @@ public class MarketSnapshotCollector {
         try {
             sectorPriceCacheService.getCache(market, snapshotTime);
         } catch (Exception e) {
-            log.warn("섹터 가격 캐시 적재 실패: market={}, snapshotTime={}", market, snapshotTime, e);
+            log.warn("그룹 가격 캐시 적재 실패: market={}, snapshotTime={}", market, snapshotTime, e);
         }
     }
 

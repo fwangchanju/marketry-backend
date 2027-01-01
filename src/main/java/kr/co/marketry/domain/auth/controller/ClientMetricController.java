@@ -24,7 +24,7 @@ public class ClientMetricController {
     // 화면을 더하려면 소유자가 운영 DB의 허용 값(ck_admin_client_metrics_page)을 먼저 넓힌다.
     private static final Set<String> PAGES =
             Set.of("SUMMARY", "COMPARE", "MAP", "GRAPH", "GROUP", "STOCK", "CHART", "CALENDAR", "TREND");
-    // 새로고침하지 않은 옛 화면이 보내는 옛 이름. HOME은 2026-12-23에 SUMMARY로, SECTOR는 2027-01-01에 GROUP으로 바꿨다.
+    // 새로고침하지 않은 옛 화면이 보내는 옛 이름. HOME은 2026-12-23에 SUMMARY로, GROUP는 2027-01-01에 GROUP으로 바꿨다.
     private static final Map<String, String> LEGACY_PAGES = Map.of("HOME", "SUMMARY", "SECTOR", "GROUP");
     private static final Set<String> TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR", "MAP_MOBILE_CAPTURE", "PC_CAPTURE");
     private static final Set<String> VISIT_TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR");

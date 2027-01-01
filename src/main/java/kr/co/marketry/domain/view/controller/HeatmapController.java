@@ -10,7 +10,7 @@ import java.util.Map;
 import kr.co.marketry.common.enums.Zone;
 import kr.co.marketry.common.util.SharedSnapshotResponse;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.service.MineSectorService;
+import kr.co.marketry.domain.mine.service.MineGroupService;
 import kr.co.marketry.domain.setting.dto.ColorScaleResponse;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.service.ColorScaleService;
@@ -57,7 +57,7 @@ public class HeatmapController {
 
     private final HeatmapQueryService heatmapQueryService;
     private final PriceAdjustmentService priceAdjustmentService;
-    private final MineSectorService mineSectorService;
+    private final MineGroupService mineGroupService;
     private final ColorScaleService colorScaleService;
     private final MarketValueTierThresholdService marketValueTierThresholdService;
     private final MarketTradingScheduleService marketTradingScheduleService;
@@ -186,15 +186,15 @@ public class HeatmapController {
         return colorScaleService.getDefaultScale();
     }
 
-    @PostMapping("/excluded-sectors/{sectorId}")
-    public void registerExcludedSector(
-            @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long sectorId) {
-        mineSectorService.exclude(market, sectorId);
+    @PostMapping({"/excluded-groups/{groupId}", "/excluded-sectors/{groupId}"})
+    public void registerExcludedGroup(
+            @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long groupId) {
+        mineGroupService.exclude(market, groupId);
     }
 
-    @DeleteMapping("/excluded-sectors/{sectorId}")
-    public void unregisterExcludedSector(
-            @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long sectorId) {
-        mineSectorService.include(market, sectorId);
+    @DeleteMapping({"/excluded-groups/{groupId}", "/excluded-sectors/{groupId}"})
+    public void unregisterExcludedGroup(
+            @RequestParam(defaultValue = "KOREA") ClassificationMarket market, @PathVariable Long groupId) {
+        mineGroupService.include(market, groupId);
     }
 }

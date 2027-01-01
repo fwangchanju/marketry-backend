@@ -50,7 +50,8 @@ class AuthConfigurationTest {
             FilterChainProxy filterChainProxy = new FilterChainProxy(chain);
 
             // /api/custom은 옛 주소다. 규칙이 빠진 주소는 GET 전체 허용에 걸려 비회원에게 열린다.
-            for (String path : List.of("/api/mine/sectors", "/api/settings/preferences", "/api/custom/sectors")) {
+            for (String path : List.of(
+                    "/api/mine/groups", "/api/mine/sectors", "/api/settings/preferences", "/api/custom/sectors")) {
                 MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
                 request.setServletPath(path);
                 MockHttpServletResponse response = new MockHttpServletResponse();
@@ -189,8 +190,10 @@ class AuthConfigurationTest {
             AppJwtService appJwtService = context.getBean(AppJwtService.class);
             String userToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(1L, Role.USER));
             String adminToken = appJwtService.issueAccessToken(new AuthenticatedUserPrincipal(2L, Role.ADMIN));
-            for (String aliasPath :
-                    List.of("/api/mine/stock-sectors/005930/alias", "/api/custom/stock-sectors/005930/alias")) {
+            for (String aliasPath : List.of(
+                    "/api/mine/stock-groups/005930/alias",
+                    "/api/mine/stock-sectors/005930/alias",
+                    "/api/custom/stock-sectors/005930/alias")) {
                 assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, null))
                         .isEqualTo(401);
                 assertThat(statusOfWithToken(filterChainProxy, "PATCH", aliasPath, userToken))
