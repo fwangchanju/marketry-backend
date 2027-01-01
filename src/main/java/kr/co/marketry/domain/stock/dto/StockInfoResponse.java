@@ -2,6 +2,7 @@ package kr.co.marketry.domain.stock.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.ArrayList;
 import java.util.List;
 
 // ka10099: 종목정보 리스트
@@ -24,4 +25,11 @@ public record StockInfoResponse(
             @JsonProperty("nxtEnable") String nxtEnable,
             // 투자 유의 구분 — 문서에 값의 뜻이 없어 받은 값을 그대로 저장하고 운영 값으로 뜻을 확인한다.
             @JsonProperty("orderWarning") String orderWarning) {}
+
+    @Override
+    public StockInfoResponse mergeNext(KiwoomResponse next) {
+        List<StockItem> merged = new ArrayList<>(list);
+        merged.addAll(((StockInfoResponse) next).list);
+        return new StockInfoResponse(returnCode, returnMsg, merged);
+    }
 }
