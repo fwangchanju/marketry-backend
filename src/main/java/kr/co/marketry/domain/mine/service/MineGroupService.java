@@ -29,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MineGroupService {
 
+    // 대분류 0, 중분류 1, 소분류 2. 화면도 여기까지만 만들 수 있다.
+    private static final int MAX_DEPTH = 2;
+
     private final MineGroupRepository mineGroupRepository;
     private final MineStockGroupRepository mineStockGroupRepository;
     private final ProtectedGroupService protectedGroupService;
@@ -86,6 +89,9 @@ public class MineGroupService {
                 .findByIdAndUserIdAndMarket(parentId, userId, market)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.GROUP_NOT_FOUND, parentId));
         requireNotProtected(parent);
+        if (parent.getDepth() >= MAX_DEPTH) {
+            throw new ConflictException(ErrorCode.GROUP_DEPTH_EXCEEDED, parentId);
+        }
         MineGroup group = MineGroup.createChild(userId, name, parent);
         return toItem(mineGroupRepository.save(group));
     }
@@ -136,6 +142,14 @@ public class MineGroupService {
             newDepth = newParent.getDepth() + 1;
         }
         int depthDifference = newDepth - target.getDepth();
+        // 하위 그룹까지 함께 내려가므로 가장 깊은 하위 그룹을 기준으로 본다.
+        boolean exceedsMaxDepth = depthDifference > 0
+                && subGroupIds.stream()
+                        .map(groupById::get)
+                        .anyMatch(group -> group.getDepth() + depthDifference > MAX_DEPTH);
+        if (exceedsMaxDepth) {
+            throw new ConflictException(ErrorCode.GROUP_DEPTH_EXCEEDED, groupId, newParentId);
+        }
         target.changeParent(newParentId);
 
         // target을 포함한 하위 그룹 전체 depth를 depthDifference만큼 일괄 이동
