@@ -18,6 +18,7 @@ import kr.co.marketry.domain.auth.enums.VisitorSource;
 import kr.co.marketry.domain.auth.properties.AuthProperties;
 import kr.co.marketry.domain.auth.repository.VisitorDailyRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 방문자는 그날의 접속 IP와 브라우저 정보로 구분하되 그 값을 저장하지 않는다 — 날짜와 함께 서버 비밀값으로 해시한 값만 남기므로
  * 되돌릴 수 없고 다른 날의 방문과 이어지지 않는다. 쿠키는 쓰지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VisitorService {
@@ -92,6 +94,8 @@ public class VisitorService {
                     VisitorDevice.from(request.getHeader(DEVICE_HEADER)));
         } catch (RuntimeException e) {
             recordedToday.remove(key);
+            // 요청마다 불리므로 알림은 보내지 않고 기록만 남긴다. 예외 원문에는 저장하려던 값이 섞일 수 있어 종류만 적는다.
+            log.warn("[비회원 방문 기록 실패] | context : {}", e.getClass().getSimpleName());
         }
     }
 
@@ -144,11 +148,12 @@ public class VisitorService {
         }
     }
 
-    /** 보관 기간이 지난 방문 기록을 지운다. */
+    /** 보관 기간이 지난 사람·로봇 방문 기록을 지운다. */
     @Transactional
     public int purgeOlderThan(int retentionDays) {
-        return visitorDailyRepository.deleteVisitedBefore(
-                LocalDate.now(Zone.KST.zoneId()).minusDays(retentionDays));
+        LocalDate before = LocalDate.now(Zone.KST.zoneId()).minusDays(retentionDays);
+        visitorDailyRepository.deleteBotVisitsBefore(before);
+        return visitorDailyRepository.deleteVisitedBefore(before);
     }
 
     private void resetIfNewDay(LocalDate today) {
