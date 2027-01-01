@@ -27,7 +27,7 @@ public class TaiwanStocks {
     @Autowired
     public TaiwanStocks() {
         this.stocks = parse(openResource());
-        Set<String> topCodes = TopStockCodes.read(TOP_RESOURCE);
+        Set<String> topCodes = Set.copyOf(ResourceLines.read(TOP_RESOURCE));
         this.top =
                 stocks.stream().filter(stock -> topCodes.contains(stock.code())).toList();
     }

@@ -33,6 +33,7 @@ class AdminApiLocationTest {
             "/api/taiwan",
             "/api/stocks",
             "/api/banners",
+            "/api/market-events",
             "/api/default-preferences",
             "/api/metrics/client-events",
             "/api/metrics/login-events");
