@@ -27,7 +27,7 @@ public enum RenderTarget {
         return path;
     }
 
-    // 등락률 기준을 주소에 붙인다. 기준 지정은 프론트의 capture=mobile 판만 읽으므로 그 두 대상에만 쓴다.
+    // 등락률 기준을 주소에 붙인다. 기준 지정은 프론트의 capture=mobile 판만 읽는다.
     public String path(Optional<RenderBasis> basis) {
         return basis.map(value -> path + "&basis=" + value.queryValue()).orElse(path);
     }

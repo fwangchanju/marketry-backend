@@ -16,6 +16,7 @@
 | `domain/view` | 데이터를 읽어 화면용으로 준다. 조회·집계·응답 DTO |
 | `domain/notification` | 데이터를 밖으로 내보낸다. 텔레그램 발송, 장애 에스컬레이션 |
 | `domain/renderer` | 화면을 이미지로 만든다. 렌더러 서버 호출 |
+| `domain/banner` | 상단 배너. 관리자의 작성·승인·예약과 공개 화면에 주는 게재 목록 |
 | `domain/auth` | 누구인가. Google 로그인, JWT·캡처 토큰, 계정, 가입 초기화와 신규 업종 전파 |
 
 앱 전역 인프라는 도메인 밖에 둔다.
@@ -60,7 +61,7 @@ REST API (화면)      domain/notification
 보장할 수 없기 때문이다. 섹터 등락률은 저장하지 않고 조회 시점에 종목 행에서 합산한다.
 
 사용자 범위: `domain/mine`·`domain/setting`의 모든 조회·변경은 인증 주체의 `userId`로 범위를 건다
-(`CurrentUser`). 로그인 없이 도는 경로(텔레그램 캡션)는 `marketry.owner-user-id`의 데이터를 쓴다.
+(`CurrentUser`). 로그인 없이 도는 경로(텔레그램 캡션)는 MARKETRY 발행 계정(`marketry.published-user-id`)의 데이터를 쓴다.
 
 ---
 

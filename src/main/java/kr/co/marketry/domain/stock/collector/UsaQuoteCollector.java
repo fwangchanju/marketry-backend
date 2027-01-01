@@ -39,7 +39,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 미국 S&amp;P 500 종가를 야후에서 받아 하루에 한 번 저장한다.
+ * 미국 종목(S&amp;P 500과 큰 미국 상장 종목)의 종가를 야후에서 받아 하루에 한 번 저장한다.
  *
  * <p>정규장 종료 시각 + 대기 시간이 지난 뒤에만 저장한다. 종료 시각은 야후가 알려 주는 값이라 조기 마감일도 따른다. 받지 못한
  * 종목은 직전 값을 복사하지 않고 저장하지 않는다. 받은 종목이 90% 미만이거나 야후가 호출을 제한하면 아무것도 저장하지 않는다.

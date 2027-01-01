@@ -213,7 +213,6 @@ public class UsaCloseReconciler {
         }
     }
 
-    /** 이 날짜 앞의 가장 최근 종가 줄 — 종가 저장 때 빠진 종목의 시가총액을 이어 붙일 기준이다. */
     /**
      * date 앞에서 종가 줄이 있는 가장 가까운 거래일. 주말·휴장일을 건너뛰어 전 거래일 재확인에 쓴다.
      * 야후가 그날 일봉 종가를 비워 주는 종목이 있어(2026-12-17 META 등 약 70종목) 다음 날 한 번 더 확인한다.
@@ -234,6 +233,7 @@ public class UsaCloseReconciler {
         return found;
     }
 
+    /** 이 날짜 앞의 가장 최근 종가 줄 — 종가 저장 때 빠진 종목의 시가총액을 이어 붙일 기준이다. */
     private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
         LocalDateTime found = previousCloseTime(date);
         Map<String, OverseasStockQuote> rows = new LinkedHashMap<>();

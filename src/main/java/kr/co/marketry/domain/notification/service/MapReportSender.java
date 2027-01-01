@@ -238,7 +238,7 @@ public class MapReportSender {
                     overseasStockQuoteService.findQuotes("JAPAN", null).snapshotTime();
         } catch (Exception e) {
             log.warn(
-                    "[홈리포트] 일본 시세 조회 실패로 국내 지도만 발송 | context : {}|{}",
+                    "[홈리포트] 일본 시세 조회 실패로 일본 지도 발송 생략 | context : {}|{}",
                     dataTime,
                     e.getClass().getSimpleName());
             escalationPublisher.report(

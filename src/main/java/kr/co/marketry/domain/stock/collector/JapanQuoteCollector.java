@@ -165,8 +165,9 @@ public class JapanQuoteCollector {
     /**
      * 닛케이 225 지수의 지금 값을 종목 시세와 같은 시각으로 저장한다. 종목 시세를 먼저 저장한 뒤에 하며, 지수를 받지 못해도 종목 시세는
      * 그대로 둔다. 그 시각의 지수가 없으면 그래프가 지수 막대만 만들지 않는다.
+     *
+     * @return 실패하면 사유, 저장에 성공하면 null
      */
-    /** 실패하면 사유를 돌려주고, 저장에 성공하면 null을 돌려준다. */
     private String saveIndexQuote(LocalDateTime snapshotTime) {
         try {
             QuoteSource.Quote quote = client.fetchQuote(Instrument.index(Country.JP));
@@ -325,9 +326,8 @@ public class JapanQuoteCollector {
         return (samePrice && samePreviousClose) == false;
     }
 
-    // 야후의 체결 시각을 5분 단위로 내려 저장한다. 수집 시각을 쓰면 지연된 시세가 최신처럼 보이기 때문이다.
     /**
-     * 가장 늦은 체결 시각을 5분 단위로 내린 시각. 마감 동시호가 가격은 야후 15:30 칸에 있어 체결 시각이 15:35로 오지만, 일본 종가는
+     * 가장 늦은 체결 시각을 5분 단위로 내린 시각. 수집 시각을 쓰면 지연된 시세가 최신처럼 보여서 체결 시각을 쓴다. 마감 동시호가 가격은 야후 15:30 칸에 있어 체결 시각이 15:35로 오지만, 일본 종가는
      * 15:30이므로 그 뒤의 시각은 15:30으로 저장한다. 저녁 종가 확인·전일 종가·날짜별 정리가 모두 15:30을 종가로 본다.
      */
     private static LocalDateTime snapshotTimeOf(List<Fetched> fetched) {

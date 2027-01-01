@@ -31,7 +31,7 @@ public class MineStockAlias implements Persistable<MineStockAliasId> {
     private LocalDateTime updatedAt;
 
     // id를 앱이 직접 넣는 엔티티라 Spring Data는 새 객체도 기존 행으로 보고 merge한다(저장 전 행마다
-    // SELECT). 새로 만든 객체만 persist되게 해서 가입 복제·스냅샷 복원의 saveAll이 배치 INSERT로 나가게 한다.
+    // SELECT). 새로 만든 객체만 persist되게 해서 스냅샷 복원의 saveAll이 배치 INSERT로 나가게 한다.
     @Transient
     @Getter(AccessLevel.NONE)
     private boolean newEntity = true;
