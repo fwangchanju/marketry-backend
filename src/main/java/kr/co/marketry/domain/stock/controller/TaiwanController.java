@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.common.util.SharedSnapshotResponse;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService;
@@ -49,10 +50,15 @@ public class TaiwanController {
     private final OverseasIndexQuoteService indexQuoteService;
 
     @GetMapping("/quotes")
-    public QuoteSnapshot findQuotes(
+    public ResponseEntity<QuoteSnapshot> findQuotes(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                     LocalDateTime snapshotTime) {
-        return quoteService.findQuotes(MARKET, snapshotTime);
+        QuoteSnapshot snapshot = quoteService.findQuotes(MARKET, snapshotTime);
+        // 지난 날짜만 서버 앞이 보관한다. 오늘 값은 다음 회차가 마지막 칸을 덮어쓰고 장이 끝나면 거래소 종가로 바뀐다.
+        boolean shared = snapshotTime != null
+                && snapshotTime.toLocalDate().isBefore(KstClock.now().toLocalDate())
+                && !snapshot.quotes().isEmpty();
+        return SharedSnapshotResponse.of(snapshot, shared);
     }
 
     // GRAPH·COMPARE의 선이 쓴다. 하루 안의 두 시각 사이에 저장된 종목별 등락률을 한 번에 준다.

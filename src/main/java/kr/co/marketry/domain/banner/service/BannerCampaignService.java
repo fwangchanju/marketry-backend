@@ -160,38 +160,48 @@ public class BannerCampaignService {
         LocalDateTime now = now();
         List<BannerCampaign> activeCampaigns = repository.findActive(now);
         int intervalSeconds = rotationIntervalSeconds();
-        if (activeCampaigns.isEmpty()) {
-            LocalDateTime nextStart = repository
-                    .findFirstByApprovedAtIsNotNullAndStartsAtAfterOrderByStartsAtAsc(now)
-                    .map(BannerCampaign::getStartsAt)
-                    .orElse(now.plusSeconds(intervalSeconds));
-            return emptyWithRefreshAt(nextStart);
-        }
-
-        long intervalMillis = intervalSeconds * 1_000L;
-        long nowMillis = now.atZone(Zone.KST.zoneId()).toInstant().toEpochMilli();
-        long rotationSlot = Math.floorDiv(nowMillis, intervalMillis);
-        int currentIndex = rotationIndex(nowMillis, intervalSeconds, activeCampaigns.size());
-        BannerCampaign selected = activeCampaigns.get(currentIndex);
-
-        LocalDateTime nextTransition = null;
-        if (activeCampaigns.size() > 1) {
-            long nextBoundaryMillis = (rotationSlot + 1) * intervalMillis;
-            nextTransition = LocalDateTime.ofInstant(Instant.ofEpochMilli(nextBoundaryMillis), Zone.KST.zoneId());
-        }
+        long nowMillis = toEpochMillis(now);
         LocalDateTime earliestEnd = activeCampaigns.stream()
                 .map(BannerCampaign::getEndsAt)
                 .filter(value -> value != null)
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        nextTransition = earlier(nextTransition, earliestEnd);
         LocalDateTime nextStart = repository
                 .findFirstByApprovedAtIsNotNullAndStartsAtAfterOrderByStartsAtAsc(now)
                 .map(BannerCampaign::getStartsAt)
                 .orElse(null);
-        nextTransition = earlier(nextTransition, nextStart);
-        if (nextTransition == null) nextTransition = now.plusSeconds(intervalSeconds);
-        return toActiveResponse(selected, nextTransition);
+        LocalDateTime nextChange = earlier(earliestEnd, nextStart);
+
+        BannerCampaign selected = null;
+        LocalDateTime nextRefresh = nextChange;
+        if (!activeCampaigns.isEmpty()) {
+            selected = activeCampaigns.get(rotationIndex(nowMillis, intervalSeconds, activeCampaigns.size()));
+        }
+        if (activeCampaigns.size() > 1) {
+            long intervalMillis = intervalSeconds * 1_000L;
+            long nextBoundaryMillis = (Math.floorDiv(nowMillis, intervalMillis) + 1) * intervalMillis;
+            nextRefresh = earlier(
+                    LocalDateTime.ofInstant(Instant.ofEpochMilli(nextBoundaryMillis), Zone.KST.zoneId()), nextChange);
+        }
+        if (nextRefresh == null) {
+            nextRefresh = now.plusSeconds(intervalSeconds);
+        }
+        return new ActiveBannerResponse(
+                selected != null,
+                selected == null ? null : selected.getId(),
+                selected == null ? null : selected.getType(),
+                selected == null ? null : selected.getTitle(),
+                selected == null ? null : selected.getText(),
+                selected == null ? null : selected.getLinkUrl(),
+                selected == null ? null : publicImageUrl(selected),
+                selected == null ? null : selected.getImageContentType(),
+                nextRefresh,
+                selected == null ? 100 : selected.getTextScalePercent(),
+                selected != null && selected.isTextBold(),
+                activeCampaigns.stream().map(this::toActiveItem).toList(),
+                intervalSeconds,
+                nowMillis,
+                nextChange == null ? null : toEpochMillis(nextChange));
     }
 
     @Transactional(readOnly = true)
@@ -334,30 +344,26 @@ public class BannerCampaignService {
         return new ImagePayload(campaign.getImage(), campaign.getImageContentType());
     }
 
-    private ActiveBannerResponse toActiveResponse(BannerCampaign campaign, LocalDateTime nextRefreshAt) {
-        return new ActiveBannerResponse(
-                true,
+    private ActiveBannerResponse.Item toActiveItem(BannerCampaign campaign) {
+        return new ActiveBannerResponse.Item(
                 campaign.getId(),
                 campaign.getType(),
                 campaign.getTitle(),
                 campaign.getText(),
                 campaign.getLinkUrl(),
-                campaign.getImage() == null ? null : publicImageUrl(campaign),
-                campaign.getImageContentType(),
-                nextRefreshAt,
-                campaign.getTextScalePercent(),
-                campaign.isTextBold());
+                publicImageUrl(campaign));
     }
 
     /** 그림만 바꿔도 주소가 달라져야 열어 둔 화면이 새 그림을 받는다. */
     private String publicImageUrl(BannerCampaign campaign) {
-        long version =
-                campaign.getUpdatedAt().atZone(Zone.KST.zoneId()).toInstant().toEpochMilli();
-        return "/api/banners/" + campaign.getId() + "/image?v=" + version;
+        if (campaign.getImage() == null) {
+            return null;
+        }
+        return "/api/banners/" + campaign.getId() + "/image?v=" + toEpochMillis(campaign.getUpdatedAt());
     }
 
-    private ActiveBannerResponse emptyWithRefreshAt(LocalDateTime nextRefreshAt) {
-        return new ActiveBannerResponse(false, null, null, null, null, null, null, null, nextRefreshAt, 100, false);
+    private static long toEpochMillis(LocalDateTime time) {
+        return time.atZone(Zone.KST.zoneId()).toInstant().toEpochMilli();
     }
 
     private int rotationIntervalSeconds() {
