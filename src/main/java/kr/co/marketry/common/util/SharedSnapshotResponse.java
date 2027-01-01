@@ -5,7 +5,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 
 /**
- * 누구에게나 같은 지난 시각 응답에 붙이는 보관 표시. 서버 앞(Cloudflare)이 10분 동안 보관해 같은 시각을 다시 요청하면 이 서버까지
+ * 누구에게나 같은 지난 시각 응답과 일정표에 붙이는 보관 표시. 서버 앞(Cloudflare)이 10분 동안 보관해 같은 시각을 다시 요청하면 이 서버까지
  * 오지 않게 한다. 브라우저는 보관하지 않는다(max-age=0). 최신 시세·빈 응답·사람마다 다른 응답에는 붙이지 않는다.
  */
 public final class SharedSnapshotResponse {

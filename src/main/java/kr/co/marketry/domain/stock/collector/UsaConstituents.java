@@ -50,7 +50,7 @@ public class UsaConstituents {
     @Autowired
     public UsaConstituents() {
         this.constituents = parseAll(openResource(SP500_RESOURCE), openResource(LARGE_CAP_RESOURCE));
-        Set<String> topCodes = TopStockCodes.read(TOP_RESOURCE);
+        Set<String> topCodes = Set.copyOf(ResourceLines.read(TOP_RESOURCE));
         this.top = constituents.stream()
                 .filter(constituent -> topCodes.contains(constituent.symbol()))
                 .toList();

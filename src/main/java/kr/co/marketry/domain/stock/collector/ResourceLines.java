@@ -3,21 +3,20 @@ package kr.co.marketry.domain.stock.collector;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.List;
 import org.springframework.core.io.ClassPathResource;
 
-/** 화면에 보일 종목 코드 파일(한 줄에 하나)을 읽는다. 순위를 다시 매기면 파일을 바꿔 배포한다. */
-final class TopStockCodes {
-    private TopStockCodes() {}
+/** 한 줄에 하나씩 적은 기준 파일(종목 코드, 휴장일, 일정)을 적힌 순서대로 읽는다. 내용이 바뀌면 파일을 고쳐 배포한다. */
+final class ResourceLines {
+    private ResourceLines() {}
 
-    static Set<String> read(String resource) {
+    static List<String> read(String resource) {
         try {
             return new ClassPathResource(resource)
                     .getContentAsString(StandardCharsets.UTF_8)
                     .lines()
                     .filter(line -> line.isBlank() == false)
-                    .collect(Collectors.toUnmodifiableSet());
+                    .toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
