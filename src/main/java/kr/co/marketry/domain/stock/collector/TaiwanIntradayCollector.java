@@ -32,6 +32,7 @@ import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.TaiwanQuoteWriter;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -52,7 +53,6 @@ public class TaiwanIntradayCollector {
     private static final int SLOT_MINUTES = 5;
     private static final int MIN_SUCCESS_PERCENT = 90;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
 
     private final QuoteSources sources;
@@ -272,7 +272,7 @@ public class TaiwanIntradayCollector {
                 new OverseasStockQuoteId(MARKET, close.getId().getStockCode(), slot),
                 current,
                 base,
-                current.subtract(base).multiply(PERCENT).divide(base, PRICE_SCALE, RoundingMode.HALF_UP),
+                OverseasQuoteMath.changeRateOf(current, base),
                 close.getTotalMarketValue()
                         .multiply(current)
                         .divide(comparable, MathContext.DECIMAL64)

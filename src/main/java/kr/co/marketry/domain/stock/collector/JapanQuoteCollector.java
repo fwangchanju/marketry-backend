@@ -28,6 +28,7 @@ import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -48,11 +49,8 @@ public class JapanQuoteCollector {
     // 시가를 종목별로 받는 회차당 최대 종목 수. 시세가 약 20분 늦게 와서 첫 저장이 09:25 무렵이고, 505종목은 그 뒤 6회차(약 30분) 안에 다 받는다.
     static final int OPEN_FETCHES_PER_RUN = 100;
     private static final LocalTime CLOSE_TIME = LocalTime.of(15, 30);
-    // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
-    private static final int CLOSE_LOOKBACK_DAYS = 10;
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
@@ -181,7 +179,7 @@ public class JapanQuoteCollector {
                     new OverseasIndexQuoteId(INDEX_MARKET, snapshotTime),
                     value,
                     previousClose,
-                    changeRateOf(value, previousClose)));
+                    OverseasQuoteMath.changeRateOf(value, previousClose)));
             return null;
         } catch (RuntimeException failure) {
             log.warn("[일본지수] 지수 저장 실패: {} {}", snapshotTime, failure.getMessage());
@@ -396,14 +394,7 @@ public class JapanQuoteCollector {
      * 첫 저장의 등락률이 틀렸다(2026-11-30 09:05: 225종목 중 224종목). 저장된 종가는 저녁 종가 확인이 야후 확정 종가로 맞춰 둔다.
      */
     private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
-        Map<String, OverseasStockQuote> rows = new HashMap<>();
-        for (int back = 1; back <= CLOSE_LOOKBACK_DAYS && rows.isEmpty(); back++) {
-            for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(
-                    MARKET, date.minusDays(back).atTime(CLOSE_TIME))) {
-                rows.put(quote.getId().getStockCode(), quote);
-            }
-        }
-        return rows;
+        return PreviousCloseRows.find(repository, MARKET, date, CLOSE_TIME);
     }
 
     // 저장된 전일 종가가 있으면 그 값을, 없으면 야후의 전일 종가를 쓴다.
@@ -421,16 +412,8 @@ public class JapanQuoteCollector {
                 id,
                 price,
                 previousClose,
-                changeRateOf(price, previousClose),
-                marketValueOf(last.getTotalMarketValue(), last.getCurrentPrice(), price));
-    }
-
-    static BigDecimal changeRateOf(BigDecimal price, BigDecimal previousClose) {
-        return price.subtract(previousClose).multiply(PERCENT).divide(previousClose, PRICE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    static BigDecimal marketValueOf(BigDecimal lastMarketValue, BigDecimal lastPrice, BigDecimal price) {
-        return lastMarketValue.multiply(price).divide(lastPrice, 0, RoundingMode.HALF_UP);
+                OverseasQuoteMath.changeRateOf(price, previousClose),
+                OverseasQuoteMath.marketValueOf(last.getTotalMarketValue(), last.getCurrentPrice(), price));
     }
 
     private static void sleep(Duration duration) {

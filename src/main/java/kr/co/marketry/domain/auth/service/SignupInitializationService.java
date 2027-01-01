@@ -10,7 +10,6 @@ import kr.co.marketry.domain.setting.repository.MarketValueTierThresholdReposito
 import kr.co.marketry.domain.setting.repository.UserPreferenceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SignupInitializationService {
 
-    public static final long INDUSTRY_USER_SYNC_LOCK = 941270361L;
     private static final long TEMPLATE_USER_ID = 1L;
 
     private final JdbcTemplate jdbcTemplate;
@@ -33,15 +31,7 @@ public class SignupInitializationService {
     @Transactional
     public void onUserSignedUp(UserSignedUpEvent event) {
         Long userId = event.userId();
-        // pg_advisory_xact_lock — 가입·업종·신규 종목 전파를 직렬화하는 PostgreSQL 세션 락. JPQL/QueryDSL에는
-        // 대응하는 문법이 없다.
-        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
-            try (var statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
-                statement.setLong(1, INDUSTRY_USER_SYNC_LOCK);
-                statement.execute();
-            }
-            return null;
-        });
+        IndustryUserSyncLock.acquire(jdbcTemplate);
 
         marketValueTierThresholdRepository.saveAll(
                 marketValueTierThresholdRepository.findAllByUserIdOrderByThresholdValueAsc(TEMPLATE_USER_ID).stream()

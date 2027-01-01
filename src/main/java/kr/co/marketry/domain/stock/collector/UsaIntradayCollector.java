@@ -29,6 +29,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasIndexQuoteRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -55,12 +56,9 @@ public class UsaIntradayCollector {
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final int SNAPSHOT_GRID_MINUTES = 5;
     private static final LocalTime CLOSE_TIME = LocalTime.of(16, 0);
-    // 전일 종가 줄을 찾을 때 거슬러 볼 날 수. 주말·연휴를 건너도 마지막 거래일이 들어오게 넉넉히 본다.
-    private static final int CLOSE_LOOKBACK_DAYS = 10;
     // 건너뛴 칸을 채우는 최대 개수(1시간). 그보다 길게 비면(서버가 오래 멈춘 경우) 채우지 않는다.
     private static final int MAX_FILL_SLOTS = 12;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final QuoteSource client;
     private final OverseasStockQuoteRepository repository;
@@ -213,9 +211,7 @@ public class UsaIntradayCollector {
                     new OverseasIndexQuoteId(INDEX_MARKET, snapshotTime),
                     value,
                     previousClose,
-                    value.subtract(previousClose)
-                            .multiply(PERCENT)
-                            .divide(previousClose, PRICE_SCALE, RoundingMode.HALF_UP)));
+                    OverseasQuoteMath.changeRateOf(value, previousClose)));
         } catch (RuntimeException failure) {
             log.warn("[미국지수] 지수 저장 실패: {} {}", snapshotTime, failure.getMessage());
         }
@@ -353,14 +349,7 @@ public class UsaIntradayCollector {
      * 맞춰 둔다. 애프터마켓도 그날 16:00이 아니라 그 앞 종가를 기준으로 삼아 지금처럼 합산 등락률이 된다.
      */
     private Map<String, OverseasStockQuote> previousCloseRows(LocalDate date) {
-        Map<String, OverseasStockQuote> rows = new HashMap<>();
-        for (int back = 1; back <= CLOSE_LOOKBACK_DAYS && rows.isEmpty(); back++) {
-            for (OverseasStockQuote quote : repository.findAllByIdMarketAndIdSnapshotTime(
-                    MARKET, date.minusDays(back).atTime(CLOSE_TIME))) {
-                rows.put(quote.getId().getStockCode(), quote);
-            }
-        }
-        return rows;
+        return PreviousCloseRows.find(repository, MARKET, date, CLOSE_TIME);
     }
 
     // 저장된 전일 종가가 있으면 그 값을, 없으면(새로 편입·그날 종가가 빠진 종목) 야후의 전일 종가를 쓴다.
@@ -381,10 +370,8 @@ public class UsaIntradayCollector {
                 new OverseasStockQuoteId(MARKET, symbol, snapshotTime),
                 price,
                 previousClose,
-                price.subtract(previousClose)
-                        .multiply(PERCENT)
-                        .divide(previousClose, PRICE_SCALE, RoundingMode.HALF_UP),
-                last.getTotalMarketValue().multiply(price).divide(last.getCurrentPrice(), 0, RoundingMode.HALF_UP));
+                OverseasQuoteMath.changeRateOf(price, previousClose),
+                OverseasQuoteMath.marketValueOf(last.getTotalMarketValue(), last.getCurrentPrice(), price));
     }
 
     // 지금을 뉴욕 현지 시각으로 바꿔 5분 단위로 내린 칸 시각. 이 칸의 값은 그 직전에 끝난 5분 봉이다. 16:00 종가와 같은 현지 시각 기준이다.

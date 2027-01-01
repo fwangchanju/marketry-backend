@@ -27,6 +27,7 @@ import kr.co.marketry.domain.stock.exception.QuoteFetchException;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
 import kr.co.marketry.domain.stock.service.OverseasSplitAdjuster;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,6 @@ public class UsaCloseReconciler {
     private static final int MAX_PASSES = 3;
     private static final int LOOKBACK_DAYS = 14;
     private static final int PRICE_SCALE = 2;
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
     private static final Duration REQUEST_INTERVAL = Duration.ofMillis(200);
     private static final Duration RATE_LIMIT_WAIT = Duration.ofSeconds(5);
 
@@ -146,10 +146,8 @@ public class UsaCloseReconciler {
                             new OverseasStockQuoteId(MARKET, symbol, closeTime),
                             price,
                             prior,
-                            price.subtract(prior).multiply(PERCENT).divide(prior, PRICE_SCALE, RoundingMode.HALF_UP),
-                            base.getTotalMarketValue()
-                                    .multiply(price)
-                                    .divide(base.getCurrentPrice(), 0, RoundingMode.HALF_UP));
+                            OverseasQuoteMath.changeRateOf(price, prior),
+                            OverseasQuoteMath.marketValueOf(base.getTotalMarketValue(), base.getCurrentPrice(), price));
                     quote.markCloseVerified();
                     candles.add(OverseasStockDaily.create(
                             MARKET,

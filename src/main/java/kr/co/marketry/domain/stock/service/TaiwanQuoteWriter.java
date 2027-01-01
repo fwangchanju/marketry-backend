@@ -22,6 +22,7 @@ import kr.co.marketry.domain.stock.entity.OverseasStockQuoteId;
 import kr.co.marketry.domain.stock.repository.MarketIndexDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockDailyRepository;
 import kr.co.marketry.domain.stock.repository.OverseasStockQuoteRepository;
+import kr.co.marketry.domain.stock.util.OverseasQuoteMath;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,6 @@ public class TaiwanQuoteWriter {
     public static final String MARKET = "TAIWAN";
     private static final String INDEX_MARKET = "TAIEX";
     private static final LocalTime CLOSE_TIME = LocalTime.of(13, 30);
-    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
     private static final int PRICE_SCALE = 2;
     private static final int MIN_COVERAGE_PERCENT = 90;
     // 종목 목록의 주식 수 기준일. 이날까지의 감자·분할은 주식 수에 이미 들어 있어 앞선 시가총액도 함께 고친다.
@@ -184,13 +184,13 @@ public class TaiwanQuoteWriter {
         }
         // 직전 시가총액에 주가 변화를 곱해 잇는다. 목록의 주식 수가 오래돼도 감자·분할로 튀지 않는다.
         BigDecimal marketValue = previous != null && previousClose.signum() > 0
-                ? previous.getTotalMarketValue().multiply(close).divide(previousClose, 0, RoundingMode.HALF_UP)
+                ? OverseasQuoteMath.marketValueOf(previous.getTotalMarketValue(), previousClose, close)
                 : close.multiply(BigDecimal.valueOf(stock.shares())).setScale(0, RoundingMode.HALF_UP);
         return OverseasStockQuote.create(
                 new OverseasStockQuoteId(MARKET, stock.code(), snapshotTime),
                 close,
                 price(base),
-                close.subtract(base).multiply(PERCENT).divide(base, PRICE_SCALE, RoundingMode.HALF_UP),
+                OverseasQuoteMath.changeRateOf(close, base),
                 marketValue);
     }
 

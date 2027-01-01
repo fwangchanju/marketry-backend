@@ -4,7 +4,6 @@ import kr.co.marketry.common.event.StockInfoSyncedEvent;
 import kr.co.marketry.domain.mine.entity.MineGroup;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.stereotype.Service;
@@ -25,15 +24,7 @@ public class NewStockListingPropagationService {
             return;
         }
 
-        // pg_advisory_xact_lock — 가입·업종·신규 종목 전파를 직렬화하는 PostgreSQL 세션 락. JPQL/QueryDSL에는
-        // 대응하는 문법이 없다.
-        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
-            try (var statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
-                statement.setLong(1, SignupInitializationService.INDUSTRY_USER_SYNC_LOCK);
-                statement.execute();
-            }
-            return null;
-        });
+        IndustryUserSyncLock.acquire(jdbcTemplate);
 
         // INSERT ... SELECT + ON CONFLICT DO NOTHING — 전체 사용자에게 `신규 상장` 그룹을 한 번에 확보하는
         // 집합 연산. JPA로 바꾸면 사용자 수만큼 조회·INSERT가 나가고, ON CONFLICT는 JPQL/QueryDSL에 없다.
