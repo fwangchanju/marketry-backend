@@ -6,10 +6,10 @@
 ALTER TABLE mine_sector DROP CONSTRAINT uk_custom_sector_user_name;
 ALTER TABLE mine_stock_sector DROP CONSTRAINT fk_custom_stock_sector_stock;
 
--- 화면과 종류가 늘어 넓힌 허용 값. COMPARE는 2026-12-28에, CALENDAR·TREND는 2026-12-31에 더했다.
+-- 화면과 종류가 늘어 넓힌 허용 값. COMPARE는 2026-12-28에, CALENDAR·TREND는 2026-12-31에, GROUP은 2027-01-01에 더했다(SECTOR의 새 이름).
 ALTER TABLE admin_client_metrics_daily DROP CONSTRAINT ck_admin_client_metrics_page;
 ALTER TABLE admin_client_metrics_daily ADD CONSTRAINT ck_admin_client_metrics_page
-    CHECK (page IN ('HOME', 'SUMMARY', 'MAP', 'GRAPH', 'CUSTOM', 'CHART', 'SECTOR', 'STOCK', 'COMPARE', 'CALENDAR', 'TREND'));
+    CHECK (page IN ('HOME', 'SUMMARY', 'MAP', 'GRAPH', 'CUSTOM', 'CHART', 'SECTOR', 'GROUP', 'STOCK', 'COMPARE', 'CALENDAR', 'TREND'));
 ALTER TABLE admin_client_metrics_daily DROP CONSTRAINT ck_admin_client_metrics_type;
 ALTER TABLE admin_client_metrics_daily ADD CONSTRAINT ck_admin_client_metrics_type
     CHECK (metric_type IN ('PAGE_LOAD', 'CLIENT_ERROR', 'MAP_MOBILE_CAPTURE', 'PC_CAPTURE'));

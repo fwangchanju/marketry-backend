@@ -1,5 +1,6 @@
 package kr.co.marketry.domain.auth.controller;
 
+import java.util.Map;
 import java.util.Set;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.auth.dto.ClientMetricEventRequest;
@@ -22,9 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class ClientMetricController {
     // 화면을 더하려면 소유자가 운영 DB의 허용 값(ck_admin_client_metrics_page)을 먼저 넓힌다.
     private static final Set<String> PAGES =
-            Set.of("SUMMARY", "COMPARE", "MAP", "GRAPH", "SECTOR", "STOCK", "CHART", "CALENDAR", "TREND");
-    // 새로고침하지 않은 옛 화면은 SUMMARY를 HOME으로 보낸다(2026-12-23에 이름을 바꿨다).
-    private static final String LEGACY_SUMMARY = "HOME";
+            Set.of("SUMMARY", "COMPARE", "MAP", "GRAPH", "GROUP", "STOCK", "CHART", "CALENDAR", "TREND");
+    // 새로고침하지 않은 옛 화면이 보내는 옛 이름. HOME은 2026-12-23에 SUMMARY로, SECTOR는 2027-01-01에 GROUP으로 바꿨다.
+    private static final Map<String, String> LEGACY_PAGES = Map.of("HOME", "SUMMARY", "SECTOR", "GROUP");
     private static final Set<String> TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR", "MAP_MOBILE_CAPTURE", "PC_CAPTURE");
     private static final Set<String> VISIT_TYPES = Set.of("PAGE_LOAD", "CLIENT_ERROR");
     private final AdminDashboardMetricRepository repository;
@@ -57,6 +58,6 @@ public class ClientMetricController {
     }
 
     private static String pageOf(ClientMetricEventRequest event) {
-        return LEGACY_SUMMARY.equals(event.page()) ? "SUMMARY" : event.page();
+        return LEGACY_PAGES.getOrDefault(event.page(), event.page());
     }
 }

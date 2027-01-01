@@ -83,6 +83,18 @@ class ClientMetricControllerTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"GROUP", "SECTOR"})
+    void 옛_화면이_보낸_SECTOR도_GROUP으로_센다(String page) throws Exception {
+        mockMvc.perform(post("/api/metrics/client-events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"page\":\"" + page + "\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")
+                        .header("User-Agent", "Mozilla/5.0 (Macintosh) Safari/605.1.15"))
+                .andExpect(status().isNoContent());
+
+        verify(repository).record(any(), eq(new ClientMetricEventRequest("GROUP", "PAGE_LOAD", 20L)));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"COMPARE", "CALENDAR", "TREND"})
     void 새로_더한_화면도_센다(String page) throws Exception {
         mockMvc.perform(post("/api/metrics/client-events")
