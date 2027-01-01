@@ -194,4 +194,50 @@ class BannerCampaignServiceTest {
         assertThat(before).startsWith("/api/banners/");
         assertThat(service.active().imageUrl()).isNotEqualTo(before);
     }
+
+    @Test
+    void active_게재중인_배너_전체와_전환_간격을_함께_준다() {
+        BannerCampaignRepository repository = mock(BannerCampaignRepository.class);
+        LocalDateTime now = LocalDateTime.now(Zone.KST.zoneId());
+        LocalDateTime firstEnd = now.plusHours(1);
+        BannerCampaign ad = BannerCampaign.draft(
+                BannerType.AD, "광고", null, 100, false, null, new byte[] {1}, "image/png", now.minusDays(1), null);
+        BannerCampaign notice = BannerCampaign.draft(
+                BannerType.NOTICE, "공지", "내용", 100, false, null, null, null, now.minusDays(1), firstEnd);
+        when(repository.findActive(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(ad, notice));
+        BannerCampaignService service = new BannerCampaignService(
+                repository, mock(BannerRotationSettingRepository.class), mock(BannerImageProcessor.class));
+
+        var response = service.active();
+
+        assertThat(response.banners()).extracting(item -> item.title()).containsExactly("광고", "공지");
+        assertThat(response.banners().get(1).imageUrl()).isNull();
+        assertThat(response.intervalSeconds()).isEqualTo(10);
+        assertThat(response.nextChangeAtMillis())
+                .isEqualTo(firstEnd.atZone(Zone.KST.zoneId()).toInstant().toEpochMilli());
+        int index = BannerCampaignService.rotationIndex(response.serverTimeMillis(), 10, 2);
+        assertThat(response.title()).isEqualTo(response.banners().get(index).title());
+    }
+
+    @Test
+    void active_게재중인_배너가_없으면_빈_목록과_다음_시작_시각을_준다() {
+        BannerCampaignRepository repository = mock(BannerCampaignRepository.class);
+        LocalDateTime start = LocalDateTime.now(Zone.KST.zoneId()).plusHours(2);
+        BannerCampaign scheduled =
+                BannerCampaign.draft(BannerType.NOTICE, "예약", "내용", 100, false, null, null, null, start, null);
+        when(repository.findActive(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(repository.findFirstByApprovedAtIsNotNullAndStartsAtAfterOrderByStartsAtAsc(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Optional.of(scheduled));
+        BannerCampaignService service = new BannerCampaignService(
+                repository, mock(BannerRotationSettingRepository.class), mock(BannerImageProcessor.class));
+
+        var response = service.active();
+
+        assertThat(response.active()).isFalse();
+        assertThat(response.banners()).isEmpty();
+        assertThat(response.nextRefreshAt()).isEqualTo(start);
+        assertThat(response.nextChangeAtMillis())
+                .isEqualTo(start.atZone(Zone.KST.zoneId()).toInstant().toEpochMilli());
+    }
 }
