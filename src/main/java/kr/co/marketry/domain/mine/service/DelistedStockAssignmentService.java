@@ -2,9 +2,9 @@ package kr.co.marketry.domain.mine.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import kr.co.marketry.domain.mine.entity.MineStockSector;
+import kr.co.marketry.domain.mine.entity.MineStockGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,14 +24,14 @@ public class DelistedStockAssignmentService {
     private static final List<ClassificationMarket> MARKETS =
             List.of(ClassificationMarket.JAPAN, ClassificationMarket.USA, ClassificationMarket.TAIWAN);
 
-    private final MineStockSectorRepository mineStockSectorRepository;
+    private final MineStockGroupRepository mineStockGroupRepository;
     private final ClassifiableStocks classifiableStocks;
 
     @Transactional
     public int removeForAllUsers() {
-        List<MineStockSector> delisted = new ArrayList<>();
+        List<MineStockGroup> delisted = new ArrayList<>();
         for (ClassificationMarket market : MARKETS) {
-            for (MineStockSector assignment : mineStockSectorRepository.findAllByMarket(market)) {
+            for (MineStockGroup assignment : mineStockGroupRepository.findAllByMarket(market)) {
                 if (classifiableStocks.canClassify(market, assignment.getStockCode())) {
                     continue;
                 }
@@ -41,12 +41,12 @@ public class DelistedStockAssignmentService {
         if (delisted.isEmpty()) {
             return 0;
         }
-        mineStockSectorRepository.deleteAll(delisted);
+        mineStockGroupRepository.deleteAll(delisted);
         log.info(
                 "[지수 제외 종목 배정 삭제] 건수={} 종목={}",
                 delisted.size(),
                 delisted.stream()
-                        .map(MineStockSector::getStockCode)
+                        .map(MineStockGroup::getStockCode)
                         .distinct()
                         .sorted()
                         .toList());

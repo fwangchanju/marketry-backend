@@ -29,7 +29,7 @@ import kr.co.marketry.domain.renderer.client.ScreenshotClient;
 import kr.co.marketry.domain.renderer.client.ScreenshotClient.CaptureResult;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
 import kr.co.marketry.domain.stock.service.SectorPriceSnapshotService;
-import kr.co.marketry.domain.view.dto.TopSectorItem;
+import kr.co.marketry.domain.view.dto.TopGroupItem;
 import kr.co.marketry.domain.view.enums.AverageMode;
 import kr.co.marketry.domain.view.enums.MarketQuery;
 import kr.co.marketry.domain.view.service.HeatmapQueryService;
@@ -49,7 +49,7 @@ class MapReportSenderTest {
 
     private final ScreenshotClient screenshotClient = mock(ScreenshotClient.class);
     private final TelegramClient telegramClient = mock(TelegramClient.class);
-    private final SectorRankingTextBuilder sectorRankingTextBuilder = mock(SectorRankingTextBuilder.class);
+    private final GroupRankingTextBuilder groupRankingTextBuilder = mock(GroupRankingTextBuilder.class);
     private final HeatmapQueryService heatmapQueryService = mock(HeatmapQueryService.class);
     private final SectorPriceSnapshotService sectorPriceSnapshotService = mock(SectorPriceSnapshotService.class);
     private final OverseasStockQuoteService overseasStockQuoteService = mock(OverseasStockQuoteService.class);
@@ -62,7 +62,7 @@ class MapReportSenderTest {
             screenshotClient,
             telegramClient,
             properties,
-            sectorRankingTextBuilder,
+            groupRankingTextBuilder,
             heatmapQueryService,
             sectorPriceSnapshotService,
             marketTradingScheduleService,
@@ -125,7 +125,7 @@ class MapReportSenderTest {
         when(screenshotClient.captureWithRows(
                         "/map/usa?capture=mobile&basis=close", RenderTarget.USA_MAP_MOBILE.selector(), ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.sendClose(MapReportSender.CloseMap.USA);
 
@@ -142,7 +142,7 @@ class MapReportSenderTest {
                         RenderTarget.TAIWAN_MAP_MOBILE.selector(),
                         ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.sendClose(MapReportSender.CloseMap.TAIWAN);
 
@@ -175,7 +175,7 @@ class MapReportSenderTest {
     void 국내_테스트_발송은_텔레그램_전송이_실패하면_전송_실패로_알린다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
         org.mockito.Mockito.doThrow(new RuntimeException("텔레그램 발송 실패"))
                 .when(telegramClient)
                 .sendPhoto(eq("chat"), eq(MAP_IMAGE), anyString());
@@ -190,7 +190,7 @@ class MapReportSenderTest {
         givenTodaySnapshot();
         when(renderBasisResolver.resolve(DATA_TIME)).thenReturn(Optional.of(RenderBasis.AFTER_HOURS));
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         assertThat(sender.sendLatestKoreaOnce()).isEqualTo(MapReportSender.KoreaSendResult.SENT);
 
@@ -204,7 +204,7 @@ class MapReportSenderTest {
         when(screenshotClient.captureWithRows(
                         "/map/usa?capture=mobile", RenderTarget.USA_MAP_MOBILE.selector(), ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         assertThat(sender.sendLatestCloseOnce(MapReportSender.CloseMap.USA))
                 .isEqualTo(MapReportSender.CloseSendResult.SENT);
@@ -216,7 +216,7 @@ class MapReportSenderTest {
     void 국내_테스트_발송이_성공하면_성공으로_알린다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         assertThat(sender.sendLatestKoreaOnce()).isEqualTo(MapReportSender.KoreaSendResult.SENT);
 
@@ -242,8 +242,8 @@ class MapReportSenderTest {
                         RenderTarget.JAPAN_MAP_MOBILE.selector(),
                         JAPAN_ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(JAPAN_MAP_IMAGE), JAPAN_ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
                 .thenReturn("기술 +4.5%\n금융 +4.2%");
 
         assertThat(sender.sendLatestJapan()).isTrue();
@@ -279,7 +279,7 @@ class MapReportSenderTest {
                         RenderTarget.JAPAN_MAP_MOBILE.selector(),
                         JAPAN_ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(JAPAN_MAP_IMAGE), JAPAN_ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
                 .thenReturn("기술 +4.5%\n금융 +4.2%");
         org.mockito.Mockito.doThrow(new RuntimeException("전송 실패"))
                 .when(telegramClient)
@@ -303,12 +303,12 @@ class MapReportSenderTest {
     void 시장_지도_한_장을_그룹_등락률_캡션과_함께_보낸다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("헬스케어 +1.91% / S7 +1.71%");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("헬스케어 +1.91% / S7 +1.71%");
 
         assertThat(sender.send(DATA_TIME)).isTrue();
 
         verify(telegramClient).sendPhoto("chat", MAP_IMAGE, "#코스피 #코스닥\n헬스케어 +1.91% / S7 +1.71%");
-        verify(heatmapQueryService, never()).getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean());
+        verify(heatmapQueryService, never()).getMergedGroupRanking(any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -327,7 +327,7 @@ class MapReportSenderTest {
     void 국내_정기_발송은_일본_지도를_보내지_않는다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         assertThat(sender.send(DATA_TIME)).isTrue();
 
@@ -394,8 +394,8 @@ class MapReportSenderTest {
                         RenderTarget.JAPAN_MAP_MOBILE.selector(),
                         JAPAN_ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(JAPAN_MAP_IMAGE), JAPAN_ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(JAPAN_ROWS, 2))
                 .thenReturn("기술 +4.5%\n금융 +4.2%");
     }
 
@@ -459,8 +459,7 @@ class MapReportSenderTest {
                         RenderTarget.JAPAN_MAP_MOBILE.selector(),
                         JAPAN_ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(JAPAN_MAP_IMAGE), List.of()));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(List.of(), 2))
-                .thenReturn(null);
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(List.of(), 2)).thenReturn(null);
 
         sender.sendJapanIfNew(DATA_TIME);
 
@@ -489,15 +488,14 @@ class MapReportSenderTest {
     void 이미지에서_값을_못_읽으면_서버_계산_순위로_캡션을_만든다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(List.of());
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(List.of(), 2))
-                .thenReturn(null);
-        TopSectorItem top = new TopSectorItem("필수소비재", new BigDecimal("-0.38"));
-        TopSectorItem second = new TopSectorItem("금융", new BigDecimal("-2.07"));
-        TopSectorItem third = new TopSectorItem("신규 상장", new BigDecimal("-31.93"));
-        when(heatmapQueryService.getMergedSectorRanking(
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(List.of(), 2)).thenReturn(null);
+        TopGroupItem top = new TopGroupItem("필수소비재", new BigDecimal("-0.38"));
+        TopGroupItem second = new TopGroupItem("금융", new BigDecimal("-2.07"));
+        TopGroupItem third = new TopGroupItem("신규 상장", new BigDecimal("-31.93"));
+        when(heatmapQueryService.getMergedGroupRanking(
                         eq(MarketQuery.ALL_STOCK), eq(DATA_TIME), eq(AverageMode.SIMPLE), eq(true), eq(false)))
                 .thenReturn(List.of(top, second, third));
-        when(sectorRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("계산 캡션");
+        when(groupRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("계산 캡션");
 
         sender.send(DATA_TIME);
 
@@ -513,7 +511,7 @@ class MapReportSenderTest {
         when(screenshotClient.captureWithRows(
                         "/map/korea?capture=mobile&basis=afterHours", RenderTarget.MAP_MOBILE.selector(), ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -528,7 +526,7 @@ class MapReportSenderTest {
         when(screenshotClient.captureWithRows(
                         "/map/korea?capture=mobile&basis=close", RenderTarget.MAP_MOBILE.selector(), ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("헬스케어 +1.91% / S7 +1.71%");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("헬스케어 +1.91% / S7 +1.71%");
 
         sender.send(DATA_TIME);
 
@@ -542,7 +540,7 @@ class MapReportSenderTest {
         when(screenshotClient.captureWithRows(
                         "/map/korea?capture=mobile&basis=afterHours", RenderTarget.MAP_MOBILE.selector(), ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -553,15 +551,14 @@ class MapReportSenderTest {
     void 서버_계산_캡션은_NXT_단독_시간대면_NXT_종목만으로_순위를_만든다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(List.of());
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(any(), eq(2)))
-                .thenReturn(null);
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(any(), eq(2))).thenReturn(null);
         when(marketTradingScheduleService.isNxtOnly(DATA_TIME)).thenReturn(true);
-        TopSectorItem top = new TopSectorItem("헬스케어", new BigDecimal("1.91"));
-        TopSectorItem second = new TopSectorItem("S7", new BigDecimal("1.71"));
-        when(heatmapQueryService.getMergedSectorRanking(
+        TopGroupItem top = new TopGroupItem("헬스케어", new BigDecimal("1.91"));
+        TopGroupItem second = new TopGroupItem("S7", new BigDecimal("1.71"));
+        when(heatmapQueryService.getMergedGroupRanking(
                         eq(MarketQuery.ALL_STOCK), eq(DATA_TIME), eq(AverageMode.SIMPLE), eq(true), eq(true)))
                 .thenReturn(List.of(top, second));
-        when(sectorRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildMapCaption(List.of(top, second))).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -572,10 +569,9 @@ class MapReportSenderTest {
     void 읽은_값도_계산_순위도_2개_미만이면_캡션_없이_이미지만_보낸다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(List.of());
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(any(), eq(2)))
-                .thenReturn(null);
-        when(heatmapQueryService.getMergedSectorRanking(any(), any(), any(), eq(true), anyBoolean()))
-                .thenReturn(List.of(new TopSectorItem("금융", BigDecimal.ONE)));
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(any(), eq(2))).thenReturn(null);
+        when(heatmapQueryService.getMergedGroupRanking(any(), any(), any(), eq(true), anyBoolean()))
+                .thenReturn(List.of(new TopGroupItem("금융", BigDecimal.ONE)));
 
         sender.send(DATA_TIME);
 
@@ -592,7 +588,7 @@ class MapReportSenderTest {
                         RenderTarget.MAP_MOBILE.selector(),
                         ROW_SELECTOR))
                 .thenThrow(failure);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -615,7 +611,7 @@ class MapReportSenderTest {
                         ROW_SELECTOR))
                 .thenThrow(new EscalateException(ErrorCode.SCREENSHOT_CAPTURE_FAILED))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -637,7 +633,7 @@ class MapReportSenderTest {
                         ROW_SELECTOR))
                 .thenReturn(new CaptureResult(List.of(), ROWS))
                 .thenReturn(new CaptureResult(List.of(MAP_IMAGE), ROWS));
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 
@@ -649,7 +645,7 @@ class MapReportSenderTest {
     void 지도에서_등락률을_못_읽고_캡션_계산도_실패해도_지도는_보낸다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(List.of());
-        when(heatmapQueryService.getMergedSectorRanking(any(), any(), any(), anyBoolean(), anyBoolean()))
+        when(heatmapQueryService.getMergedGroupRanking(any(), any(), any(), anyBoolean(), anyBoolean()))
                 .thenThrow(new IllegalStateException("캡션 계산 실패"));
 
         assertThat(sender.send(DATA_TIME)).isTrue();
@@ -660,7 +656,7 @@ class MapReportSenderTest {
     void 국내_발송은_SUMMARY_화면을_열지_않고_지도만_한_번_찍는다() {
         givenTodaySnapshot();
         givenKoreaMapCapture(ROWS);
-        when(sectorRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
+        when(groupRankingTextBuilder.buildCaptionFromRenderedRows(ROWS, 2)).thenReturn("캡션");
 
         sender.send(DATA_TIME);
 

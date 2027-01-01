@@ -21,17 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class MarketryPublishService {
 
     private final MineSnapshotRepository mineSnapshotRepository;
-    private final MineSectorTreeService mineSectorTreeService;
+    private final MineGroupTreeService mineGroupTreeService;
     private final MarketryProperties marketryProperties;
 
     /** 호출한 운영자의 분류(약칭 포함)를 새 고정본 버전으로 저장하고 발행 사용자의 분류 데이터를 그 내용으로 바꾼다. 운영자 본인 데이터는 읽기만 한다. */
     public SnapshotItem publish(ClassificationMarket market, String label) {
         Long adminId = CurrentUser.requireId();
         Long publishedUserId = marketryProperties.publishedUserId();
-        String snapshotJson = mineSectorTreeService.serializeCurrentSnapshot(adminId, market);
+        String snapshotJson = mineGroupTreeService.serializeCurrentSnapshot(adminId, market);
         MineSnapshot saved =
                 mineSnapshotRepository.save(MineSnapshot.create(publishedUserId, market, label, snapshotJson));
-        mineSectorTreeService.restore(snapshotJson, publishedUserId, market, saved.getId());
+        mineGroupTreeService.restore(snapshotJson, publishedUserId, market, saved.getId());
         return toItem(saved);
     }
 
@@ -40,7 +40,7 @@ public class MarketryPublishService {
         return mineSnapshotRepository
                 .findAllByUserIdAndMarketOrderByCreatedAtDesc(marketryProperties.publishedUserId(), market)
                 .stream()
-                .filter(snapshot -> mineSectorTreeService.isCurrentSnapshotFormat(snapshot.getSnapshotJson()))
+                .filter(snapshot -> mineGroupTreeService.isCurrentSnapshotFormat(snapshot.getSnapshotJson()))
                 .map(this::toItem)
                 .toList();
     }
@@ -50,10 +50,10 @@ public class MarketryPublishService {
         MineSnapshot snapshot = mineSnapshotRepository
                 .findByIdAndUserIdAndMarket(snapshotId, publishedUserId, market)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.SNAPSHOT_NOT_FOUND, snapshotId));
-        if (!mineSectorTreeService.isCurrentSnapshotFormat(snapshot.getSnapshotJson())) {
+        if (!mineGroupTreeService.isCurrentSnapshotFormat(snapshot.getSnapshotJson())) {
             throw new BadRequestException(ErrorCode.SNAPSHOT_FORMAT_UNSUPPORTED);
         }
-        mineSectorTreeService.restore(snapshot.getSnapshotJson(), publishedUserId, market, snapshotId);
+        mineGroupTreeService.restore(snapshot.getSnapshotJson(), publishedUserId, market, snapshotId);
     }
 
     private SnapshotItem toItem(MineSnapshot snapshot) {

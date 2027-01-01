@@ -133,7 +133,7 @@ public class TaiwanController {
     private static List<String> pathOf(TaiwanStocks.Stock stock, Source source) {
         return source == Source.EXCHANGE
                 ? List.of(stock.industry())
-                : Stream.of(stock.marketrySector(), stock.marketryIndustry(), stock.marketrySubIndustry())
+                : Stream.of(stock.marketryGroup(), stock.marketryIndustry(), stock.marketrySubIndustry())
                         .filter(Objects::nonNull)
                         .toList();
     }

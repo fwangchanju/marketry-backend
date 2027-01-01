@@ -33,7 +33,7 @@ public class GlobalExceptionHandler {
     private static final String ERROR_CODE_PROPERTY = "errorCode";
     private static final String FOREIGN_KEY_VIOLATION_STATE = "23503";
     // 업종 삭제와 종목 배정·하위 업종 생성이 동시에 들어오면, 외래키(커밋 시점 검사)를 어긴 쪽이 이 두 제약으로 실패한다.
-    private static final Set<String> CONCURRENT_SECTOR_CONSTRAINTS =
+    private static final Set<String> CONCURRENT_GROUP_CONSTRAINTS =
             Set.of("fk_mine_stock_sector_sector_user", "fk_mine_sector_parent_user");
     private final EscalationPublisher escalationPublisher;
 
@@ -79,21 +79,21 @@ public class GlobalExceptionHandler {
     /** 업종 동시 변경으로 생긴 외래키 위반만 409로 알린다. 그 밖의 무결성 오류는 실제 결함일 수 있어 기존처럼 알림을 남긴다. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException e) throws Exception {
-        if (isConcurrentSectorChange(e)) {
-            ConflictException conflict = new ConflictException(ErrorCode.SECTOR_CHANGED_CONCURRENTLY);
+        if (isConcurrentGroupChange(e)) {
+            ConflictException conflict = new ConflictException(ErrorCode.GROUP_CHANGED_CONCURRENTLY);
             log.warn(conflict.createLogMessage(), e);
             return toProblemDetail(HttpStatus.CONFLICT, conflict.getErrorCode(), conflict.getMessage());
         }
         return handleUnexpectedException(e);
     }
 
-    private boolean isConcurrentSectorChange(Throwable e) {
+    private boolean isConcurrentGroupChange(Throwable e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             // 오류 문구(언어에 따라 달라짐)가 아니라 PostgreSQL이 구조화해서 내려 주는 제약 이름을 본다.
             if (cause instanceof PSQLException postgresException
                     && FOREIGN_KEY_VIOLATION_STATE.equals(postgresException.getSQLState())
                     && postgresException.getServerErrorMessage() != null) {
-                return CONCURRENT_SECTOR_CONSTRAINTS.contains(
+                return CONCURRENT_GROUP_CONSTRAINTS.contains(
                         postgresException.getServerErrorMessage().getConstraint());
             }
         }

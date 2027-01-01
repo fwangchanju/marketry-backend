@@ -11,9 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.entity.DefaultPreference;
@@ -27,12 +27,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 class TelegramImageLegacySettingServiceTest {
     private final UserPreferenceRepository preferences = mock(UserPreferenceRepository.class);
     private final DefaultPreferenceRepository defaultPreferences = mock(DefaultPreferenceRepository.class);
-    private final MineSectorRepository sectors = mock(MineSectorRepository.class);
+    private final MineGroupRepository groups = mock(MineGroupRepository.class);
     private final MarketValueTierThresholdService tiers = mock(MarketValueTierThresholdService.class);
     private final TelegramImageLegacySettingService service = new TelegramImageLegacySettingService(
             preferences,
             defaultPreferences,
-            sectors,
+            groups,
             tiers,
             new MarketryProperties("http://localhost", 7L, 8L),
             new ObjectMapper());
@@ -43,13 +43,13 @@ class TelegramImageLegacySettingServiceTest {
         UUID stableKey = UUID.fromString("b8993daa-26f1-4c1d-b09c-a2b03b2d4709");
         owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.sectorFilterEnabled\":false,"
                 + "\"korea.marketry.excludedSectorKeys\":[\"" + stableKey + "\"],\"korea.mine.topPickCount\":3}");
-        MineSector parent = MineSector.createParent(8L, ClassificationMarket.KOREA, "금융");
+        MineGroup parent = MineGroup.createParent(8L, ClassificationMarket.KOREA, "금융");
         ReflectionTestUtils.setField(parent, "id", 10L);
-        MineSector child = MineSector.createChild(8L, "지주", parent, stableKey);
+        MineGroup child = MineGroup.createChild(8L, "지주", parent, stableKey);
         ReflectionTestUtils.setField(child, "id", 11L);
         child.exclude();
         when(preferences.findById(7L)).thenReturn(Optional.of(owner));
-        when(sectors.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(parent, child));
+        when(groups.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(parent, child));
         when(tiers.getValueTiers(7L)).thenReturn(List.of(new MarketValueTierItem(1L, "대형주", 0L, false)));
 
         TelegramImageLegacySettingService.Response response = service.find();
@@ -69,12 +69,12 @@ class TelegramImageLegacySettingServiceTest {
         owner.overwrite("{\"korea.marketry.boxSizeMarketCapRatio\":45,\"korea.marketry.excludedSectorKeys\":[]}");
         DefaultPreference defaults = DefaultPreference.create();
         defaults.update("{\"marketry\":{\"boxSizeMarketCapRatio\":80,\"excludedSectorKeys\":[\"" + stableKey + "\"]}}");
-        MineSector sector = MineSector.createParent(8L, ClassificationMarket.KOREA, "금융");
-        ReflectionTestUtils.setField(sector, "id", 10L);
-        ReflectionTestUtils.setField(sector, "stableKey", stableKey);
+        MineGroup group = MineGroup.createParent(8L, ClassificationMarket.KOREA, "금융");
+        ReflectionTestUtils.setField(group, "id", 10L);
+        ReflectionTestUtils.setField(group, "stableKey", stableKey);
         when(preferences.findById(7L)).thenReturn(Optional.of(owner));
         when(defaultPreferences.findById(1L)).thenReturn(Optional.of(defaults));
-        when(sectors.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(sector));
+        when(groups.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of(group));
         when(tiers.getValueTiers(7L)).thenReturn(List.of());
 
         TelegramImageLegacySettingService.Response response = service.findForCapture();
@@ -90,7 +90,7 @@ class TelegramImageLegacySettingServiceTest {
         DefaultPreference defaults = DefaultPreference.create();
         defaults.update("{\"marketry\":{\"korea.sectorTags\":{\"S1\":2}}}");
         when(defaultPreferences.findById(1L)).thenReturn(Optional.of(defaults));
-        when(sectors.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of());
+        when(groups.findAllByUserIdAndMarket(8L, ClassificationMarket.KOREA)).thenReturn(List.of());
         when(tiers.getValueTiers(7L)).thenReturn(List.of());
 
         TelegramImageLegacySettingService.Response response = service.findForCapture();

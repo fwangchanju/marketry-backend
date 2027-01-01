@@ -128,7 +128,7 @@ class GlobalExceptionHandlerTest {
             ProblemDetail result = handler.handleDataIntegrityViolation(foreignKeyViolation(constraint, "23503"));
 
             assertThat(result.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
-            assertThat(result.getProperties()).containsEntry("errorCode", ErrorCode.SECTOR_CHANGED_CONCURRENTLY.name());
+            assertThat(result.getProperties()).containsEntry("errorCode", ErrorCode.GROUP_CHANGED_CONCURRENTLY.name());
         }
         verify(escalationPublisher, never()).report(Mockito.any());
     }

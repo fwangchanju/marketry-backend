@@ -13,12 +13,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
 import kr.co.marketry.domain.mine.entity.MineSnapshot;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.stock.repository.OverseasClassificationCategoryRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,39 +36,40 @@ import org.springframework.transaction.annotation.Transactional;
 public class PublishedClassificationService {
 
     private final MarketryProperties marketryProperties;
-    private final MineSectorRepository mineSectorRepository;
-    private final MineStockSectorRepository mineStockSectorRepository;
+    private final MineGroupRepository mineGroupRepository;
+    private final MineStockGroupRepository mineStockGroupRepository;
     private final MineSnapshotRepository mineSnapshotRepository;
     private final OverseasClassificationCategoryRepository legacyCategories;
 
     public record Category(Long id, Long parentId, String name, UUID stableKey, Long legacyId) {}
 
+    // 대·중·소분류 이름 한 벌. 화면과 약속한 응답 이름이라 sector·industry·subIndustry로 둔다.
     public record Classification(String sector, String industry, String subIndustry) {}
 
     public List<Category> findCategories(ClassificationMarket market) {
-        List<MineSector> sectors = publishedSectors(market);
+        List<MineGroup> groups = publishedGroups(market);
         Map<UUID, Long> legacyIdByKey = new HashMap<>();
         legacyCategories
                 .findAllByMarket(market.name())
                 .forEach(category -> legacyIdByKey.put(legacyStableKey(market, category.getId()), category.getId()));
-        return sectors.stream()
-                .map(sector -> new Category(
-                        sector.getId(),
-                        sector.getParentId(),
-                        sector.getName(),
-                        sector.getStableKey(),
-                        legacyIdByKey.get(sector.getStableKey())))
+        return groups.stream()
+                .map(group -> new Category(
+                        group.getId(),
+                        group.getParentId(),
+                        group.getName(),
+                        group.getStableKey(),
+                        legacyIdByKey.get(group.getStableKey())))
                 .toList();
     }
 
     public Map<String, Classification> findClassifications(ClassificationMarket market) {
-        List<MineSector> sectors = publishedSectors(market);
-        Map<Long, MineSector> byId = sectors.stream().collect(Collectors.toMap(MineSector::getId, Function.identity()));
+        List<MineGroup> groups = publishedGroups(market);
+        Map<Long, MineGroup> byId = groups.stream().collect(Collectors.toMap(MineGroup::getId, Function.identity()));
         Map<String, Classification> result = new HashMap<>();
-        mineStockSectorRepository
+        mineStockGroupRepository
                 .findAllByIdUserIdAndMarket(marketryProperties.publishedUserId(), market)
                 .forEach(assignment -> {
-                    List<String> path = path(byId, byId.get(assignment.getSectorId()));
+                    List<String> path = path(byId, byId.get(assignment.getGroupId()));
                     result.put(
                             assignment.getStockCode(),
                             new Classification(
@@ -81,10 +82,10 @@ public class PublishedClassificationService {
 
     /** 설정창 맨 아래 업데이트 시각 — 한국 MARKETRY처럼 지금 보이는 버전을 올린 시각이다. */
     public Optional<LocalDateTime> findPublishedAt(ClassificationMarket market) {
-        List<MineSector> sectors = publishedSectors(market);
+        List<MineGroup> groups = publishedGroups(market);
         Long publishedUserId = marketryProperties.publishedUserId();
-        return sectors.stream()
-                .map(MineSector::getSnapshotId)
+        return groups.stream()
+                .map(MineGroup::getSnapshotId)
                 .filter(java.util.Objects::nonNull)
                 .findFirst()
                 .flatMap(snapshotId ->
@@ -92,16 +93,16 @@ public class PublishedClassificationService {
                 .map(MineSnapshot::getCreatedAt);
     }
 
-    private List<MineSector> publishedSectors(ClassificationMarket market) {
+    private List<MineGroup> publishedGroups(ClassificationMarket market) {
         if (market == ClassificationMarket.KOREA) {
             throw new IllegalArgumentException("한국 MARKETRY는 지도 응답으로 읽는다");
         }
-        return mineSectorRepository.findAllByUserIdAndMarket(marketryProperties.publishedUserId(), market);
+        return mineGroupRepository.findAllByUserIdAndMarket(marketryProperties.publishedUserId(), market);
     }
 
-    private static List<String> path(Map<Long, MineSector> byId, MineSector leaf) {
+    private static List<String> path(Map<Long, MineGroup> byId, MineGroup leaf) {
         List<String> path = new ArrayList<>();
-        for (MineSector current = leaf; current != null; current = byId.get(current.getParentId())) {
+        for (MineGroup current = leaf; current != null; current = byId.get(current.getParentId())) {
             path.addFirst(current.getName());
             if (current.getParentId() == null) {
                 break;

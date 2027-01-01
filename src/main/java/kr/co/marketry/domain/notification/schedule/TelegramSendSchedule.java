@@ -46,7 +46,7 @@ public class TelegramSendSchedule {
     }
 
     /**
-     * 지금 섹터 리포트를 보낼 때인가. 기준점(그날 startHour:sendMinute)부터 경과분이
+     * 지금 그룹 리포트를 보낼 때인가. 기준점(그날 startHour:sendMinute)부터 경과분이
      * send-interval-minutes의 배수인 tick에서만 보낸다. shouldCollect가 꺼진 뒤에는 그 경과분 계산이
      * 더 이상 의미가 없으므로(장중 수집이 멈춘 뒤라 데이터가 안 바뀜), endHour:sendMinute 정각 한
      * 번만 그날의 마지막 발송으로 고정한다 — 그 시각이 우연히 격자에 걸리는지 여부와 무관하게 항상

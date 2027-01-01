@@ -33,7 +33,7 @@ class MarketryPublishServiceTest {
     private static final long PUBLISHED_ID = 900000L;
 
     private final MineSnapshotRepository snapshotRepository = Mockito.mock(MineSnapshotRepository.class);
-    private final MineSectorTreeService treeService = Mockito.mock(MineSectorTreeService.class);
+    private final MineGroupTreeService treeService = Mockito.mock(MineGroupTreeService.class);
     private final MarketryProperties properties = new MarketryProperties("http://localhost:8081", 1L, PUBLISHED_ID);
     private final MarketryPublishService service =
             new MarketryPublishService(snapshotRepository, treeService, properties);

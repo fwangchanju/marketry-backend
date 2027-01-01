@@ -52,7 +52,7 @@ class TaiwanStocksTest {
                 .all().stream()
                         .flatMap(stock -> {
                             var path = Stream.of(
-                                            stock.marketrySector(),
+                                            stock.marketryGroup(),
                                             stock.marketryIndustry(),
                                             stock.marketrySubIndustry())
                                     .filter(Objects::nonNull)

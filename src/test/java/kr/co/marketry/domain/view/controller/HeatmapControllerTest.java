@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
-import kr.co.marketry.domain.mine.service.MineSectorService;
+import kr.co.marketry.domain.mine.service.MineGroupService;
 import kr.co.marketry.domain.setting.service.ColorScaleService;
 import kr.co.marketry.domain.setting.service.MarketValueTierThresholdService;
 import kr.co.marketry.domain.stock.enums.MarketCalendarStatus;
@@ -40,7 +40,7 @@ class HeatmapControllerTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new HeatmapController(
                     heatmapQueryService,
                     mock(kr.co.marketry.domain.stock.service.PriceAdjustmentService.class),
-                    mock(MineSectorService.class),
+                    mock(MineGroupService.class),
                     mock(ColorScaleService.class),
                     mock(MarketValueTierThresholdService.class),
                     tradingScheduleService,

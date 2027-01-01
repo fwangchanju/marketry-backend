@@ -2,7 +2,7 @@ package kr.co.marketry.runner;
 
 import kr.co.marketry.domain.mine.service.DelistedStockAssignmentService;
 import kr.co.marketry.domain.mine.service.NewInclusionAssignmentService;
-import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.ProtectedGroupService;
 import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.stock.service.ExchangeRateService;
 import kr.co.marketry.domain.stock.service.OvernightIndicatorService;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class StartupRunner implements ApplicationRunner {
 
     private final StockInfoCacheService stockInfoCacheService;
-    private final ProtectedSectorService protectedSectorService;
+    private final ProtectedGroupService protectedGroupService;
     private final SuspendedStockClassificationService suspendedStockClassificationService;
     private final DelistedStockAssignmentService delistedStockAssignmentService;
     private final NewInclusionAssignmentService newInclusionAssignmentService;
@@ -29,7 +29,7 @@ public class StartupRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         loadStockInfoCache();
-        ensureProtectedSectors();
+        ensureProtectedGroups();
         applyCurrentSuspensions();
         removeDelistedAssignments();
         assignNewInclusions();
@@ -65,9 +65,9 @@ public class StartupRunner implements ApplicationRunner {
     }
 
     /** 기존 사용자에게 없는 보호 업종을 추가한다. 이미 있으면 아무것도 바꾸지 않아 몇 번 시작해도 같다. */
-    private void ensureProtectedSectors() {
+    private void ensureProtectedGroups() {
         try {
-            protectedSectorService.ensureForAllUsers();
+            protectedGroupService.ensureForAllUsers();
         } catch (Exception e) {
             log.error("[startup] 보호 업종 보정 실패", e);
         }

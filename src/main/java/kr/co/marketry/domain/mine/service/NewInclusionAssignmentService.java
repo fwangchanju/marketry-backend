@@ -75,14 +75,14 @@ public class NewInclusionAssignmentService {
                 FROM mine_stock_sector assigned
                 WHERE assigned.market = ?
                 ON CONFLICT DO NOTHING
-                """, market.name(), market.newStockSectorName(), market.name());
+                """, market.name(), market.newStockGroupName(), market.name());
         // INSERT ... SELECT + unnest — (대상 사용자 × 편입 종목)을 문장 하나로 배정한다. 이미 배정이 있으면 그대로 둔다.
         int assigned = jdbcTemplate.update("""
                 INSERT INTO mine_stock_sector (user_id, market, stock_code, sector_id, created_at, updated_at)
-                SELECT sector.user_id, sector.market, added.code, sector.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-                FROM mine_sector sector
+                SELECT mine_group.user_id, mine_group.market, added.code, mine_group.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                FROM mine_sector mine_group
                 CROSS JOIN unnest(?::varchar[]) AS added(code)
-                WHERE sector.market = ? AND sector.parent_id IS NULL AND sector.name = ?
+                WHERE mine_group.market = ? AND mine_group.parent_id IS NULL AND mine_group.name = ?
                 ON CONFLICT (user_id, stock_code) DO NOTHING
                 """, (PreparedStatementSetter) statement -> {
             statement.setArray(
@@ -95,7 +95,7 @@ public class NewInclusionAssignmentService {
                                             .map(market::toStoredStockCode)
                                             .toArray()));
             statement.setString(2, market.name());
-            statement.setString(3, market.newStockSectorName());
+            statement.setString(3, market.newStockGroupName());
         });
         log.info(
                 "[신규 편입] {} 편입 {}종목을 {}건 배정했다 | 종목={}",

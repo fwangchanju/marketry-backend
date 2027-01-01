@@ -84,7 +84,7 @@ class ClientMetricControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GROUP", "SECTOR"})
-    void 옛_화면이_보낸_SECTOR도_GROUP으로_센다(String page) throws Exception {
+    void 옛_화면이_보낸_GROUP도_GROUP으로_센다(String page) throws Exception {
         mockMvc.perform(post("/api/metrics/client-events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"page\":\"" + page + "\",\"type\":\"PAGE_LOAD\",\"durationMs\":20}")

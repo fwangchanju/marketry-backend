@@ -6,11 +6,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import kr.co.marketry.domain.auth.entity.UserAccount;
 import kr.co.marketry.domain.auth.repository.UserAccessDailyRepository;
-import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.service.MineSnapshotService;
-import kr.co.marketry.domain.mine.service.MineStockSectorService;
+import kr.co.marketry.domain.mine.service.MineStockGroupService;
 import kr.co.marketry.support.DatabaseTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,10 +29,10 @@ class AccountWithdrawalDatabaseTest extends DatabaseTest {
     private UserAccessDailyRepository userAccessDailyRepository;
 
     @Autowired
-    private MineSectorRepository mineSectorRepository;
+    private MineGroupRepository mineGroupRepository;
 
     @Autowired
-    private MineStockSectorService mineStockSectorService;
+    private MineStockGroupService mineStockGroupService;
 
     @Autowired
     private MineSnapshotService mineSnapshotService;
@@ -58,11 +58,11 @@ class AccountWithdrawalDatabaseTest extends DatabaseTest {
     }
 
     private void classify(Long userId, String stock) {
-        MineSector parent = mineSectorRepository.save(MineSector.createParent(userId, KOREA, "금융"));
-        MineSector child = mineSectorRepository.save(MineSector.createChild(userId, "은행", parent));
+        MineGroup parent = mineGroupRepository.save(MineGroup.createParent(userId, KOREA, "금융"));
+        MineGroup child = mineGroupRepository.save(MineGroup.createChild(userId, "은행", parent));
         loginAs(userId);
-        mineStockSectorService.assign(KOREA, stock, child.getId());
-        mineStockSectorService.updateAlias(stock, "약칭");
+        mineStockGroupService.assign(KOREA, stock, child.getId());
+        mineStockGroupService.updateAlias(stock, "약칭");
         mineSnapshotService.save(KOREA, "버전");
         userAccessDailyRepository.recordAccess(userId, LocalDateTime.of(2026, 1, 5, 9, 0));
     }

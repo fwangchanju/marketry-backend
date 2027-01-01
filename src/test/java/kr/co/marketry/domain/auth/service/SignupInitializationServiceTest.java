@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import kr.co.marketry.common.event.UserSignedUpEvent;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.service.ProtectedSectorService;
+import kr.co.marketry.domain.mine.service.ProtectedGroupService;
 import kr.co.marketry.domain.mine.service.SuspendedStockClassificationService;
 import kr.co.marketry.domain.setting.entity.MarketValueTierThreshold;
 import kr.co.marketry.domain.setting.entity.UserPreference;
@@ -32,21 +32,21 @@ class SignupInitializationServiceTest {
     private final MarketValueTierThresholdRepository marketValueTierThresholdRepository =
             mock(MarketValueTierThresholdRepository.class);
     private final UserPreferenceRepository userPreferenceRepository = mock(UserPreferenceRepository.class);
-    private final ProtectedSectorService protectedSectorService = mock(ProtectedSectorService.class);
+    private final ProtectedGroupService protectedGroupService = mock(ProtectedGroupService.class);
     private final SuspendedStockClassificationService suspendedStockClassificationService =
             mock(SuspendedStockClassificationService.class);
     private final SignupInitializationService service = new SignupInitializationService(
             jdbcTemplate,
             marketValueTierThresholdRepository,
             userPreferenceRepository,
-            protectedSectorService,
+            protectedGroupService,
             suspendedStockClassificationService);
 
     @Test
     void 가입시_보호_업종을_채우고_지금_거래_정지_종목을_거래_정지_업종에_맞춘다() {
         service.onUserSignedUp(new UserSignedUpEvent(USER_ID));
 
-        verify(protectedSectorService).ensureForUser(USER_ID, ClassificationMarket.KOREA);
+        verify(protectedGroupService).ensureForUser(USER_ID, ClassificationMarket.KOREA);
         verify(suspendedStockClassificationService).applyCurrentExclusionsToUser(USER_ID);
     }
 

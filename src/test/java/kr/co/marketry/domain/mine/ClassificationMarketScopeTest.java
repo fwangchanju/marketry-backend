@@ -13,9 +13,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.mine.repository.MineSnapshotRepository;
-import kr.co.marketry.domain.mine.repository.MineStockSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineStockGroupRepository;
 import org.junit.jupiter.api.Test;
 
 /** 시장을 빠뜨린 조회·삭제 하나가 다른 시장의 분류를 지우거나 섞는다. 시장 없이 회원 전체를 다루는 길을 막는다. */
@@ -24,15 +24,15 @@ class ClassificationMarketScopeTest {
     // 회원 탈퇴는 모든 시장을 지운다. 업종 번호로 찾는 조회는 그 업종의 시장을 벗어나지 않는다.
     private static final List<String> ALLOWED = List.of(
             "deleteAllOfWithdrawnUser",
-            "findByIdUserIdAndSectorId",
-            "findLockedByIdUserIdAndSectorId",
-            "deleteByUserIdAndSectorIdIn");
+            "findByIdUserIdAndGroupId",
+            "findLockedByIdUserIdAndGroupId",
+            "deleteByUserIdAndGroupIdIn");
     private static final Pattern SQL_TEXT = Pattern.compile("\"\"\"(.*?)\"\"\"|\"([^\"\\n]*)\"", Pattern.DOTALL);
 
     @Test
     void 분류_저장소의_조회와_삭제는_모두_시장을_받는다() {
         List<String> unscoped = Stream.of(
-                        MineSectorRepository.class, MineStockSectorRepository.class, MineSnapshotRepository.class)
+                        MineGroupRepository.class, MineStockGroupRepository.class, MineSnapshotRepository.class)
                 .flatMap(type -> Arrays.stream(type.getMethods()))
                 .filter(method -> method.getDeclaringClass().getName().startsWith("kr.co.marketry"))
                 .filter(method -> ALLOWED.contains(method.getName()) == false)
@@ -57,7 +57,7 @@ class ClassificationMarketScopeTest {
             Matcher matcher = SQL_TEXT.matcher(Files.readString(file));
             while (matcher.find()) {
                 String sql = matcher.group(1) == null ? matcher.group(2) : matcher.group(1);
-                boolean touches = Pattern.compile("(INTO|FROM|JOIN|UPDATE)\\s+mine_(sector|stock_sector|snapshot)\\b")
+                boolean touches = Pattern.compile("(INTO|FROM|JOIN|UPDATE)\\s+mine_(group|stock_sector|snapshot)\\b")
                         .matcher(sql)
                         .find();
                 if (touches && sql.contains("market") == false) {

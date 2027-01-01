@@ -9,7 +9,7 @@ import kr.co.marketry.common.event.StockSuspensionSyncedEvent;
 import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.auth.service.SignupInitializationService;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.enums.ProtectedSector;
+import kr.co.marketry.domain.mine.enums.ProtectedGroup;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.stock.service.StockTradingSuspensionService;
 import lombok.RequiredArgsConstructor;
@@ -31,11 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SuspendedStockClassificationService {
 
-    private static final String SUSPENDED_NAME = ProtectedSector.SUSPENDED.getSectorName();
-    private static final String UNCLASSIFIED_NAME = ProtectedSector.UNCLASSIFIED.getSectorName();
+    private static final String SUSPENDED_NAME = ProtectedGroup.SUSPENDED.getGroupName();
+    private static final String UNCLASSIFIED_NAME = ProtectedGroup.UNCLASSIFIED.getGroupName();
 
     private final JdbcTemplate jdbcTemplate;
-    private final ProtectedSectorService protectedSectorService;
+    private final ProtectedGroupService protectedGroupService;
     private final StockTradingSuspensionService suspensionService;
     private final MarketryProperties marketryProperties;
 
@@ -74,11 +74,11 @@ public class SuspendedStockClassificationService {
                 """
                 SELECT assignment.stock_code
                 FROM mine_stock_sector assignment
-                JOIN mine_sector sector ON sector.id = assignment.sector_id
+                JOIN mine_sector mine_group ON mine_group.id = assignment.sector_id
                 WHERE assignment.user_id = ?
                   AND assignment.market = 'KOREA'
-                  AND sector.parent_id IS NULL
-                  AND sector.name = ?
+                  AND mine_group.parent_id IS NULL
+                  AND mine_group.name = ?
                   AND assignment.stock_code = ANY(?::varchar[])
                 """,
                 statement -> {
@@ -108,9 +108,9 @@ public class SuspendedStockClassificationService {
             return null;
         });
         if (onlyUserId == null) {
-            protectedSectorService.ensureForAllUsers();
+            protectedGroupService.ensureForAllUsers();
         } else {
-            protectedSectorService.ensureForUser(onlyUserId, ClassificationMarket.KOREA);
+            protectedGroupService.ensureForUser(onlyUserId, ClassificationMarket.KOREA);
         }
         Long publishedUserId = marketryProperties.publishedUserId();
         if (onlyUserId != null && onlyUserId.equals(publishedUserId)) {

@@ -26,7 +26,7 @@ public class OverseasConstituent implements Persistable<OverseasConstituentId> {
     @Column(nullable = false, updatable = false)
     private LocalDateTime firstSeenAt;
 
-    // id를 앱이 직접 넣는 엔티티라, 새로 만든 객체만 persist되게 해서 saveAll이 행마다 SELECT하지 않게 한다(MineStockSector와 같다).
+    // id를 앱이 직접 넣는 엔티티라, 새로 만든 객체만 persist되게 해서 saveAll이 행마다 SELECT하지 않게 한다(MineStockGroup와 같다).
     @Transient
     @Getter(AccessLevel.NONE)
     private boolean newEntity = true;

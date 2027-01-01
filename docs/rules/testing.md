@@ -32,8 +32,8 @@
 
 DB도 Spring 컨텍스트도 없이 도는 것을 기본으로 한다. Mockito로 협력 객체를 대체한다.
 
-빠르고 실패 원인이 좁으므로 이게 기본값이다. 기존 `MineSectorServiceTest`,
-`MineSectorTreeServiceTest`가 이 형태다.
+빠르고 실패 원인이 좁으므로 이게 기본값이다. 기존 `MineGroupServiceTest`,
+`MineGroupTreeServiceTest`가 이 형태다.
 
 ### DB 테스트 — 문자열 SQL과 제약이 걸린 저장
 

@@ -11,9 +11,9 @@ import java.util.Map;
 import java.util.Set;
 import kr.co.marketry.common.exception.BadRequestException;
 import kr.co.marketry.common.exception.ErrorCode;
-import kr.co.marketry.domain.mine.entity.MineSector;
+import kr.co.marketry.domain.mine.entity.MineGroup;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
-import kr.co.marketry.domain.mine.repository.MineSectorRepository;
+import kr.co.marketry.domain.mine.repository.MineGroupRepository;
 import kr.co.marketry.domain.notification.properties.MarketryProperties;
 import kr.co.marketry.domain.setting.dto.MarketValueTierItem;
 import kr.co.marketry.domain.setting.repository.DefaultPreferenceRepository;
@@ -31,9 +31,9 @@ public class TelegramImageLegacySettingService {
     private static final String MARKETRY_PREFIX = "korea.marketry.";
 
     /** 지도 태그 — 기본값에는 국가 이름을 붙여 두고, 발송값에는 다른 항목처럼 이름만 쓴다. */
-    private static final String DEFAULT_SECTOR_TAGS_KEY = "korea.sectorTags";
+    private static final String DEFAULT_GROUP_TAGS_KEY = "korea.sectorTags";
 
-    private static final String SECTOR_TAGS_ITEM = "sectorTags";
+    private static final String GROUP_TAGS_ITEM = "sectorTags";
 
     /** 텔레그램 이미지에 쓰는 항목 이름. 관리 기본값과 같은 항목 이름이다. */
     private static final Set<String> IMAGE_ITEMS = Set.of(
@@ -60,7 +60,7 @@ public class TelegramImageLegacySettingService {
 
     private final UserPreferenceRepository preferences;
     private final DefaultPreferenceRepository defaultPreferences;
-    private final MineSectorRepository sectors;
+    private final MineGroupRepository groups;
     private final MarketValueTierThresholdService tiers;
     private final MarketryProperties properties;
     private final ObjectMapper objectMapper;
@@ -97,11 +97,11 @@ public class TelegramImageLegacySettingService {
         Map<String, Object> marketryDefaults = defaultPayload.get("marketry") instanceof Map<?, ?> map
                 ? objectMapper.convertValue(map, new TypeReference<>() {})
                 : Map.of();
-        List<MineSector> all = publishedId == null
+        List<MineGroup> all = publishedId == null
                 ? List.of()
-                : sectors.findAllByUserIdAndMarket(publishedId, ClassificationMarket.KOREA);
-        Map<Long, MineSector> byId = new HashMap<>();
-        all.forEach(sector -> byId.put(sector.getId(), sector));
+                : groups.findAllByUserIdAndMarket(publishedId, ClassificationMarket.KOREA);
+        Map<Long, MineGroup> byId = new HashMap<>();
+        all.forEach(group -> byId.put(group.getId(), group));
         Object configuredKeys = useDefaults
                 ? marketryDefaults.get("excludedSectorKeys")
                 : stored.get(MARKETRY_PREFIX + "excludedSectorKeys");
@@ -112,17 +112,17 @@ public class TelegramImageLegacySettingService {
                         .collect(java.util.stream.Collectors.toSet())
                 : Set.of();
         List<List<Object>> excluded = all.stream()
-                .filter(sector -> excludedKeys.contains(sector.getStableKey().toString())
-                        || (!(configuredKeys instanceof List<?>) && sector.isExcluded()))
-                .map(sector -> {
+                .filter(group -> excludedKeys.contains(group.getStableKey().toString())
+                        || (!(configuredKeys instanceof List<?>) && group.isExcluded()))
+                .map(group -> {
                     List<String> names = new ArrayList<>();
-                    MineSector current = sector;
+                    MineGroup current = group;
                     while (current != null && names.size() <= all.size()) {
                         names.add(current.getName());
                         current = byId.get(current.getParentId());
                     }
                     Collections.reverse(names);
-                    return List.<Object>of(sector.getStableKey().toString(), String.join(" > ", names));
+                    return List.<Object>of(group.getStableKey().toString(), String.join(" > ", names));
                 })
                 .toList();
         List<MarketValueTierItem> ownerTiers =
@@ -141,9 +141,9 @@ public class TelegramImageLegacySettingService {
         }
         // 지도 태그는 기본값에 "korea.sectorTags"로 두고 발송값에는 다른 항목처럼 이름만 "sectorTags"로 보낸다.
         Object sectorTags = useDefaults
-                ? marketryDefaults.get(DEFAULT_SECTOR_TAGS_KEY)
-                : stored.get(MARKETRY_PREFIX + SECTOR_TAGS_ITEM);
-        if (sectorTags != null) imagePreferences.put(SECTOR_TAGS_ITEM, sectorTags);
+                ? marketryDefaults.get(DEFAULT_GROUP_TAGS_KEY)
+                : stored.get(MARKETRY_PREFIX + GROUP_TAGS_ITEM);
+        if (sectorTags != null) imagePreferences.put(GROUP_TAGS_ITEM, sectorTags);
         return new Response(imagePreferences, excluded, ownerTiers);
     }
 
