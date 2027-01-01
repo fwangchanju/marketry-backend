@@ -5,10 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import kr.co.marketry.common.util.KstClock;
 import kr.co.marketry.domain.mine.enums.ClassificationMarket;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService;
 import kr.co.marketry.domain.mine.service.PublishedClassificationService.Category;
@@ -18,10 +20,14 @@ import kr.co.marketry.domain.stock.service.DayFlowService;
 import kr.co.marketry.domain.stock.service.OverseasIndexCloseService;
 import kr.co.marketry.domain.stock.service.OverseasIndexQuoteService;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService;
+import kr.co.marketry.domain.stock.service.OverseasStockQuoteService.Quote;
 import kr.co.marketry.domain.stock.service.OverseasStockQuoteService.QuoteSnapshot;
 import org.junit.jupiter.api.Test;
 
 class TaiwanControllerTest {
+    private static final Quote QUOTE =
+            new Quote("2330", BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, null);
+
     private final OverseasStockQuoteService quotes = mock(OverseasStockQuoteService.class);
     private final PublishedClassificationService published = mock(PublishedClassificationService.class);
     private final TaiwanController controller = new TaiwanController(
@@ -40,7 +46,32 @@ class TaiwanControllerTest {
         QuoteSnapshot snapshot = new QuoteSnapshot(time, List.of());
         when(quotes.findQuotes("TAIWAN", time)).thenReturn(snapshot);
 
-        assertThat(controller.findQuotes(time)).isEqualTo(snapshot);
+        assertThat(controller.findQuotes(time).getBody()).isEqualTo(snapshot);
+    }
+
+    @Test
+    void 지난_날짜_시세는_서버_앞이_보관한다() {
+        assertThat(cacheControlOf(KstClock.now().minusDays(1))).contains("s-maxage=600");
+    }
+
+    @Test
+    void 오늘_시세는_종가로_바뀔_수_있어_보관하지_않는다() {
+        assertThat(cacheControlOf(KstClock.now())).isNull();
+    }
+
+    @Test
+    void 빈_시세와_최신_시세는_보관하지_않는다() {
+        LocalDateTime time = LocalDateTime.of(2026, 12, 9, 13, 30);
+        when(quotes.findQuotes("TAIWAN", time)).thenReturn(new QuoteSnapshot(time, List.of()));
+        when(quotes.findQuotes("TAIWAN", null)).thenReturn(new QuoteSnapshot(time, List.of(QUOTE)));
+
+        assertThat(controller.findQuotes(time).getHeaders().getCacheControl()).isNull();
+        assertThat(controller.findQuotes(null).getHeaders().getCacheControl()).isNull();
+    }
+
+    private String cacheControlOf(LocalDateTime time) {
+        when(quotes.findQuotes("TAIWAN", time)).thenReturn(new QuoteSnapshot(time, List.of(QUOTE)));
+        return controller.findQuotes(time).getHeaders().getCacheControl();
     }
 
     @Test
