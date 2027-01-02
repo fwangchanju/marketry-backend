@@ -2,6 +2,7 @@ package kr.co.marketry.domain.view.service;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -14,8 +15,12 @@ import kr.co.marketry.domain.view.service.HomeSummaryCalculator.ValueRange;
 record HomeSummarySettings(Map<String, Object> marketry) {
     private static final String PROFILE = "marketry";
     private static final String AVERAGE_KEY = "avgChangeRateUseSimple";
+    private static final String BOX_SIZE_KEY = "boxSizeMarketCapRatio";
+    private static final int DEFAULT_BOX_SIZE_RATIO = 40;
     private static final String MIN_KEY = "tierRangeMinValue";
     private static final String MAX_KEY = "tierRangeMaxValue";
+    // 지도 링크의 저장 이름은 옛 이름 그대로다.
+    private static final String LINKS_KEY = "sectorTags";
     private static final BigDecimal DEFAULT_KOREA_MIN = new BigDecimal("500000000000");
     // 해외의 시가총액 범위는 금액이 아니라 순위다. 500은 화면의 종목 전체다.
     private static final List<Integer> RANK_STEPS = List.of(500, 300, 200, 100, 50);
@@ -33,6 +38,24 @@ record HomeSummarySettings(Map<String, Object> marketry) {
 
     AverageMode averageMode() {
         return Boolean.TRUE.equals(marketry.get(AVERAGE_KEY)) ? AverageMode.SIMPLE : AverageMode.WEIGHTED;
+    }
+
+    /** MAP의 박스 크기(0은 같은 크기, 100은 시가총액 비례). 네 국가가 같은 값을 쓴다. */
+    int boxSizeRatio() {
+        return marketry.get(BOX_SIZE_KEY) instanceof Number ratio ? ratio.intValue() : DEFAULT_BOX_SIZE_RATIO;
+    }
+
+    /** 그룹 이름별 MAP 링크 번호. 링크는 그룹의 고정 이름표로 저장되어 있다. 링크가 없는 그룹은 넣지 않는다. */
+    Map<String, Integer> linkByGroup(ClassificationMarket market, Map<String, String> stableKeyByGroup) {
+        Map<String, Integer> links = new HashMap<>();
+        if (marketry.get(market.name().toLowerCase(Locale.ROOT) + "." + LINKS_KEY) instanceof Map<?, ?> stored) {
+            stableKeyByGroup.forEach((name, stableKey) -> {
+                if (stored.get(stableKey) instanceof Number link) {
+                    links.put(name, link.intValue());
+                }
+            });
+        }
+        return links;
     }
 
     ValueRange koreaRange() {

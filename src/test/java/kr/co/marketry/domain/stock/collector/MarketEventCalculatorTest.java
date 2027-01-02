@@ -63,6 +63,25 @@ class MarketEventCalculatorTest {
     }
 
     @Test
+    void 휴장과_만기는_그_시장이_열리는_한국_시각에_적는다() {
+        assertThat(koreaTime(MarketEventKind.CLOSED, "일본", "2027-01-11")).isEqualTo("2027-01-11T09:00+09:00");
+        assertThat(koreaTime(MarketEventKind.CLOSED, "대만", "2027-02-04")).isEqualTo("2027-02-04T10:00+09:00");
+        assertThat(koreaTime(MarketEventKind.CLOSED, "중국", "2027-02-05")).isEqualTo("2027-02-05T10:30+09:00");
+        assertThat(koreaTime(MarketEventKind.CLOSED, "미국", "2027-01-18")).isEqualTo("2027-01-18T23:30+09:00");
+        assertThat(koreaTime(MarketEventKind.EXPIRY, "한국", "2027-01-14")).isEqualTo("2027-01-14T09:00+09:00");
+        assertThat(koreaTime(MarketEventKind.EXPIRY, "미국", "2027-06-17")).isEqualTo("2027-06-17T22:30+09:00");
+    }
+
+    @Test
+    void 수출입과_실적_마감은_시각이_없다() {
+        assertThat(events.stream()
+                        .filter(event ->
+                                event.kind() == MarketEventKind.EXPORT || event.kind() == MarketEventKind.DEADLINE))
+                .isNotEmpty()
+                .allMatch(event -> event.koreaTime() == null && event.allDay());
+    }
+
+    @Test
     void 휴장일을_모르는_해는_거래일_일정을_만들지_않는다() {
         assertThat(events.stream().filter(event -> event.date().getYear() == 2028))
                 .isNotEmpty()
@@ -74,6 +93,17 @@ class MarketEventCalculatorTest {
                 .filter(event -> event.kind() == kind)
                 .map(MarketEvent::id)
                 .toList();
+    }
+
+    private String koreaTime(MarketEventKind kind, String country, String date) {
+        return events.stream()
+                .filter(event -> event.kind() == kind
+                        && event.country().equals(country)
+                        && event.date().equals(LocalDate.parse(date)))
+                .findFirst()
+                .orElseThrow()
+                .koreaTime()
+                .toString();
     }
 
     private MarketEvent find(String id) {

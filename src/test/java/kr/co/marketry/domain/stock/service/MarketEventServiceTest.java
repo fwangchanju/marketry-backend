@@ -12,8 +12,13 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.marketry.common.enums.Country;
+import kr.co.marketry.domain.stock.client.BankOfKoreaClient;
 import kr.co.marketry.domain.stock.client.EventCalendarClient;
+import kr.co.marketry.domain.stock.client.LaborStatisticsClient;
+import kr.co.marketry.domain.stock.client.PolicyRateClient;
+import kr.co.marketry.domain.stock.collector.IndicatorValueCollector;
 import kr.co.marketry.domain.stock.collector.MarketEventCollector;
+import kr.co.marketry.domain.stock.collector.PolicyRateCollector;
 import kr.co.marketry.domain.stock.dto.MarketEvent;
 import kr.co.marketry.domain.stock.entity.IntegratedSessions;
 import kr.co.marketry.domain.stock.entity.MarketCalendar;
@@ -23,8 +28,12 @@ import org.junit.jupiter.api.Test;
 
 class MarketEventServiceTest {
     private final MarketCalendarService calendarService = mock(MarketCalendarService.class);
-    private final MarketEventService service =
-            new MarketEventService(new MarketEventCollector(mock(EventCalendarClient.class)), calendarService);
+    private final MarketEventService service = new MarketEventService(
+            new MarketEventCollector(
+                    mock(EventCalendarClient.class),
+                    new IndicatorValueCollector(mock(LaborStatisticsClient.class)),
+                    new PolicyRateCollector(mock(PolicyRateClient.class), mock(BankOfKoreaClient.class))),
+            calendarService);
 
     @Test
     void 공지_파일에_없는_지연_개장과_임시_휴장은_한국_시간표로_더한다() {

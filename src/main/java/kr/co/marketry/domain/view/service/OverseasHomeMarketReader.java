@@ -76,20 +76,22 @@ class OverseasHomeMarketReader {
                 market,
                 live.snapshotTime(),
                 List.of(findIndex(market, live.snapshotTime(), times)),
-                HomeSummaryCalculator.createGroups(mapStocks, range, settings.averageMode()),
+                HomeSummaryCalculator.addLinks(
+                        HomeSummaryCalculator.createGroups(
+                                mapStocks, range, settings.averageMode(), settings.boxSizeRatio()),
+                        settings.linkByGroup(market, stockGroups.stableKeyByGroup())),
                 HomeSummaryCalculator.findRisers(mapStocks, range),
                 HomeSummaryCalculator.findFallers(mapStocks, range),
                 findMonthLeader(market, live, times, stockGroups, settings));
     }
 
     private StockGroups loadStockGroups(ClassificationMarket market) {
-        Set<String> groupNames = classificationService.findCategories(market).stream()
+        Map<String, String> stableKeyByGroup = classificationService.findCategories(market).stream()
                 .filter(category -> category.parentId() == null)
-                .map(Category::name)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toMap(Category::name, category -> String.valueOf(category.stableKey())));
         return new StockGroups(
                 findScreenCodes(market),
-                groupNames,
+                stableKeyByGroup,
                 classificationService.findClassifications(market),
                 findNames(market));
     }
@@ -310,7 +312,7 @@ class OverseasHomeMarketReader {
     /** 화면에 보이는 종목의 대분류와 이름. */
     private record StockGroups(
             Set<String> screenCodes,
-            Set<String> groupNames,
+            Map<String, String> stableKeyByGroup,
             Map<String, Classification> classifications,
             Map<String, String> names) {
 
@@ -329,7 +331,7 @@ class OverseasHomeMarketReader {
 
         private String findGroupName(String stockCode) {
             Classification classification = classifications.get(stockCode);
-            if (classification != null && groupNames.contains(classification.sector())) {
+            if (classification != null && stableKeyByGroup.containsKey(classification.sector())) {
                 return classification.sector();
             }
             return ProtectedGroup.UNCLASSIFIED.getGroupName();

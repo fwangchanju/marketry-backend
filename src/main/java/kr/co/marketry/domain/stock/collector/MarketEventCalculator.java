@@ -72,7 +72,7 @@ final class MarketEventCalculator {
                     null,
                     country,
                     date,
-                    null));
+                    MarketHolidays.openTime(country, date)));
         }
     }
 
