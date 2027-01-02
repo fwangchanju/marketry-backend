@@ -35,10 +35,30 @@ class HomeSummaryCalculatorTest {
                 "큼", List.of(stock("D", "1", 200)));
 
         List<HomeGroup> groups = HomeSummaryCalculator.createGroups(
-                stocks, new ValueRange(BigDecimal.valueOf(100), null), AverageMode.WEIGHTED);
+                stocks, new ValueRange(BigDecimal.valueOf(100), null), AverageMode.WEIGHTED, 100);
 
         assertThat(groups).extracting(HomeGroup::name).containsExactly("큼", "중간");
         assertThat(groups.get(1).changeRate()).isEqualByComparingTo("1");
+    }
+
+    @Test
+    void 박스_크기는_범위_안_종목마다_시가총액을_비율만큼_눌러_더한다() {
+        Map<String, List<RatedStock>> stocks =
+                Map.of("반도체", List.of(stock("A", "1", 400), stock("B", "1", 100), stock("C", "1", 9)));
+        ValueRange range = new ValueRange(BigDecimal.valueOf(100), null);
+
+        assertThat(boxSizeOf(stocks, range, 50)).isEqualTo(30);
+        assertThat(boxSizeOf(stocks, range, 100)).isEqualTo(500);
+        assertThat(boxSizeOf(stocks, range, 0)).isEqualTo(2);
+    }
+
+    @Test
+    void 그룹의_대표_종목은_오른_그룹이면_가장_오른_종목이고_내린_그룹이면_가장_내린_종목이다() {
+        assertThat(leadingCodeOf(stock("A", "5", 100), stock("B", "-2", 100), stock("C", "9", 1)))
+                .isEqualTo("C");
+        assertThat(leadingCodeOf(stock("A", "-5", 100), stock("B", "2", 100), stock("C", "-9", 1)))
+                .isEqualTo("C");
+        assertThat(leadingCodeOf(stock("A", "-0.04", 100), stock("B", "0", 1))).isEqualTo("B");
     }
 
     @Test
@@ -110,12 +130,43 @@ class HomeSummaryCalculatorTest {
         assertThat(skipped.max()).isEqualByComparingTo("950");
     }
 
+    @Test
+    void 링크는_고정_이름표로_찾고_다른_국가의_링크는_쓰지_않는다() {
+        HomeSummarySettings settings = HomeSummarySettings.from(
+                Map.of("marketry", Map.of("japan.sectorTags", Map.of("key-a", 2, "key-gone", 1))));
+        Map<String, String> stableKeys = Map.of("반도체", "key-a", "금융", "key-b");
+        List<HomeGroup> groups = HomeSummaryCalculator.createGroups(
+                Map.of("반도체", List.of(stock("A", "1", 200)), "금융", List.of(stock("B", "1", 100))),
+                ValueRange.ALL,
+                AverageMode.WEIGHTED,
+                100);
+
+        assertThat(HomeSummaryCalculator.addLinks(groups, settings.linkByGroup(ClassificationMarket.JAPAN, stableKeys)))
+                .extracting(HomeGroup::link)
+                .containsExactly(2, null);
+        assertThat(settings.linkByGroup(ClassificationMarket.USA, stableKeys)).isEmpty();
+    }
+
+    private static double boxSizeOf(Map<String, List<RatedStock>> stocks, ValueRange range, int ratio) {
+        return HomeSummaryCalculator.createGroups(stocks, range, AverageMode.WEIGHTED, ratio)
+                .getFirst()
+                .boxSize();
+    }
+
+    private static String leadingCodeOf(RatedStock... stocks) {
+        return HomeSummaryCalculator.createGroups(
+                        Map.of("반도체", List.of(stocks)), ValueRange.ALL, AverageMode.WEIGHTED, 100)
+                .getFirst()
+                .leadingStock()
+                .code();
+    }
+
     private static ValueRange rangeOf(Map<String, Object> marketry, List<List<RatedStock>> stocks) {
         return HomeSummarySettings.from(Map.of("marketry", marketry)).overseasRange(ClassificationMarket.JAPAN, stocks);
     }
 
     private static BigDecimal rateOf(Map<String, List<RatedStock>> stocks, AverageMode mode) {
-        return HomeSummaryCalculator.createGroups(stocks, ValueRange.ALL, mode)
+        return HomeSummaryCalculator.createGroups(stocks, ValueRange.ALL, mode, 100)
                 .getFirst()
                 .changeRate();
     }

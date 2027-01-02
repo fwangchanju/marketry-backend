@@ -61,7 +61,10 @@ class KoreaHomeMarketReader {
                 ClassificationMarket.KOREA,
                 map.snapshotTime(),
                 findIndexes(),
-                HomeSummaryCalculator.createGroups(stocksByGroup, range, settings.averageMode()),
+                HomeSummaryCalculator.addLinks(
+                        HomeSummaryCalculator.createGroups(
+                                stocksByGroup, range, settings.averageMode(), settings.boxSizeRatio()),
+                        settings.linkByGroup(ClassificationMarket.KOREA, findStableKeys(map))),
                 HomeSummaryCalculator.findRisers(stocksByGroup, range),
                 HomeSummaryCalculator.findFallers(stocksByGroup, range),
                 findMonthLeader(wholeMap, settings, now));
@@ -154,6 +157,12 @@ class KoreaHomeMarketReader {
     private static Map<String, BigDecimal> findRates(
             Map<String, List<RatedStock>> stocksByGroup, HomeSummarySettings settings) {
         return HomeSummaryCalculator.rateByGroup(stocksByGroup, settings.koreaRange(), settings.averageMode());
+    }
+
+    private static Map<String, String> findStableKeys(HeatmapResponse map) {
+        return map.items().stream()
+                .filter(group -> group.stableKey() != null)
+                .collect(Collectors.toMap(HeatmapGroupNode::groupName, HeatmapGroupNode::stableKey));
     }
 
     private static Map<String, List<RatedStock>> findStocksByGroup(HeatmapResponse map) {
